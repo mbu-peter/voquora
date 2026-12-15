@@ -18,15 +18,17 @@ import {
   LogOut,
   Users,
 } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import { useAuth } from "@/components/auth/auth-provider";
 import { getWorkspace, Workspace } from "@/lib/auth";
 
 const mainNavigation = [
-  { label: "Overview", icon: LayoutDashboard, active: true },
+  { label: "Overview", icon: LayoutDashboard, href: "/" },
   { label: "Feedback", icon: MessageSquare },
   { label: "Collection forms", icon: FileText },
-  { label: "Customers & projects", icon: FolderOpen },
+  { label: "Customers & projects", icon: FolderOpen, href: "/projects" },
 ];
 
 const intelligenceNavigation = [
@@ -38,6 +40,7 @@ const intelligenceNavigation = [
 
 export function AppSidebar() {
   const { user, logout } = useAuth();
+  const pathname = usePathname();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
 
   useEffect(() => {
@@ -85,24 +88,35 @@ export function AppSidebar() {
         <div className="space-y-1">
           {mainNavigation.map((item) => {
             const Icon = item.icon;
+            const base = "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] transition";
+
+            if (!item.href) {
+              return (
+                <button
+                  key={item.label}
+                  disabled
+                  className={`${base} cursor-not-allowed text-[#858981]`}
+                >
+                  <Icon size={17} strokeWidth={1.8} />
+                  {item.label}
+                  <span className="ml-auto text-[9px] text-[#b1b3ad]">SOON</span>
+                </button>
+              );
+            }
+
             return (
-              <button
+              <Link
                 key={item.label}
-                disabled={!item.active}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] transition ${
-                  item.active
+                href={item.href}
+                className={`${base} ${
+                  pathname === item.href
                     ? "bg-[#edf1ed] font-semibold text-[#29483d]"
-                    : "cursor-not-allowed text-[#858981]"
+                    : "text-[#5d655f] hover:bg-[#faf9f6]"
                 }`}
               >
                 <Icon size={17} strokeWidth={1.8} />
                 {item.label}
-                {!item.active && (
-                  <span className="ml-auto text-[9px] text-[#b1b3ad]">
-                    SOON
-                  </span>
-                )}
-              </button>
+              </Link>
             );
           })}
         </div>
@@ -161,20 +175,6 @@ export function AppSidebar() {
         </button>
       </div>
 
-      <div className="border-t border-[#e9e8e2] p-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#e9e6dd] text-xs font-semibold text-[#514b3f]">
-            U
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-semibold text-[#303630]">
-              Workspace owner
-            </div>
-            <div className="text-xs text-[#92958f]">Administrator</div>
-          </div>
-          <ChevronDown size={15} className="text-[#92958f]" />
-        </div>
-      </div>
     </aside>
   );
 }

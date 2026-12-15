@@ -60,7 +60,7 @@ export default function LoginPage() {
       description="Sign in to continue to your Voquora workspace."
       footer={
         <>
-          Don't have an account?{" "}
+          Don’t have an account?{" "}
           <Link
             href="/register"
             className="font-medium text-[#29483d] hover:underline"

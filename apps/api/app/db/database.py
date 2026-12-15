@@ -1,16 +1,17 @@
 
-import os
 from pathlib import Path
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
+from app.core.config import settings
+
 API_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATABASE_PATH = API_ROOT / "voquora.db"
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    f"sqlite:///{DEFAULT_DATABASE_PATH.as_posix()}",
+DATABASE_URL = (
+    settings.DATABASE_URL
+    or f"sqlite:///{DEFAULT_DATABASE_PATH.as_posix()}"
 )
 
 connect_args = (

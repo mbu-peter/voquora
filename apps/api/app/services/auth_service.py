@@ -2,6 +2,7 @@
 from fastapi import HTTPException, status
 from google.auth.transport import requests
 from google.oauth2 import id_token
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -12,6 +13,7 @@ from app.core.security import (
 )
 from app.models.user import User
 from app.models.user_identity import UserIdentity
+from app.services.workspace_service import create_workspace
 from app.schemas.auth import (
     AuthResponse,
     GoogleAuthRequest,
@@ -54,7 +56,17 @@ def register_user(data: RegisterRequest, db: Session) -> AuthResponse:
     )
 
     db.add(user)
-    db.commit()
+    create_workspace(user, db)
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
+        )
+
     db.refresh(user)
 
     return _build_auth_response(user)
@@ -106,7 +118,7 @@ def google_login(data: GoogleAuthRequest, db: Session) -> AuthResponse:
         )
 
     google_id = claims.get("sub")
-    email = claims.get("email")
+    email = (claims.get("email") or "").lower()
     email_verified = claims.get("email_verified", False)
     full_name = claims.get("name") or "Voquora User"
 
@@ -170,6 +182,7 @@ def google_login(data: GoogleAuthRequest, db: Session) -> AuthResponse:
     )
 
     db.add(identity)
+    create_workspace(user, db)
     db.commit()
     db.refresh(user)
 

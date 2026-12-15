@@ -12,10 +12,6 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # The previous attempt created this table before failing.
-    # Recreate it to ensure a clean migration.
-    op.drop_table("user_identities")
-
     op.create_table(
         "user_identities",
         sa.Column("id", sa.Integer(), nullable=False),
@@ -57,7 +53,7 @@ def upgrade() -> None:
     )
 
     # SQLite requires table recreation to change nullability.
-    with op.batch_alter_table("users", recreate="always") as batch_op:
+    with op.batch_alter_table("users", recreate="auto") as batch_op:
         batch_op.alter_column(
             "password_hash",
             existing_type=sa.String(length=255),
@@ -68,7 +64,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("user_identities")
 
-    with op.batch_alter_table("users", recreate="always") as batch_op:
+    with op.batch_alter_table("users", recreate="auto") as batch_op:
         batch_op.alter_column(
             "password_hash",
             existing_type=sa.String(length=255),

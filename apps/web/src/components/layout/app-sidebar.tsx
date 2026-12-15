@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import {
   Activity,
   ArrowUpRight,
@@ -19,6 +20,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/components/auth/auth-provider";
+import { getWorkspace, Workspace } from "@/lib/auth";
 
 const mainNavigation = [
   { label: "Overview", icon: LayoutDashboard, active: true },
@@ -36,6 +38,14 @@ const intelligenceNavigation = [
 
 export function AppSidebar() {
   const { user, logout } = useAuth();
+  const [workspace, setWorkspace] = useState<Workspace | null>(null);
+
+  useEffect(() => {
+    getWorkspace()
+      .then(setWorkspace)
+      .catch(() => setWorkspace(null));
+  }, []);
+
   return (
     <aside className="flex h-screen w-[250px] shrink-0 flex-col border-r border-[#e9e8e2] bg-white">
       <div className="flex h-[76px] items-center gap-3 border-b border-[#e9e8e2] px-6">
@@ -55,11 +65,11 @@ export function AppSidebar() {
       <div className="border-b border-[#e9e8e2] p-4">
         <button className="flex w-full items-center gap-3 rounded-xl border border-[#e9e8e2] p-3 text-left transition hover:bg-[#faf9f6]">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#edf1ed] text-sm font-semibold text-[#345047]">
-            W
+            {workspace?.name.charAt(0).toUpperCase() ?? "W"}
           </div>
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold text-[#303630]">
-              My workspace
+              {workspace?.name ?? "My workspace"}
             </div>
             <div className="text-xs text-[#92958f]">Free workspace</div>
           </div>

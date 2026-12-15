@@ -8,4 +8,5 @@ psycopg[binary]
 pwdlib[argon2]
 PyJWT
 google-auth
+requests
 email-validator

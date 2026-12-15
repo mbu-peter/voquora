@@ -82,7 +82,7 @@ export default function GoogleSignIn({
       <Script
         src="https://accounts.google.com/gsi/client"
         strategy="afterInteractive"
-        onLoad={initializeGoogle}
+        onReady={initializeGoogle}
         onError={() => onError("Unable to load Google sign-in.")}
       />
 

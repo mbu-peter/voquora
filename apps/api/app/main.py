@@ -3,6 +3,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.projects import router as projects_router
+from app.api.v1.workspace import router as workspace_router
 
 app = FastAPI(
     title="Voquora API",
@@ -18,7 +20,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(auth_router, prefix="/api/v1")
+for router in (auth_router, workspace_router, projects_router):
+    app.include_router(router, prefix="/api/v1")
 
 
 @app.get("/health")

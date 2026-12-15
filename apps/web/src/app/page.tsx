@@ -1,6 +1,5 @@
 import {
   ArrowRight,
-  ArrowUpRight,
   FilePlus2,
   MessageSquareText,
   Sparkles,
@@ -15,25 +14,25 @@ import ProtectedRoute from "@/components/auth/protected-route";
 const metrics = [
   {
     label: "Feedback collected",
-    value: "�",
+    value: "—",
     note: "Responses will appear here",
     icon: MessageSquareText,
   },
   {
     label: "Active forms",
-    value: "�",
+    value: "—",
     note: "Create your first form",
     icon: FilePlus2,
   },
   {
     label: "Insights discovered",
-    value: "�",
+    value: "—",
     note: "Waiting for feedback",
     icon: Sparkles,
   },
   {
     label: "Open actions",
-    value: "�",
+    value: "—",
     note: "Track improvements here",
     icon: ClipboardCheck,
   },
@@ -167,7 +166,7 @@ export default function Home() {
                     YOUR FIRST STEPS
                   </div>
                   <h2 className="mt-2 font-serif text-[27px] tracking-[-0.5px] text-[#293b32]">
-                    Let's get your workspace ready.
+                    Let’s get your workspace ready.
                   </h2>
                   <p className="mt-2 max-w-lg text-[13px] leading-6 text-[#748078]">
                     A few foundations will help you collect feedback and turn it
@@ -246,7 +245,7 @@ export default function Home() {
             </section>
 
             <footer className="mt-9 flex flex-wrap items-center justify-between gap-2 border-t border-[#e9e8e2] pt-5 text-[11px] text-[#a0a29c]">
-              <span>Voquora � Feedback Intelligence</span>
+              <span>Voquora — Feedback Intelligence</span>
               <span>Building better decisions from feedback.</span>
             </footer>
           </div>

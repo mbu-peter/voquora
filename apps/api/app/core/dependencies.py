@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.database import get_db
+from app.models.membership import OrganizationMember
 from app.models.user import User
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -55,3 +56,31 @@ def get_current_user(
         raise unauthorized
 
     return user
+
+
+def get_current_membership(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> OrganizationMember:
+    membership = (
+        db.query(OrganizationMember)
+        .filter(OrganizationMember.user_id == user.id)
+        .order_by(OrganizationMember.id)
+        .first()
+    )
+
+    if membership is None or membership.organization.status != "active":
+        raise HTTPException(status_code=403, detail="No active workspace.")
+
+    return membership
+
+
+def require_roles(*roles: str):
+    def check(
+        membership: OrganizationMember = Depends(get_current_membership),
+    ) -> OrganizationMember:
+        if membership.role not in roles:
+            raise HTTPException(status_code=403, detail="Insufficient permissions.")
+        return membership
+
+    return check

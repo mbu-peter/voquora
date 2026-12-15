@@ -8,6 +8,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[4]
 
 class Settings(BaseSettings):
     SECRET_KEY: str
+    DATABASE_URL: str | None = None
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     GOOGLE_CLIENT_ID: str | None = None

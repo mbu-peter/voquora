@@ -29,7 +29,10 @@ async function request<T>(
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(data.detail || "Something went wrong.");
+    const detail = Array.isArray(data.detail)
+      ? data.detail[0]?.msg
+      : data.detail;
+    throw new Error(detail || "Something went wrong.");
   }
 
   return data as T;
@@ -74,4 +77,15 @@ export function logout() {
   return request<{ message: string }>("/auth/logout", {
     method: "POST",
   });
+}
+
+export interface Workspace {
+  id: number;
+  name: string;
+  slug: string;
+  role: string;
+}
+
+export function getWorkspace() {
+  return request<Workspace>("/workspace");
 }

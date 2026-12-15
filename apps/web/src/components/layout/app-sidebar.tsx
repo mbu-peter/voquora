@@ -1,47 +1,87 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   Activity,
-  ArrowUpRight,
   BookOpen,
   ChartNoAxesCombined,
   ChevronDown,
+  ChevronsUpDown,
   CircleHelp,
-  FileText,
   FolderOpen,
   LayoutDashboard,
-  ListChecks,
+  LogOut,
   MessageSquare,
   Settings2,
-  Sparkles,
-  LogOut,
-  Users,
+  type LucideIcon,
 } from "lucide-react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 
 import { useAuth } from "@/components/auth/auth-provider";
 import { getWorkspace, Workspace } from "@/lib/auth";
 
-const mainNavigation = [
+interface NavItem {
+  label: string;
+  icon: LucideIcon;
+  href?: string;
+  children?: { label: string; href?: string }[];
+}
+
+// An item without an href is shown as "Soon".
+const navigation: NavItem[] = [
   { label: "Overview", icon: LayoutDashboard, href: "/" },
-  { label: "Feedback", icon: MessageSquare },
-  { label: "Collection forms", icon: FileText },
-  { label: "Customers & projects", icon: FolderOpen, href: "/projects" },
+  {
+    label: "Feedback",
+    icon: MessageSquare,
+    children: [{ label: "All responses" }, { label: "Collection forms" }],
+  },
+  {
+    label: "Customers & projects",
+    icon: FolderOpen,
+    children: [
+      { label: "Projects", href: "/projects" },
+      { label: "Customers" },
+    ],
+  },
+  {
+    label: "Intelligence",
+    icon: ChartNoAxesCombined,
+    children: [
+      { label: "Insights" },
+      { label: "Ask Voquora" },
+      { label: "Management actions" },
+    ],
+  },
+  { label: "Content studio", icon: BookOpen },
+  {
+    label: "Settings",
+    icon: Settings2,
+    children: [{ label: "Workspace" }, { label: "Team members" }],
+  },
 ];
 
-const intelligenceNavigation = [
-  { label: "Intelligence", icon: ChartNoAxesCombined },
-  { label: "Ask Voquora", icon: Sparkles },
-  { label: "Management actions", icon: ListChecks },
-  { label: "Content studio", icon: BookOpen },
-];
+const row =
+  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] transition";
+const idle = "text-[#4f5751] hover:bg-[#faf9f6]";
+const current = "bg-[#edf1ed] font-semibold text-[#29483d]";
+
+function Soon() {
+  return <span className="ml-auto text-[10px] text-[#a0a29c]">Soon</span>;
+}
 
 export function AppSidebar() {
   const { user, logout } = useAuth();
   const pathname = usePathname();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const [openGroup, setOpenGroup] = useState<string | null>(
+    () =>
+      navigation.find((item) =>
+        item.children?.some((child) => child.href === pathname),
+      )?.label ?? null,
+  );
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     getWorkspace()
@@ -49,132 +89,162 @@ export function AppSidebar() {
       .catch(() => setWorkspace(null));
   }, []);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    function close(event: MouseEvent | KeyboardEvent) {
+      const dismissed =
+        event instanceof KeyboardEvent
+          ? event.key === "Escape"
+          : !menuRef.current?.contains(event.target as Node);
+      if (dismissed) setMenuOpen(false);
+    }
+
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [menuOpen]);
+
+  const initials = (user?.full_name ?? "")
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
+
   return (
-    <aside className="flex h-screen w-[250px] shrink-0 flex-col border-r border-[#e9e8e2] bg-white">
-      <div className="flex h-[76px] items-center gap-3 border-b border-[#e9e8e2] px-6">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#243b35] text-white">
+    <aside className="sticky top-0 flex h-screen w-[250px] shrink-0 flex-col border-r border-[#e9e8e2] bg-white">
+      <div className="flex h-[76px] shrink-0 items-center gap-3 border-b border-[#e9e8e2] px-5">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#243b35] text-white">
           <Activity size={20} strokeWidth={2.2} />
         </div>
-        <div>
+        <div className="min-w-0">
           <div className="text-[19px] font-semibold tracking-[-0.8px] text-[#202321]">
             voquora
           </div>
-          <div className="text-[10px] tracking-[1.8px] text-[#92958f]">
-            FEEDBACK INTELLIGENCE
+          <div
+            title={workspace?.name}
+            className="truncate text-xs text-[#92958f]"
+          >
+            {workspace?.name ?? "My workspace"}
           </div>
         </div>
       </div>
 
-      <div className="border-b border-[#e9e8e2] p-4">
-        <button className="flex w-full items-center gap-3 rounded-xl border border-[#e9e8e2] p-3 text-left transition hover:bg-[#faf9f6]">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#edf1ed] text-sm font-semibold text-[#345047]">
-            {workspace?.name.charAt(0).toUpperCase() ?? "W"}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-semibold text-[#303630]">
-              {workspace?.name ?? "My workspace"}
-            </div>
-            <div className="text-xs text-[#92958f]">Free workspace</div>
-          </div>
-          <ChevronDown size={16} className="text-[#92958f]" />
-        </button>
-      </div>
+      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">
+        {navigation.map((item) => {
+          const Icon = item.icon;
+          const icon = <Icon size={17} strokeWidth={1.8} />;
 
-      <nav className="flex-1 overflow-y-auto px-3 py-5">
-        <div className="mb-2 px-3 text-[10px] font-semibold tracking-[1.5px] text-[#a0a29c]">
-          WORKSPACE
-        </div>
+          if (item.children) {
+            const open = openGroup === item.label;
+            const active = item.children.some(
+              (child) => child.href === pathname,
+            );
 
-        <div className="space-y-1">
-          {mainNavigation.map((item) => {
-            const Icon = item.icon;
-            const base = "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] transition";
-
-            if (!item.href) {
-              return (
+            return (
+              <div key={item.label}>
                 <button
-                  key={item.label}
-                  disabled
-                  className={`${base} cursor-not-allowed text-[#858981]`}
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() => setOpenGroup(open ? null : item.label)}
+                  className={`${row} ${idle} ${active ? "font-semibold text-[#29483d]" : ""}`}
                 >
-                  <Icon size={17} strokeWidth={1.8} />
+                  {icon}
                   {item.label}
-                  <span className="ml-auto text-[9px] text-[#b1b3ad]">SOON</span>
+                  <ChevronDown
+                    size={15}
+                    className={`ml-auto text-[#92958f] transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+                  />
                 </button>
-              );
-            }
 
-            return (
-              <Link
-                key={item.label}
-                href={item.href}
-                className={`${base} ${
-                  pathname === item.href
-                    ? "bg-[#edf1ed] font-semibold text-[#29483d]"
-                    : "text-[#5d655f] hover:bg-[#faf9f6]"
-                }`}
-              >
-                <Icon size={17} strokeWidth={1.8} />
-                {item.label}
-              </Link>
+                {open && (
+                  <div className="mt-1 ml-5 space-y-1 border-l border-[#e9e8e2] pl-3">
+                    {item.children.map((child) =>
+                      child.href ? (
+                        <Link
+                          key={child.label}
+                          href={child.href}
+                          className={`${row} ${pathname === child.href ? current : idle}`}
+                        >
+                          {child.label}
+                        </Link>
+                      ) : (
+                        <div
+                          key={child.label}
+                          className={`${row} text-[#92958f]`}
+                        >
+                          {child.label}
+                          <Soon />
+                        </div>
+                      ),
+                    )}
+                  </div>
+                )}
+              </div>
             );
-          })}
-        </div>
+          }
 
-        <div className="mb-2 mt-8 px-3 text-[10px] font-semibold tracking-[1.5px] text-[#a0a29c]">
-          INTELLIGENCE
-        </div>
-
-        <div className="space-y-1">
-          {intelligenceNavigation.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.label}
-                disabled
-                className="flex w-full cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] text-[#858981]"
-              >
-                <Icon size={17} strokeWidth={1.8} />
-                {item.label}
-                <span className="ml-auto text-[9px] text-[#b1b3ad]">SOON</span>
-              </button>
-            );
-          })}
-        </div>
+          return item.href ? (
+            <Link
+              key={item.label}
+              href={item.href}
+              className={`${row} ${pathname === item.href ? current : idle}`}
+            >
+              {icon}
+              {item.label}
+            </Link>
+          ) : (
+            <div key={item.label} className={`${row} text-[#92958f]`}>
+              {icon}
+              {item.label}
+              <Soon />
+            </div>
+          );
+        })}
       </nav>
-      <div className="mt-auto border-t border-[#e9e8e2] p-4">
-        <div className="mb-3">
-          <p className="text-sm font-medium text-[#202321]">
-            {user?.full_name ?? "Voquora User"}
-          </p>
-          <p className="truncate text-xs text-[#777b76]">{user?.email}</p>
-        </div>
+
+      <div ref={menuRef} className="relative border-t border-[#e9e8e2] p-3">
+        {menuOpen && (
+          <div className="absolute right-3 bottom-full left-3 mb-2 rounded-xl border border-[#e9e8e2] bg-white p-1 shadow-lg">
+            <p className="truncate px-3 py-2 text-xs text-[#92958f]">
+              {user?.email}
+            </p>
+            <div className={`${row} text-[#92958f]`}>
+              <CircleHelp size={16} />
+              Help & support
+              <Soon />
+            </div>
+            <button type="button" onClick={logout} className={`${row} ${idle}`}>
+              <LogOut size={16} />
+              Sign out
+            </button>
+          </div>
+        )}
 
         <button
-          onClick={logout}
-          className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-[#777b76] transition hover:bg-[#f4f3ef] hover:text-[#243b35]"
+          type="button"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen(!menuOpen)}
+          className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-[#faf9f6]"
         >
-          <LogOut size={17} />
-          Sign out
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e9e6dd] text-xs font-semibold text-[#514b3f]">
+            {initials}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium text-[#202321]">
+              {user?.full_name}
+            </span>
+            <span className="block truncate text-xs text-[#92958f] capitalize">
+              {workspace?.role}
+            </span>
+          </span>
+          <ChevronsUpDown size={15} className="text-[#92958f]" />
         </button>
       </div>
-
-      <div className="space-y-1 border-t border-[#e9e8e2] p-3">
-        <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] text-[#777b76] hover:bg-[#faf9f6]">
-          <Users size={17} />
-          Team members
-        </button>
-        <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] text-[#777b76] hover:bg-[#faf9f6]">
-          <Settings2 size={17} />
-          Settings
-        </button>
-        <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] text-[#777b76] hover:bg-[#faf9f6]">
-          <CircleHelp size={17} />
-          Help & support
-          <ArrowUpRight size={13} className="ml-auto" />
-        </button>
-      </div>
-
     </aside>
   );
 }

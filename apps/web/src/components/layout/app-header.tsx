@@ -27,9 +27,6 @@ export function AppHeader({ title = "Overview" }: { title?: string }) {
           <Bell size={18} strokeWidth={1.7} />
         </button>
 
-        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#e9e6dd] text-xs font-semibold text-[#514b3f]">
-          U
-        </div>
       </div>
     </header>
   );

@@ -1,0 +1,77 @@
+const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
+export interface AuthUser {
+  id: number;
+  full_name: string;
+  email: string;
+  is_verified: boolean;
+}
+
+export interface AuthResponse {
+  access_token: string;
+  token_type: string;
+  user: AuthUser;
+}
+
+async function request<T>(
+  endpoint: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    ...options,
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.detail || "Something went wrong.");
+  }
+
+  return data as T;
+}
+
+export function register(
+  fullName: string,
+  email: string,
+  password: string,
+  confirmPassword: string,
+) {
+  return request<AuthResponse>("/auth/register", {
+    method: "POST",
+    body: JSON.stringify({
+      full_name: fullName,
+      email,
+      password,
+      confirm_password: confirmPassword,
+    }),
+  });
+}
+
+export function login(email: string, password: string) {
+  return request<AuthResponse>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function googleLogin(credential: string) {
+  return request<AuthResponse>("/auth/google", {
+    method: "POST",
+    body: JSON.stringify({ credential }),
+  });
+}
+
+export function getCurrentUser() {
+  return request<AuthUser>("/auth/me");
+}
+
+export function logout() {
+  return request<{ message: string }>("/auth/logout", {
+    method: "POST",
+  });
+}

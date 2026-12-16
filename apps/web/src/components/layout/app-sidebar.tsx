@@ -34,7 +34,7 @@ const navigation: NavItem[] = [
   {
     label: "Feedback",
     icon: MessageSquare,
-    children: [{ label: "All responses" }, { label: "Collection forms" }],
+    children: [{ label: "All responses" }, { label: "Collection forms", href: "/forms" }],
   },
   {
     label: "Customers & projects",

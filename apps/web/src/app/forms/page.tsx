@@ -58,7 +58,7 @@ function Forms() {
   }
 
   return (
-    <div className="mx-auto max-w-[900px] space-y-5 px-5 py-9">
+    <div className={`mx-auto space-y-5 px-5 py-9 ${building ? "max-w-[1320px]" : "max-w-[900px]"}`}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-serif text-[34px] tracking-[-1px] text-[#202923]">Collection forms</h1>

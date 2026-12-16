@@ -17,6 +17,7 @@ class FeedbackForm(Base):
     status: Mapped[str] = mapped_column(String(20), default="draft")
     public_token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     questions: Mapped[list] = mapped_column(JSON)
+    branding: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

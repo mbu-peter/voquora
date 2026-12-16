@@ -14,7 +14,16 @@ export interface Question {
   show_if: { question: string; equals: string } | null;
 }
 
+export const colors = ["#29483d", "#1d4ed8", "#6d28d9", "#be123c", "#b45309", "#1f2937"];
+
+export interface Branding {
+  color: string;
+  logo: string;
+  thank_you: string;
+}
+
 export interface FormInput {
+  branding: Branding;
   project_id: number;
   title: string;
   description: string | null;
@@ -35,6 +44,7 @@ export function newQuestion(type: QuestionType, label = "", extra: Partial<Quest
 }
 
 export interface Form {
+  branding: Branding | null;
   id: number;
   project_id: number;
   title: string;
@@ -45,6 +55,7 @@ export interface Form {
 }
 
 export interface PublicForm {
+  branding: Branding | null;
   title: string;
   description: string | null;
   questions: Question[];

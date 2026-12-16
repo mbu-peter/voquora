@@ -7,14 +7,15 @@ import { Activity, CircleCheck } from "lucide-react";
 import { answersFor, getPublicForm, PublicForm, submitFeedback } from "@/lib/forms";
 
 const input =
-  "w-full rounded-lg border border-[#d9dbd3] bg-white px-4 py-3 text-sm outline-none focus:border-[#29483d] focus:ring-2 focus:ring-[#29483d]/15";
+  "w-full rounded-lg border border-[#d9dbd3] bg-white px-4 py-3 text-sm outline-none focus:border-(--brand) focus:ring-2 focus:ring-(--brand)/15";
 const card = "rounded-2xl border border-[#e5e6df] bg-white p-6 sm:p-8";
 const pill =
-  "flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-[#d9dbd3] px-4 text-sm transition hover:border-[#29483d] has-checked:border-[#29483d] has-checked:bg-[#29483d] has-checked:text-white has-focus-visible:ring-2 has-focus-visible:ring-[#29483d]/40";
+  "flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-[#d9dbd3] px-4 text-sm transition hover:border-(--brand) has-checked:border-(--brand) has-checked:bg-(--brand) has-checked:text-white has-focus-visible:ring-2 has-focus-visible:ring-(--brand)/40";
 
-export default function PublicFeedbackForm() {
+export default function PublicFeedbackForm({ preview }: { preview?: PublicForm }) {
   const { token } = useParams<{ token: string }>();
-  const [form, setForm] = useState<PublicForm | null>(null);
+  const [loaded, setForm] = useState<PublicForm | null>(null);
+  const form = preview ?? loaded;
   const [answers, setAnswers] = useState<Record<number, string | string[]>>({});
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -24,19 +25,21 @@ export default function PublicFeedbackForm() {
   const [done, setDone] = useState(false);
 
   useEffect(() => {
+    if (preview) return;
     getPublicForm(token).then(setForm).catch((e) => setError(e.message));
-  }, [token]);
+  }, [token, preview]);
 
   function isVisible(index: number): boolean {
     const rule = form?.questions[index].show_if;
     if (!rule) return true;
     const source = form.questions.findIndex((q) => q.id === rule.question);
     const value = [answers[source] ?? []].flat();
-    return source >= 0 && isVisible(source) && value.includes(rule.equals);
+    return source >= 0 && source < index && isVisible(source) && value.includes(rule.equals);
   }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (preview) return;
     setSending(true);
     setError("");
     try {
@@ -58,12 +61,14 @@ export default function PublicFeedbackForm() {
     }
   }
 
+  const brand = { "--brand": form?.branding?.color ?? "#29483d" } as React.CSSProperties;
+
   if (done) {
     return (
-      <div className={`${card} text-center`}>
-        <CircleCheck size={40} className="mx-auto text-[#29483d]" />
+      <div style={brand} className={`${card} text-center`}>
+        <CircleCheck size={40} className="mx-auto text-(--brand)" />
         <h1 className="mt-4 font-serif text-3xl text-[#202923]">Thank you</h1>
-        <p className="mt-2 text-sm text-[#676d67]">Your feedback has been sent.</p>
+        <p className="mt-2 text-sm whitespace-pre-line text-[#676d67]">{form?.branding?.thank_you || "Your feedback has been sent."}</p>
       </div>
     );
   }
@@ -73,8 +78,12 @@ export default function PublicFeedbackForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <header className={`${card} border-t-4 border-t-[#29483d]`}>
+    <form onSubmit={handleSubmit} style={brand} className="space-y-4">
+      <header className={`${card} border-t-4 border-t-(--brand)`}>
+      {form.branding?.logo && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={form.branding.logo} alt="" className="mb-5 max-h-14 max-w-48 object-contain" />
+      )}
       <h1 className="font-serif text-3xl break-words text-[#202923]">{form.title}</h1>
       {form.description && <p className="mt-3 text-sm leading-6 text-[#676d67]">{form.description}</p>}
       </header>
@@ -145,16 +154,16 @@ export default function PublicFeedbackForm() {
       <input aria-label="Email" type="email" placeholder="Email (optional)" value={email} onChange={(e) => setEmail(e.target.value)} className={input} />
 
       <label className="flex gap-3 text-sm leading-5 text-[#4f5751]">
-        <input type="checkbox" required className="mt-0.5 accent-[#29483d]" />
+        <input type="checkbox" required className="mt-0.5 accent-(--brand)" />
         I agree that my response may be stored and analysed to improve this service.
       </label>
       <label className="flex gap-3 text-sm leading-5 text-[#4f5751]">
-        <input type="checkbox" checked={publish} onChange={(e) => setPublish(e.target.checked)} className="mt-0.5 accent-[#29483d]" />
+        <input type="checkbox" checked={publish} onChange={(e) => setPublish(e.target.checked)} className="mt-0.5 accent-(--brand)" />
         My comments may be quoted publicly (optional).
       </label>
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-      <button disabled={sending} className="w-full rounded-lg bg-[#29483d] px-4 py-3.5 text-sm font-semibold text-white hover:bg-[#203a31] disabled:opacity-60">
+      <button disabled={sending} className="w-full rounded-lg bg-(--brand) px-4 py-3.5 text-sm font-semibold text-white hover:brightness-90 disabled:opacity-60">
         {sending ? "Sending..." : "Send feedback"}
       </button>
       </div>

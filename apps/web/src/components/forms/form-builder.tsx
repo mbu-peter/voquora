@@ -1,10 +1,15 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { ArrowDown, ArrowUp, Copy, Heading, Plus, Trash2 } from "lucide-react";
+import { closestCenter, DndContext, DragEndEvent, KeyboardSensor, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { Copy, Eye, Heading, Plus, Trash2 } from "lucide-react";
+
+import PublicFeedbackForm from "@/app/f/[token]/public-form";
+import { SortableCard } from "@/components/forms/sortable-card";
 
 import { templates } from "@/lib/form-templates";
-import { answersFor, Form, hasOptions, newQuestion, Question, QuestionType, saveForm } from "@/lib/forms";
+import { answersFor, Branding, colors, Form, hasOptions, newQuestion, Question, QuestionType, saveForm } from "@/lib/forms";
 import { Project } from "@/lib/projects";
 
 const input =
@@ -41,16 +46,36 @@ export function FormBuilder({ form, projects, onSaved, onCancel }: Props) {
   );
   const [template, setTemplate] = useState(templates[0].name);
   const [error, setError] = useState("");
+  const [showPreview, setShowPreview] = useState(false);
+  const [branding, setBranding] = useState<Branding>(form?.branding ?? { color: colors[0], logo: "", thank_you: "" });
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const change = (id: string, patch: Partial<Question>) =>
     setQuestions((all) => all.map((q) => (q.id === id ? { ...q, ...patch } : q)));
 
-  function move(index: number, by: number) {
-    const next = [...questions];
-    [next[index], next[index + by]] = [next[index + by], next[index]];
-    setQuestions(next);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  function handleDragEnd({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id) return;
+    setDirty(true);
+    setQuestions((all) =>
+      arrayMove(all, all.findIndex((q) => q.id === active.id), all.findIndex((q) => q.id === over.id)),
+    );
+  }
+
+  function chooseLogo(file?: File) {
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 200_000) {
+      setError("Use a PNG, JPG or WebP logo under 200 KB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setBranding((b) => ({ ...b, logo: reader.result as string }));
+    reader.readAsDataURL(file);
   }
 
   function applyTemplate(name: string) {
@@ -78,7 +103,7 @@ export function FormBuilder({ form, projects, onSaved, onCancel }: Props) {
       }));
       onSaved(
         await saveForm(
-          { project_id: Number(projectId), title, description: description || null, questions: cleaned },
+          { project_id: Number(projectId), title, description: description || null, questions: cleaned, branding },
           form?.id,
         ),
       );
@@ -90,7 +115,8 @@ export function FormBuilder({ form, projects, onSaved, onCancel }: Props) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <div className="grid items-start gap-6 xl:grid-cols-2">
+    <form onSubmit={handleSubmit} className="min-w-0 space-y-4">
       {!form && (
         <div className="flex flex-wrap gap-2" aria-label="Templates">
           {templates.map((t) => (
@@ -116,6 +142,27 @@ export function FormBuilder({ form, projects, onSaved, onCancel }: Props) {
         </select>
       </div>
 
+      <details className="rounded-xl border border-[#e5e6df] bg-white p-5">
+        <summary className="cursor-pointer text-sm font-semibold text-[#2b332d]">Branding and thank-you message</summary>
+        <div className="mt-4 space-y-4">
+          <div className="flex gap-3" role="group" aria-label="Brand colour">
+            {colors.map((color) => (
+              <button key={color} type="button" aria-label={`Colour ${color}`} aria-pressed={branding.color === color} onClick={() => setBranding({ ...branding, color })} style={{ background: color }} className="h-8 w-8 rounded-full ring-offset-2 transition hover:scale-110 aria-pressed:ring-2 aria-pressed:ring-[#202923]" />
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className={`${button} cursor-pointer`}>
+              Upload logo
+              <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => chooseLogo(e.target.files?.[0])} />
+            </label>
+            {branding.logo && <button type="button" onClick={() => setBranding({ ...branding, logo: "" })} className={button}>Remove logo</button>}
+          </div>
+          <textarea maxLength={500} rows={2} placeholder="Thank-you message (optional)" value={branding.thank_you} onChange={(e) => setBranding({ ...branding, thank_you: e.target.value })} className={input} />
+        </div>
+      </details>
+
+      <DndContext id="builder" sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+      <SortableContext items={questions.map((q) => q.id)} strategy={verticalListSortingStrategy}>
       <div className="space-y-4" onChange={() => setDirty(true)} onClickCapture={() => setDirty(true)}>
       {questions.map((q, index) => {
         const section = q.type === "section";
@@ -123,7 +170,7 @@ export function FormBuilder({ form, projects, onSaved, onCancel }: Props) {
         const source = sources.find((s) => s.id === q.show_if?.question);
 
         return (
-          <div key={q.id} className={`space-y-3 rounded-xl border border-[#e5e6df] p-5 ${section ? "bg-[#edf1ed]" : "bg-white"}`}>
+          <SortableCard key={q.id} id={q.id} className={`space-y-3 rounded-xl border border-[#e5e6df] p-5 pt-2 ${section ? "bg-[#edf1ed]" : "bg-white"}`}>
             <div className="flex flex-wrap gap-2">
               <input required minLength={2} maxLength={300} placeholder={section ? "Section heading" : "Question"} value={q.label} onChange={(e) => change(q.id, { label: e.target.value })} className={`${input} min-w-[220px] flex-1 ${section ? "font-semibold" : ""}`} />
               {!section && (
@@ -166,27 +213,36 @@ export function FormBuilder({ form, projects, onSaved, onCancel }: Props) {
                   Required
                 </label>
               )}
-              <button type="button" aria-label="Move up" disabled={index === 0} onClick={() => move(index, -1)} className={icon}><ArrowUp size={15} /></button>
-              <button type="button" aria-label="Move down" disabled={index === questions.length - 1} onClick={() => move(index, 1)} className={icon}><ArrowDown size={15} /></button>
               <button type="button" aria-label="Duplicate" onClick={() => setQuestions(questions.toSpliced(index + 1, 0, { ...q, id: newQuestion(q.type).id }))} className={icon}><Copy size={15} /></button>
               <button type="button" aria-label="Delete" disabled={questions.length === 1} onClick={() => setQuestions(questions.filter((x) => x.id !== q.id))} className={icon}><Trash2 size={15} /></button>
             </div>
-          </div>
+          </SortableCard>
         );
       })}
 
       </div>
+      </SortableContext>
+      </DndContext>
 
       {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
       <div className="sticky bottom-0 flex flex-wrap gap-2 rounded-xl border border-[#e5e6df] bg-white p-3 shadow-sm">
         <button type="button" onClick={() => { setDirty(true); setQuestions([...questions, newQuestion("text")]); }} className={button}><Plus size={14} /> Question</button>
         <button type="button" onClick={() => { setDirty(true); setQuestions([...questions, newQuestion("section")]); }} className={button}><Heading size={14} /> Section</button>
+        <button type="button" onClick={() => setShowPreview(!showPreview)} className={`${button} xl:hidden`}><Eye size={14} /> Preview</button>
         <button type="button" onClick={onCancel} className={`${button} ml-auto`}>Cancel</button>
         <button disabled={saving} className="rounded-lg bg-[#29483d] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#203a31] disabled:opacity-60">
           {saving ? "Saving..." : "Save draft"}
         </button>
       </div>
     </form>
+
+    <aside aria-label="Live preview" className={`${showPreview ? "" : "hidden"} min-w-0 rounded-2xl border border-[#e5e6df] bg-[#f1f2ed] p-4 xl:sticky xl:top-4 xl:block xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto`}>
+      <p className="mb-3 flex items-center gap-2 text-xs font-medium text-[#676d67]"><Eye size={14} /> Live preview</p>
+      <PublicFeedbackForm
+        preview={{ title: title || "Untitled form", description, questions, branding, allow_anonymous: true }}
+      />
+    </aside>
+    </div>
   );
 }

@@ -57,7 +57,14 @@ def check_structure(questions: list[Question]) -> list[Question]:
     return questions
 
 
+class Branding(Strict):
+    color: Literal["#29483d", "#1d4ed8", "#6d28d9", "#be123c", "#b45309", "#1f2937"] = "#29483d"
+    logo: str = Field(default="", max_length=300_000, pattern=r"^(data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)?$")
+    thank_you: str = Field(default="", max_length=500)
+
+
 class FormCreate(Strict):
+    branding: Branding = Branding()
     project_id: int
     title: str = Field(min_length=2, max_length=150)
     description: str | None = Field(default=None, max_length=2000)
@@ -77,7 +84,7 @@ class SubmissionCreate(Strict):
 
 
 def form_data(form: FeedbackForm) -> dict:
-    keys = ("id", "project_id", "title", "description", "status", "public_token", "questions")
+    keys = ("id", "project_id", "title", "description", "status", "public_token", "questions", "branding")
     return {key: getattr(form, key) for key in keys}
 
 
@@ -177,6 +184,7 @@ def public_form(token: str, db: Session = Depends(get_db)):
         "title": form.title,
         "description": form.description,
         "questions": form.questions,
+        "branding": form.branding,
         "allow_anonymous": allows_anonymous(form, db),
     }
 

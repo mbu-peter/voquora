@@ -60,3 +60,24 @@ def test_responses_search_filter_and_isolation(make_client):
     assert get(owner, "?consent=internal")["items"][0]["answers"][0]["answer"] == "Slow replies"
     assert get(owner)["items"][0]["submitted_at"].endswith("+00:00")
     assert get(other, f"?form_id={form['id']}")["total"] == 0
+
+
+def test_export_delete_and_spam_protection(make_client):
+    owner, other = make_client("a@example.com"), make_client("b@example.com")
+    project = owner.post(f"{API}/projects", json={"name": "Website"}).json()
+    body = {"project_id": project["id"], "title": "Review", "questions": [{"id": "a", "label": "Comments", "type": "text"}]}
+    form = owner.post(f"{API}/forms", json=body).json()
+    owner.patch(f"{API}/forms/{form['id']}", json={"status": "published"})
+    url = f"{API}/public/forms/{form['public_token']}/submissions"
+    good = {"answers": {"0": "=1+1"}, "consent_internal": True}
+
+    assert owner.post(url, json={**good, "website": "spam"}).status_code == 201
+    assert owner.get(f"{API}/responses").json()["total"] == 0
+    owner.post(url, json=good)
+    assert "'=1+1" in owner.get(f"{API}/responses/export").text
+    assert "=1+1" not in other.get(f"{API}/responses/export").text
+
+    item = owner.get(f"{API}/responses").json()["items"][0]["id"]
+    assert other.delete(f"{API}/responses/{item}").status_code == 404
+    assert owner.delete(f"{API}/responses/{item}").status_code == 204
+    assert 429 in [owner.post(url, json=good).status_code for _ in range(12)]

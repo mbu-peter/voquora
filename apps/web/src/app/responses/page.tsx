@@ -7,7 +7,7 @@ import ProtectedRoute from "@/components/auth/protected-route";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { Form, listForms } from "@/lib/forms";
-import { FeedbackResponse, listResponses, ResponsePage } from "@/lib/responses";
+import { deleteResponse, downloadResponses, FeedbackResponse, listResponses, ResponsePage } from "@/lib/responses";
 
 const PAGE = 20;
 const input =
@@ -27,7 +27,9 @@ function Consent({ publish }: { publish: boolean }) {
   );
 }
 
-function Detail({ item, onClose }: { item: FeedbackResponse; onClose: () => void }) {
+function Detail({ item, onClose, onDelete }: { item: FeedbackResponse; onClose: () => void; onDelete: () => Promise<void> }) {
+  const [confirming, setConfirming] = useState(false);
+  const [failure, setFailure] = useState("");
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -69,6 +71,16 @@ function Detail({ item, onClose }: { item: FeedbackResponse; onClose: () => void
             </div>
           ))}
         </dl>
+
+        <div className="mt-8 border-t border-[#e5e6df] pt-4">
+          {failure && <p role="alert" className="mb-2 text-sm text-red-700">{failure}</p>}
+          <button
+            onClick={() => (confirming ? onDelete().catch((e) => setFailure(e.message)) : setConfirming(true))}
+            className={`rounded-lg px-3 py-2 text-xs font-medium ${confirming ? "bg-red-700 text-white" : "text-red-700 hover:bg-red-50"}`}
+          >
+            {confirming ? "Confirm permanent delete" : "Delete response"}
+          </button>
+        </div>
       </div>
     </dialog>
   );
@@ -81,6 +93,7 @@ function Responses() {
   const [data, setData] = useState<ResponsePage | null>(null);
   const [selected, setSelected] = useState<FeedbackResponse | null>(null);
   const [error, setError] = useState("");
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     listForms().then(setForms).catch((e) => setError(e.message));
@@ -105,7 +118,7 @@ function Responses() {
       current = false;
       clearTimeout(timer);
     };
-  }, [filters, offset]);
+  }, [filters, offset, version]);
 
   function filter(patch: Partial<typeof filters>) {
     setFilters({ ...filters, ...patch });
@@ -116,11 +129,16 @@ function Responses() {
 
   return (
     <div className="mx-auto max-w-[1000px] space-y-5 px-5 py-9">
+      <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 className="font-serif text-[34px] tracking-[-1px] text-[#202923]">All responses</h1>
         <p className="mt-1 text-sm text-[#676d67]">
           {data ? `${data.total} ${data.total === 1 ? "response" : "responses"} · ${data.publishable} can be quoted` : "Loading..."}
         </p>
+      </div>
+        <button disabled={!data?.total} onClick={() => downloadResponses(filters).catch((e) => setError(e.message))} className={button}>
+          Export CSV
+        </button>
       </div>
 
       <div className="flex flex-wrap gap-3">
@@ -180,7 +198,16 @@ function Responses() {
         </div>
       )}
 
-      {selected && <Detail item={selected} onClose={() => setSelected(null)} />}
+      {selected && <Detail
+          item={selected}
+          onClose={() => setSelected(null)}
+          onDelete={async () => {
+            await deleteResponse(selected.id);
+            setSelected(null);
+            setOffset(0);
+            setVersion((v) => v + 1);
+          }}
+        />}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { closestCenter, DndContext, DragEndEvent, KeyboardSensor, PointerSensor,
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { Copy, Eye, Heading, Plus, Trash2 } from "lucide-react";
 
-import PublicFeedbackForm from "@/app/f/[token]/public-form";
+import { FormPreview } from "@/components/forms/preview";
 import { SortableCard } from "@/components/forms/sortable-card";
 
 import { templates } from "@/lib/form-templates";
@@ -46,7 +46,7 @@ export function FormBuilder({ form, projects, onSaved, onCancel }: Props) {
   );
   const [template, setTemplate] = useState(templates[0].name);
   const [error, setError] = useState("");
-  const [showPreview, setShowPreview] = useState(false);
+  const [fullPreview, setFullPreview] = useState(false);
   const [branding, setBranding] = useState<Branding>(form?.branding ?? { color: colors[0], logo: "", thank_you: "" });
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -229,7 +229,7 @@ export function FormBuilder({ form, projects, onSaved, onCancel }: Props) {
       <div className="sticky bottom-0 flex flex-wrap gap-2 rounded-xl border border-[#e5e6df] bg-white p-3 shadow-sm">
         <button type="button" onClick={() => { setDirty(true); setQuestions([...questions, newQuestion("text")]); }} className={button}><Plus size={14} /> Question</button>
         <button type="button" onClick={() => { setDirty(true); setQuestions([...questions, newQuestion("section")]); }} className={button}><Heading size={14} /> Section</button>
-        <button type="button" onClick={() => setShowPreview(!showPreview)} className={`${button} xl:hidden`}><Eye size={14} /> Preview</button>
+        <button type="button" onClick={() => setFullPreview(true)} className={button}><Eye size={14} /> Preview</button>
         <button type="button" onClick={onCancel} className={`${button} ml-auto`}>Cancel</button>
         <button disabled={saving} className="rounded-lg bg-[#29483d] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#203a31] disabled:opacity-60">
           {saving ? "Saving..." : "Save draft"}
@@ -237,12 +237,11 @@ export function FormBuilder({ form, projects, onSaved, onCancel }: Props) {
       </div>
     </form>
 
-    <aside aria-label="Live preview" className={`${showPreview ? "" : "hidden"} min-w-0 rounded-2xl border border-[#e5e6df] bg-[#f1f2ed] p-4 xl:sticky xl:top-4 xl:block xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto`}>
-      <p className="mb-3 flex items-center gap-2 text-xs font-medium text-[#676d67]"><Eye size={14} /> Live preview</p>
-      <PublicFeedbackForm
-        preview={{ title: title || "Untitled form", description, questions, branding, allow_anonymous: true }}
-      />
-    </aside>
+    <FormPreview
+      form={{ title: title || "Untitled form", description, questions, branding, allow_anonymous: true }}
+      full={fullPreview}
+      onFull={setFullPreview}
+    />
     </div>
   );
 }

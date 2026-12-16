@@ -8,17 +8,18 @@ import { answersFor, getPublicForm, PublicForm, submitFeedback } from "@/lib/for
 
 const input =
   "w-full rounded-lg border border-[#d9dbd3] bg-white px-4 py-3 text-sm outline-none focus:border-(--brand) focus:ring-2 focus:ring-(--brand)/15";
-const card = "rounded-2xl border border-[#e5e6df] bg-white p-6 sm:p-8";
+const card = "rounded-2xl border border-[#e5e6df] bg-white p-6 shadow-sm @md:p-8";
 const pill =
   "flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-[#d9dbd3] px-4 text-sm transition hover:border-(--brand) has-checked:border-(--brand) has-checked:bg-(--brand) has-checked:text-white has-focus-visible:ring-2 has-focus-visible:ring-(--brand)/40";
 
-export default function PublicFeedbackForm({ preview }: { preview?: PublicForm }) {
+export default function PublicFeedbackForm({ preview, showDone }: { preview?: PublicForm; showDone?: boolean }) {
   const { token } = useParams<{ token: string }>();
   const [loaded, setForm] = useState<PublicForm | null>(null);
   const form = preview ?? loaded;
   const [answers, setAnswers] = useState<Record<number, string | string[]>>({});
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [website, setWebsite] = useState("");
   const [publish, setPublish] = useState(false);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -50,6 +51,7 @@ export default function PublicFeedbackForm({ preview }: { preview?: PublicForm }
         name: name || null,
         email: email || null,
         answers: shown,
+        website,
         consent_internal: true,
         consent_publish: publish,
       });
@@ -61,9 +63,11 @@ export default function PublicFeedbackForm({ preview }: { preview?: PublicForm }
     }
   }
 
+  const asked = (form?.questions ?? []).flatMap((q, i) => (q.type !== "section" && isVisible(i) ? [i] : []));
+  const progress = asked.length ? (100 * asked.filter((i) => answers[i]?.length).length) / asked.length : 0;
   const brand = { "--brand": form?.branding?.color ?? "#29483d" } as React.CSSProperties;
 
-  if (done) {
+  if (done || showDone) {
     return (
       <div style={brand} className={`${card} text-center`}>
         <CircleCheck size={40} className="mx-auto text-(--brand)" />
@@ -78,14 +82,18 @@ export default function PublicFeedbackForm({ preview }: { preview?: PublicForm }
   }
 
   return (
-    <form onSubmit={handleSubmit} style={brand} className="space-y-4">
-      <header className={`${card} border-t-4 border-t-(--brand)`}>
+    <form onSubmit={handleSubmit} style={brand} className="@container space-y-4">
+      <input tabIndex={-1} aria-hidden="true" autoComplete="off" name="website" value={website} onChange={(e) => setWebsite(e.target.value)} className="absolute -left-[9999px]" />
+      <div className="sticky top-0 z-10 h-1.5 overflow-hidden rounded-full bg-black/10" aria-hidden="true">
+        <div className="h-full bg-(--brand) transition-all duration-500" style={{ width: `${progress}%` }} />
+      </div>
+      <header className="rounded-2xl bg-linear-to-br from-(--brand) to-[color-mix(in_srgb,var(--brand),black_40%)] p-7 text-white shadow-lg @md:p-10">
       {form.branding?.logo && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={form.branding.logo} alt="" className="mb-5 max-h-14 max-w-48 object-contain" />
+        <img src={form.branding.logo} alt="" className="mb-5 max-h-14 max-w-48 rounded-lg bg-white object-contain p-1.5" />
       )}
-      <h1 className="font-serif text-3xl break-words text-[#202923]">{form.title}</h1>
-      {form.description && <p className="mt-3 text-sm leading-6 text-[#676d67]">{form.description}</p>}
+      <h1 className="font-serif text-3xl break-words">{form.title}</h1>
+      {form.description && <p className="mt-3 text-sm leading-6 text-white/85">{form.description}</p>}
       </header>
 
       <div className={`${card} space-y-8`}>

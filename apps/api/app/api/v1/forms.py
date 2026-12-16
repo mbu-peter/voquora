@@ -1,8 +1,10 @@
 import secrets
+from collections import defaultdict, deque
 from datetime import date
+from time import monotonic
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, model_validator
 from sqlalchemy.orm import Session
 
@@ -75,7 +77,22 @@ class StatusUpdate(BaseModel):
     status: Literal["published", "closed"]
 
 
+# Per-process limit; move to Redis before running several workers.
+recent: dict[str, deque] = defaultdict(deque)
+
+
+def rate_limit(request: Request, token: str) -> None:
+    now = monotonic()
+    hits = recent[f"{request.client.host}:{token}"]
+    while hits and now - hits[0] > 60:
+        hits.popleft()
+    if len(hits) >= 10:
+        raise HTTPException(429, "Too many submissions. Please try again in a minute.")
+    hits.append(now)
+
+
 class SubmissionCreate(Strict):
+    website: str = Field(default="", max_length=200)
     name: str | None = Field(default=None, max_length=150)
     email: EmailStr | None = None
     answers: dict[int, str | list[str]] = Field(max_length=60)
@@ -197,9 +214,13 @@ def public_form(token: str, db: Session = Depends(get_db)):
     }
 
 
-@router.post("/public/forms/{token}/submissions", status_code=201)
+@router.post("/public/forms/{token}/submissions", status_code=201, dependencies=[Depends(rate_limit)])
 def submit(token: str, data: SubmissionCreate, db: Session = Depends(get_db)):
     form = open_form(token, db)
+
+    # Hidden field that only bots fill in.
+    if data.website:
+        return {"message": "Thank you for your feedback."}
 
     if not data.name and not allows_anonymous(form, db):
         raise HTTPException(422, "Please enter your name.")

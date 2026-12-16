@@ -1,8 +1,9 @@
 import secrets
-from typing import Literal
+from datetime import date
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, model_validator
 from sqlalchemy.orm import Session
 
 from app.api.v1.projects import can_write, find_project
@@ -19,24 +20,48 @@ class Strict(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
 
+class ShowIf(Strict):
+    question: str
+    equals: str
+
+
 class Question(Strict):
+    id: str = Field(min_length=1, max_length=40)
     label: str = Field(min_length=2, max_length=300)
-    type: Literal["text", "rating", "yes_no", "choice"]
+    help: str = Field(default="", max_length=500)
+    type: Literal["section", "text", "long_text", "choice", "multi", "dropdown", "rating", "yes_no", "number", "date"]
     required: bool = True
     options: list[str] = Field(default=[], max_length=20)
+    show_if: ShowIf | None = None
 
     @model_validator(mode="after")
     def check_options(self):
-        if self.type == "choice" and len({o for o in self.options if o}) < 2:
+        if self.type in ("choice", "multi", "dropdown") and len({o for o in self.options if o}) < 2:
             raise ValueError("Choice questions need at least two different options.")
         return self
+
+
+def check_structure(questions: list[Question]) -> list[Question]:
+    earlier: dict[str, Question] = {}
+    for q in questions:
+        if q.id in earlier:
+            raise ValueError("Question ids must be unique.")
+        if q.show_if:
+            source = earlier.get(q.show_if.question)
+            allowed = {"yes_no": ["Yes", "No"], "rating": list("12345")}
+            if source is None or q.show_if.equals not in allowed.get(source.type, source.options):
+                raise ValueError(f"The condition on '{q.label}' must use an earlier question and one of its answers.")
+        earlier[q.id] = q
+    if all(q.type == "section" for q in questions):
+        raise ValueError("Add at least one question.")
+    return questions
 
 
 class FormCreate(Strict):
     project_id: int
     title: str = Field(min_length=2, max_length=150)
     description: str | None = Field(default=None, max_length=2000)
-    questions: list[Question] = Field(min_length=1, max_length=30)
+    questions: Annotated[list[Question], AfterValidator(check_structure)] = Field(min_length=1, max_length=60)
 
 
 class StatusUpdate(BaseModel):
@@ -46,7 +71,7 @@ class StatusUpdate(BaseModel):
 class SubmissionCreate(Strict):
     name: str | None = Field(default=None, max_length=150)
     email: EmailStr | None = None
-    answers: dict[int, str] = Field(max_length=30)
+    answers: dict[int, str | list[str]] = Field(max_length=60)
     consent_internal: Literal[True]
     consent_publish: bool = False
 
@@ -97,6 +122,42 @@ def set_status(
     return form_data(form)
 
 
+@router.put("/forms/{form_id}")
+def update_draft(
+    form_id: int,
+    data: FormCreate,
+    membership: OrganizationMember = Depends(can_write),
+    db: Session = Depends(get_db),
+):
+    form = db.query(FeedbackForm).filter_by(id=form_id, organization_id=membership.organization_id).first()
+    if form is None:
+        raise HTTPException(404, "Form not found.")
+    if form.status != "draft":
+        raise HTTPException(409, "Only drafts can be edited.")
+    find_project(data.project_id, membership.organization_id, db)
+    for key, value in data.model_dump().items():
+        setattr(form, key, value)
+    db.commit()
+    return form_data(form)
+
+
+def is_valid(question: dict, value) -> bool:
+    kind = question["type"]
+    if kind == "multi":
+        return isinstance(value, list) and len(value) == len(set(value)) and set(value) <= set(question["options"])
+    if not isinstance(value, str) or len(value) > 5000:
+        return False
+    try:
+        if kind == "number":
+            return abs(float(value)) < float("inf")
+        if kind == "date":
+            date.fromisoformat(value)
+    except ValueError:
+        return False
+    allowed = {"rating": list("12345"), "yes_no": ["Yes", "No"], "choice": question["options"], "dropdown": question["options"]}.get(kind)
+    return allowed is None or value in allowed
+
+
 def open_form(token: str, db: Session) -> FeedbackForm:
     form = db.query(FeedbackForm).filter_by(public_token=token, status="published").first()
     if form is None:
@@ -131,23 +192,32 @@ def submit(token: str, data: SubmissionCreate, db: Session = Depends(get_db)):
         raise HTTPException(422, "Unknown question.")
 
     answers = []
+    given: dict[str, str | list[str]] = {}
+    section = None
     for index, question in enumerate(form.questions):
-        value = data.answers.get(index, "").strip()
+        if question["type"] == "section":
+            section = question["label"]
+            continue
+
+        rule = question.get("show_if")
+        if rule:
+            previous = given.get(rule["question"], [])
+            if rule["equals"] not in (previous if isinstance(previous, list) else [previous]):
+                continue
+
+        value = data.answers.get(index, "")
+        if isinstance(value, str):
+            value = value.strip()
         if not value:
             if question["required"]:
                 raise HTTPException(422, f"Please answer: {question['label']}")
             continue
 
-        allowed = {
-            "rating": ["1", "2", "3", "4", "5"],
-            "yes_no": ["Yes", "No"],
-            "choice": question["options"],
-        }.get(question["type"])
-
-        if len(value) > 5000 or (allowed and value not in allowed):
+        if not is_valid(question, value):
             raise HTTPException(422, f"Invalid answer: {question['label']}")
 
-        answers.append({"question": question["label"], "type": question["type"], "answer": value})
+        given[question.get("id", "")] = value
+        answers.append({"section": section, "question": question["label"], "type": question["type"], "answer": value})
 
     if not answers:
         raise HTTPException(422, "Please answer at least one question.")

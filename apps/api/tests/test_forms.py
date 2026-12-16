@@ -4,7 +4,7 @@ API = "/api/v1"
 def test_form_flow_and_isolation(make_client):
     owner, other = make_client("a@example.com"), make_client("b@example.com")
     project = owner.post(f"{API}/projects", json={"name": "Website"}).json()
-    body = {"project_id": project["id"], "title": "Review", "questions": [{"label": "Rate us", "type": "rating"}]}
+    body = {"project_id": project["id"], "title": "Review", "questions": [{"id": "a", "label": "Rate us", "type": "rating"}]}
 
     assert other.post(f"{API}/forms", json=body).status_code == 404
     form = owner.post(f"{API}/forms", json=body).json()
@@ -19,3 +19,25 @@ def test_form_flow_and_isolation(make_client):
     assert other.post(f"{url}/submissions", json={**good, "consent_internal": False}).status_code == 422
     assert other.post(f"{url}/submissions", json=good).status_code == 201
     assert other.get(f"{API}/forms").json() == []
+
+
+def test_sections_conditions_and_multi_choice(make_client):
+    client = make_client("a@example.com")
+    project = client.post(f"{API}/projects", json={"name": "Website"}).json()
+    questions = [
+        {"id": "s", "label": "Service", "type": "section"},
+        {"id": "a", "label": "Any issues?", "type": "yes_no"},
+        {"id": "b", "label": "Which ones?", "type": "multi", "options": ["Delay", "Price"], "show_if": {"question": "a", "equals": "Yes"}},
+    ]
+    body = {"project_id": project["id"], "title": "Review", "questions": questions}
+    form = client.post(f"{API}/forms", json=body).json()
+    assert client.put(f"{API}/forms/{form['id']}", json={**body, "title": "New"}).json()["title"] == "New"
+    client.patch(f"{API}/forms/{form['id']}", json={"status": "published"})
+    assert client.put(f"{API}/forms/{form['id']}", json=body).status_code == 409
+
+    url = f"{API}/public/forms/{form['public_token']}/submissions"
+    send = lambda answers: client.post(url, json={"answers": answers, "consent_internal": True}).status_code
+    assert send({"1": "No"}) == 201
+    assert send({"1": "Yes"}) == 422
+    assert send({"1": "Yes", "2": ["Delay"]}) == 201
+    assert send({"1": "Yes", "2": ["Other"]}) == 422

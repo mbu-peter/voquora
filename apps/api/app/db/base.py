@@ -17,3 +17,4 @@ __all__ = [
     "Project",
     "UserIdentity",
 ]
+from app.models.form import FeedbackForm, FeedbackSubmission

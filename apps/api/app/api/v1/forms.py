@@ -31,16 +31,21 @@ class Question(Strict):
     id: str = Field(min_length=1, max_length=40)
     label: str = Field(min_length=2, max_length=300)
     help: str = Field(default="", max_length=500)
-    type: Literal["section", "text", "long_text", "choice", "multi", "dropdown", "rating", "yes_no", "number", "date"]
+    type: Literal["section", "text", "long_text", "choice", "multi", "dropdown", "rating", "yes_no", "number", "date", "range"]
+    scale: int = Field(default=5, ge=3, le=10)
     required: bool = True
     options: list[str] = Field(default=[], max_length=20)
     show_if: ShowIf | None = None
 
     @model_validator(mode="after")
     def check_options(self):
-        if self.type in ("choice", "multi", "dropdown") and len({o for o in self.options if o}) < 2:
+        if self.type in ("choice", "multi", "dropdown", "range") and len({o for o in self.options if o}) < 2:
             raise ValueError("Choice questions need at least two different options.")
         return self
+
+
+def numbers(scale: int) -> list[str]:
+    return [str(n) for n in range(1, scale + 1)]
 
 
 def check_structure(questions: list[Question]) -> list[Question]:
@@ -50,7 +55,7 @@ def check_structure(questions: list[Question]) -> list[Question]:
             raise ValueError("Question ids must be unique.")
         if q.show_if:
             source = earlier.get(q.show_if.question)
-            allowed = {"yes_no": ["Yes", "No"], "rating": list("12345")}
+            allowed = {"yes_no": ["Yes", "No"], "rating": numbers(source.scale if source else 5)}
             if source is None or q.show_if.equals not in allowed.get(source.type, source.options):
                 raise ValueError(f"The condition on '{q.label}' must use an earlier question and one of its answers.")
         earlier[q.id] = q
@@ -178,7 +183,7 @@ def is_valid(question: dict, value) -> bool:
             date.fromisoformat(value)
     except ValueError:
         return False
-    allowed = {"rating": list("12345"), "yes_no": ["Yes", "No"], "choice": question["options"], "dropdown": question["options"]}.get(kind)
+    allowed = {"rating": numbers(question.get("scale", 5)), "range": question["options"], "yes_no": ["Yes", "No"], "choice": question["options"], "dropdown": question["options"]}.get(kind)
     return allowed is None or value in allowed
 
 
@@ -254,7 +259,8 @@ def submit(token: str, data: SubmissionCreate, db: Session = Depends(get_db)):
             raise HTTPException(422, f"Invalid answer: {question['label']}")
 
         given[question.get("id", "")] = value
-        answers.append({"section": section, "question": question["label"], "type": question["type"], "answer": value})
+        extra = {"scale": question.get("scale", 5)} if question["type"] == "rating" else {}
+        answers.append({**extra, "section": section, "question": question["label"], "type": question["type"], "answer": value})
 
     if not answers:
         raise HTTPException(422, "Please answer at least one question.")

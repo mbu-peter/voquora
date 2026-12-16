@@ -4,6 +4,7 @@ export interface Answer {
   section?: string | null;
   question: string;
   type: string;
+  scale?: number;
   answer: string | string[];
 }
 

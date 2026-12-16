@@ -151,7 +151,7 @@ export default function PublicFeedbackForm({ preview, showDone }: { preview?: Pu
                   </div>
                 )}
               </div>
-              {q.type === "rating" && <p className="mt-2 text-xs text-[#8a8f89]">1 is very poor, 5 is excellent</p>}
+              {q.type === "rating" && <p className="mt-2 text-xs text-[#8a8f89]">1 is very poor, {q.scale ?? 5} is excellent</p>}
             </fieldset>
           );
         })}

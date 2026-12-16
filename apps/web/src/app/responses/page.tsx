@@ -66,7 +66,7 @@ function Detail({ item, onClose, onDelete }: { item: FeedbackResponse; onClose: 
               )}
               <dt className="text-xs font-medium text-[#8a8f89]">{a.question}</dt>
               <dd className="mt-1 text-sm leading-6 break-words whitespace-pre-wrap text-[#2b332d]">
-                {a.type === "rating" ? `${a.answer} out of 5` : text(a.answer)}
+                {a.type === "rating" ? `${a.answer} out of ${a.scale ?? 5}` : text(a.answer)}
               </dd>
             </div>
           ))}
@@ -181,7 +181,7 @@ function Responses() {
               <p className="mt-2 line-clamp-2 text-sm leading-6 break-words text-[#4f5751]">{comment && text(comment.answer)}</p>
               <p className="mt-2 text-xs text-[#8a8f89]">
                 {item.form_title} · {date(item.submitted_at)}
-                {rating && ` · Rated ${rating.answer}/5`}
+                {rating && ` · Rated ${rating.answer}/${rating.scale ?? 5}`}
               </p>
             </button>
           );

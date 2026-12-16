@@ -81,3 +81,21 @@ def test_export_delete_and_spam_protection(make_client):
     assert other.delete(f"{API}/responses/{item}").status_code == 404
     assert owner.delete(f"{API}/responses/{item}").status_code == 204
     assert 429 in [owner.post(url, json=good).status_code for _ in range(12)]
+
+
+def test_custom_scale_ranges_and_overview(make_client):
+    client = make_client("a@example.com")
+    project = client.post(f"{API}/projects", json={"name": "Website"}).json()
+    questions = [
+        {"id": "a", "label": "Score", "type": "rating", "scale": 10},
+        {"id": "b", "label": "Age", "type": "range", "options": ["18-35", "36-50"]},
+    ]
+    form = client.post(f"{API}/forms", json={"project_id": project["id"], "title": "Review", "questions": questions}).json()
+    client.patch(f"{API}/forms/{form['id']}", json={"status": "published"})
+    url = f"{API}/public/forms/{form['public_token']}/submissions"
+
+    assert client.post(url, json={"answers": {"0": "11", "1": "18-35"}, "consent_internal": True}).status_code == 422
+    assert client.post(url, json={"answers": {"0": "8", "1": "18-35"}, "consent_internal": True}).status_code == 201
+    summary = client.get(f"{API}/overview").json()
+    assert summary["responses"] == 1 and summary["rating_percent"] == 80
+    assert summary["activity"][-1]["count"] == 1

@@ -13,6 +13,7 @@ import {
   FolderOpen,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   MessageSquare,
   Settings2,
   type LucideIcon,
@@ -53,6 +54,7 @@ const navigation: NavItem[] = [
       { label: "Management actions" },
     ],
   },
+  { label: "Campaigns", icon: Megaphone },
   { label: "Content studio", icon: BookOpen },
   {
     label: "Settings",

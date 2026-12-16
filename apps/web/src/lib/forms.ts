@@ -2,7 +2,7 @@ import { request } from "@/lib/auth";
 
 export type QuestionType =
   | "section" | "text" | "long_text" | "choice" | "multi"
-  | "dropdown" | "rating" | "yes_no" | "number" | "date";
+  | "dropdown" | "rating" | "yes_no" | "number" | "date" | "range";
 
 export interface Question {
   id: string;
@@ -11,6 +11,7 @@ export interface Question {
   type: QuestionType;
   required: boolean;
   options: string[];
+  scale?: number;
   show_if: { question: string; equals: string } | null;
 }
 
@@ -30,11 +31,11 @@ export interface FormInput {
   questions: Question[];
 }
 
-export const hasOptions = (type: QuestionType) => ["choice", "multi", "dropdown"].includes(type);
+export const hasOptions = (type: QuestionType) => ["choice", "multi", "dropdown", "range"].includes(type);
 
 export function answersFor(q: Question) {
   if (q.type === "yes_no") return ["Yes", "No"];
-  if (q.type === "rating") return ["1", "2", "3", "4", "5"];
+  if (q.type === "rating") return Array.from({ length: q.scale ?? 5 }, (_, i) => String(i + 1));
   return hasOptions(q.type) ? q.options.filter(Boolean) : [];
 }
 

@@ -28,6 +28,7 @@ const types: [QuestionType, string][] = [
   ["yes_no", "Yes / No"],
   ["number", "Number"],
   ["date", "Date"],
+  ["range", "Ranges (e.g. age bands)"],
 ];
 
 interface Props {
@@ -47,6 +48,7 @@ export function FormBuilder({ form, projects, onSaved, onCancel }: Props) {
   const [template, setTemplate] = useState(templates[0].name);
   const [error, setError] = useState("");
   const [fullPreview, setFullPreview] = useState(false);
+  const [docked, setDocked] = useState(true);
   const [branding, setBranding] = useState<Branding>(form?.branding ?? { color: colors[0], logo: "", thank_you: "" });
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -115,7 +117,7 @@ export function FormBuilder({ form, projects, onSaved, onCancel }: Props) {
   }
 
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-2">
+    <div className={`grid items-start gap-6 ${docked ? "xl:grid-cols-2" : "mx-auto max-w-3xl"}`}>
     <form onSubmit={handleSubmit} className="min-w-0 space-y-4">
       {!form && (
         <div className="flex flex-wrap gap-2" aria-label="Templates">
@@ -174,12 +176,21 @@ export function FormBuilder({ form, projects, onSaved, onCancel }: Props) {
             <div className="flex flex-wrap gap-2">
               <input required minLength={2} maxLength={300} placeholder={section ? "Section heading" : "Question"} value={q.label} onChange={(e) => change(q.id, { label: e.target.value })} className={`${input} min-w-[220px] flex-1 ${section ? "font-semibold" : ""}`} />
               {!section && (
-                <select aria-label="Answer type" value={q.type} onChange={(e) => change(q.id, { type: e.target.value as QuestionType })} className={`${input} !w-auto`}>
+                <select aria-label="Answer type" value={q.type} onChange={(e) => change(q.id, { type: e.target.value as QuestionType, ...(e.target.value === "range" && !q.options.some(Boolean) && { options: ["Under 18", "18-35", "36-50", "51 and above"] }) })} className={`${input} !w-auto`}>
                   {types.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               )}
             </div>
             <input maxLength={500} placeholder={section ? "Subheading (optional)" : "Help text (optional)"} value={q.help ?? ""} onChange={(e) => change(q.id, { help: e.target.value })} className={input} />
+
+            {q.type === "rating" && (
+              <label className="flex items-center gap-3 text-xs text-[#4f5751]">
+                Scale: 1 to
+                <select value={q.scale ?? 5} onChange={(e) => change(q.id, { scale: Number(e.target.value) })} className={`${input} !w-auto`}>
+                  {[3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n}>{n}</option>)}
+                </select>
+              </label>
+            )}
 
             {hasOptions(q.type) && (
               <textarea required rows={3} placeholder="One option per line" value={q.options.join("\n")} onChange={(e) => change(q.id, { options: e.target.value.split("\n") })} className={input} />
@@ -229,7 +240,7 @@ export function FormBuilder({ form, projects, onSaved, onCancel }: Props) {
       <div className="sticky bottom-0 flex flex-wrap gap-2 rounded-xl border border-[#e5e6df] bg-white p-3 shadow-sm">
         <button type="button" onClick={() => { setDirty(true); setQuestions([...questions, newQuestion("text")]); }} className={button}><Plus size={14} /> Question</button>
         <button type="button" onClick={() => { setDirty(true); setQuestions([...questions, newQuestion("section")]); }} className={button}><Heading size={14} /> Section</button>
-        <button type="button" onClick={() => setFullPreview(true)} className={button}><Eye size={14} /> Preview</button>
+        <button type="button" onClick={() => (window.matchMedia("(min-width: 1280px)").matches ? setDocked(!docked) : setFullPreview(true))} className={button}><Eye size={14} /> <span className="xl:hidden">Preview</span><span className="hidden xl:inline">{docked ? "Hide preview" : "Show preview"}</span></button>
         <button type="button" onClick={onCancel} className={`${button} ml-auto`}>Cancel</button>
         <button disabled={saving} className="rounded-lg bg-[#29483d] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#203a31] disabled:opacity-60">
           {saving ? "Saving..." : "Save draft"}
@@ -240,6 +251,8 @@ export function FormBuilder({ form, projects, onSaved, onCancel }: Props) {
     <FormPreview
       form={{ title: title || "Untitled form", description, questions, branding, allow_anonymous: true }}
       full={fullPreview}
+      docked={docked}
+      onHide={() => setDocked(false)}
       onFull={setFullPreview}
     />
     </div>

@@ -165,6 +165,14 @@ def is_valid(question: dict, value) -> bool:
     return allowed is None or value in allowed
 
 
+def search_text(name: str | None, email: str | None, answers: list[dict]) -> str:
+    values = [name, email]
+    for item in answers:
+        value = item["answer"]
+        values.extend(value if isinstance(value, list) else [value])
+    return "\n".join(v for v in values if v).lower()
+
+
 def open_form(token: str, db: Session) -> FeedbackForm:
     form = db.query(FeedbackForm).filter_by(public_token=token, status="published").first()
     if form is None:
@@ -237,6 +245,7 @@ def submit(token: str, data: SubmissionCreate, db: Session = Depends(get_db)):
             respondent_name=data.name or None,
             respondent_email=data.email,
             answers=answers,
+            search_text=search_text(data.name, data.email, answers),
             consent_internal=data.consent_internal,
             consent_publish=data.consent_publish,
         )

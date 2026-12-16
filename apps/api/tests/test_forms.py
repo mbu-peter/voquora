@@ -41,3 +41,22 @@ def test_sections_conditions_and_multi_choice(make_client):
     assert send({"1": "Yes"}) == 422
     assert send({"1": "Yes", "2": ["Delay"]}) == 201
     assert send({"1": "Yes", "2": ["Other"]}) == 422
+
+
+def test_responses_search_filter_and_isolation(make_client):
+    owner, other = make_client("a@example.com"), make_client("b@example.com")
+    project = owner.post(f"{API}/projects", json={"name": "Website"}).json()
+    body = {"project_id": project["id"], "title": "Review", "questions": [{"id": "a", "label": "Comments", "type": "text"}]}
+    form = owner.post(f"{API}/forms", json=body).json()
+    owner.patch(f"{API}/forms/{form['id']}", json={"status": "published"})
+    url = f"{API}/public/forms/{form['public_token']}/submissions"
+    for text, publish in [("Fast delivery 100%", True), ("Slow replies", False)]:
+        owner.post(url, json={"answers": {"0": text}, "consent_internal": True, "consent_publish": publish})
+
+    get = lambda client, query="": client.get(f"{API}/responses{query}").json()
+    assert get(owner)["total"] == 2 and get(owner)["publishable"] == 1
+    assert get(owner, "?q=FAST")["total"] == 1
+    assert get(owner, "?q=%25")["total"] == 1
+    assert get(owner, "?consent=internal")["items"][0]["answers"][0]["answer"] == "Slow replies"
+    assert get(owner)["items"][0]["submitted_at"].endswith("+00:00")
+    assert get(other, f"?form_id={form['id']}")["total"] == 0

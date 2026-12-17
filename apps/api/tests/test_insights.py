@@ -14,7 +14,10 @@ def test_events_are_aggregated_and_isolated(make_client):
         body = {"kind": kind, "seconds": seconds, "referrer": "https://wa.me/path?phone=123"}
         assert other.post(url, json=body, headers=phone).status_code == 204
 
-    data = owner.get(f"{API}/insights").json()
-    assert (data["views"], data["starts"], data["submissions"], data["median_seconds"]) == (1, 1, 1, 40)
+    other.post(f"{API}/public/forms/{form['public_token']}/submissions", json={"answers": {"0": "Good"}, "consent_internal": True})
+    data = owner.get(f"{API}/insights?offset=-180").json()
+    assert (data["opened"], data["started"], data["sent"], data["median_seconds"]) == (1, 1, 1, 40)
+    assert data["series"][-1] == {**data["series"][-1], "opened": 1, "replies": 1}
+    assert sum(map(sum, data["heat"])) == 1
     assert data["devices"] == [["mobile", 1]] and data["sources"] == [["wa.me", 1]]
-    assert other.get(f"{API}/insights").json()["views"] == 0
+    assert other.get(f"{API}/insights").json()["opened"] == 0

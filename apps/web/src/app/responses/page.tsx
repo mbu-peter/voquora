@@ -88,7 +88,7 @@ function Detail({ item, onClose, onDelete }: { item: FeedbackResponse; onClose: 
 
 function Responses() {
   const [forms, setForms] = useState<Form[]>([]);
-  const [filters, setFilters] = useState({ q: "", form_id: "", consent: "all" });
+  const [filters, setFilters] = useState(() => ({ q: typeof window === "undefined" ? "" : (new URLSearchParams(window.location.search).get("q") ?? ""), form_id: "", consent: "all" }));
   const [offset, setOffset] = useState(0);
   const [data, setData] = useState<ResponsePage | null>(null);
   const [selected, setSelected] = useState<FeedbackResponse | null>(null);

@@ -65,7 +65,7 @@ def campaign_data(campaign: Campaign, db: Session) -> dict:
         "materials": campaign.materials,
         "status": status_of(campaign.brief),
         "links": [
-            {"channel": l.channel, "token": l.token, "visits": l.visits, "responses": counts.get(l.id, 0)}
+            {"channel": l.channel, "metrics": l.metrics or {}, "token": l.token, "visits": l.visits, "responses": counts.get(l.id, 0)}
             for l in campaign.links
         ],
     }
@@ -122,6 +122,31 @@ def save_materials(
     if any(len(text) > 3000 for text in materials.values()) or not set(materials) <= set(campaign.materials):
         raise HTTPException(422, "Invalid material.")
     campaign.materials = {**campaign.materials, **materials}
+    db.commit()
+    return campaign_data(campaign, db)
+
+
+class Metrics(BaseModel):
+    reach: int = Field(default=0, ge=0, le=1_000_000_000)
+    likes: int = Field(default=0, ge=0, le=1_000_000_000)
+    comments: int = Field(default=0, ge=0, le=1_000_000_000)
+    shares: int = Field(default=0, ge=0, le=1_000_000_000)
+    negative: int = Field(default=0, ge=0, le=1_000_000_000)
+
+
+@router.put("/campaigns/{campaign_id}/channels/{channel}/metrics")
+def save_metrics(
+    campaign_id: int,
+    channel: Channel,
+    data: Metrics,
+    membership: OrganizationMember = Depends(can_write),
+    db: Session = Depends(get_db),
+):
+    campaign = find(campaign_id, membership.organization_id, db)
+    link = next((l for l in campaign.links if l.channel == channel), None)
+    if link is None:
+        raise HTTPException(404, "Channel not found.")
+    link.metrics = data.model_dump()
     db.commit()
     return campaign_data(campaign, db)
 

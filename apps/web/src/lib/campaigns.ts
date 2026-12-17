@@ -18,8 +18,11 @@ export interface Campaign {
   brief: Brief;
   status: "scheduled" | "live" | "ended";
   materials: Record<string, string>;
-  links: { channel: string; token: string; visits: number; responses: number }[];
+  links: { metrics: Record<string, number>; channel: string; token: string; visits: number; responses: number }[];
 }
+
+export const saveMetrics = (id: number, channel: string, data: Record<string, number>) =>
+  request<Campaign>(`/campaigns/${id}/channels/${channel}/metrics`, { method: "PUT", body: JSON.stringify(data) });
 
 export const listCampaigns = () => request<Campaign[]>("/campaigns");
 

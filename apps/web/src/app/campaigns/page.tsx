@@ -8,7 +8,7 @@ import { CreateCampaign } from "@/components/campaigns/create";
 import { Mockup } from "@/components/campaigns/mockup";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
-import { Campaign, channels, listCampaigns, saveMaterial } from "@/lib/campaigns";
+import { Campaign, channels, listCampaigns, saveMaterial, saveMetrics } from "@/lib/campaigns";
 import { getWorkspace } from "@/lib/auth";
 import { Form, listForms } from "@/lib/forms";
 
@@ -74,6 +74,32 @@ function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onS
             {share[channel] && <a href={share[channel]} target="_blank" rel="noreferrer" className={button}><Send size={14} /> Share</a>}
             <a href={url} target="_blank" rel="noreferrer" className={button}><ExternalLink size={14} /> Landing page</a>
           </div>
+          <form
+            key={channel}
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const values = Object.fromEntries([...new FormData(event.currentTarget)].map(([k, v]) => [k, Number(v)]));
+              try {
+                onSaved(await saveMetrics(campaign.id, channel, values));
+                setNotice("Numbers saved.");
+              } catch (e) {
+                setNotice((e as Error).message);
+              }
+            }}
+            className="rounded-xl bg-[#f6f7f3] p-4"
+          >
+            <p className="text-xs font-semibold">Post performance</p>
+            <p className="mb-3 text-[11px] text-[#8a8f89]">Copy these from the platform’s own statistics.</p>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+              {[["reach", "Reach"], ["likes", "Likes"], ["comments", "Comments"], ["shares", "Shares"], ["negative", "Negative"]].map(([key, label]) => (
+                <label key={key} className="text-[11px]">
+                  {label}
+                  <input name={key} type="number" min={0} defaultValue={link.metrics[key] ?? 0} className={input} />
+                </label>
+              ))}
+            </div>
+            <button className={`${button} mt-3`}>Save numbers</button>
+          </form>
           {notice && <p role="status" className="text-xs break-all text-[#29483d]">{notice}</p>}
         </div>
         <div className="rounded-2xl bg-[#f1f2ed] p-4">

@@ -13,7 +13,7 @@ from app.core.dependencies import get_current_membership
 from app.db.database import get_db
 from app.models.campaign import Campaign, CampaignLink
 from app.models.event import Event
-from app.models.form import FeedbackForm
+from app.models.form import FeedbackForm, FeedbackSubmission
 from app.models.membership import OrganizationMember
 
 router = APIRouter(tags=["Insights"])
@@ -77,37 +77,72 @@ def record(token: str, data: EventIn, request: Request, db: Session = Depends(ge
     db.commit()
 
 
+def local(value: datetime, offset: int) -> datetime:
+    value = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    # offset follows JavaScript's getTimezoneOffset: minutes behind UTC.
+    return value - timedelta(minutes=offset)
+
+
 @router.get("/insights")
 def insights(
     days: int = Query(default=30, ge=1, le=365),
+    offset: int = Query(default=0, ge=-900, le=900),
     membership: OrganizationMember = Depends(get_current_membership),
     db: Session = Depends(get_db),
 ):
-    since = datetime.now(timezone.utc) - timedelta(days=days)
-    events = (
-        db.query(Event)
-        .filter(Event.organization_id == membership.organization_id, Event.created_at >= since)
-        .all()
-    )
-    kinds = Counter(e.kind for e in events)
-    times = [e.seconds for e in events if e.kind == "form_submit" and e.seconds is not None]
-    arrivals = [e for e in events if e.kind in ("form_view", "visit")]
+    org = membership.organization_id
+    now = datetime.now(timezone.utc)
+    today = local(now, offset).date()
+    first = today - timedelta(days=days - 1)
+    since = now - timedelta(days=days * 2 + 1)
 
-    titles = dict(db.query(FeedbackForm.id, FeedbackForm.title).filter_by(organization_id=membership.organization_id))
-    per_form = Counter((e.form_id, e.kind) for e in events if e.form_id)
+    events = db.query(Event).filter(Event.organization_id == org, Event.created_at >= since).all()
+    replies = db.query(FeedbackSubmission).filter(FeedbackSubmission.organization_id == org, FeedbackSubmission.submitted_at >= since).all()
+
+    def in_period(value):
+        return local(value, offset).date() >= first
+
+    def before(value):
+        return first - timedelta(days=days) <= local(value, offset).date() < first
+
+    current = [e for e in events if in_period(e.created_at)]
+    answered = [r for r in replies if in_period(r.submitted_at)]
+    kinds = Counter(e.kind for e in current)
+    arrivals = [e for e in current if e.kind in ("form_view", "visit")]
+    times = [e.seconds for e in current if e.kind == "form_submit" and e.seconds is not None]
+
+    series = {first + timedelta(days=i): {"opened": 0, "replies": 0} for i in range(days)}
+    for e in arrivals:
+        series.get(local(e.created_at, offset).date(), {"opened": 0})["opened"] += 1
+    heat = [[0] * 6 for _ in range(7)]
+    for r in answered:
+        when = local(r.submitted_at, offset)
+        if when.date() in series:
+            series[when.date()]["replies"] += 1
+        heat[when.weekday()][when.hour // 4] += 1
+
+    scores = [int(a["answer"]) / a.get("scale", 5) for r in answered for a in r.answers if a["type"] == "rating"]
+    moods = Counter("Happy" if s >= 0.8 else "Okay" if s >= 0.6 else "Unhappy" for s in scores)
+
+    titles = dict(db.query(FeedbackForm.id, FeedbackForm.title).filter_by(organization_id=org))
+    per_form = Counter((e.form_id, e.kind) for e in current if e.form_id)
 
     return {
-        "views": kinds["form_view"],
-        "starts": kinds["form_start"],
-        "submissions": kinds["form_submit"],
-        "visits": kinds["visit"],
-        "clicks": kinds["cta_click"],
+        "opened": kinds["form_view"],
+        "started": kinds["form_start"],
+        "sent": kinds["form_submit"],
+        "replies": len(answered),
+        "previous_replies": sum(before(r.submitted_at) for r in replies),
+        "quotable": sum(r.consent_publish for r in answered),
+        "happiness": round(100 * sum(scores) / len(scores)) if scores else None,
+        "moods": [[name, moods[name]] for name in ("Happy", "Okay", "Unhappy") if moods[name]],
         "median_seconds": round(median(times)) if times else None,
+        "series": [{"date": day.isoformat(), **values} for day, values in series.items()],
+        "heat": heat,
         "devices": Counter(e.device for e in arrivals).most_common(),
-        "sources": Counter(e.source for e in arrivals).most_common(6),
-        "forms": [
-            {"title": title, "views": per_form[i, "form_view"], "starts": per_form[i, "form_start"], "submissions": per_form[i, "form_submit"]}
-            for i, title in titles.items()
-            if per_form[i, "form_view"]
-        ],
+        "sources": Counter(e.source for e in arrivals).most_common(5),
+        "forms": sorted(
+            ({"title": title, "opened": per_form[i, "form_view"], "sent": per_form[i, "form_submit"]} for i, title in titles.items() if per_form[i, "form_view"]),
+            key=lambda f: -f["sent"],
+        )[:6],
     }

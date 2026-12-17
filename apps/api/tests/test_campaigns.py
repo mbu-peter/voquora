@@ -21,3 +21,17 @@ def test_campaign_tracking_and_isolation(make_client):
 
     assert other.delete(f"{API}/campaigns/{campaign['id']}").status_code == 404
     assert owner.delete(f"{API}/campaigns/{campaign['id']}").status_code == 204
+
+
+def test_channel_metrics_reach_the_overview(make_client):
+    owner, other = make_client("a@example.com"), make_client("b@example.com")
+    body = {"name": "Open day", "goal": "Event", "message": "Join us for our open day.", "channels": ["facebook"]}
+    campaign = owner.post(f"{API}/campaigns", json=body).json()
+    url = f"{API}/campaigns/{campaign['id']}/channels/facebook/metrics"
+
+    assert other.put(url, json={"likes": 5}).status_code == 404
+    assert owner.put(url, json={"likes": -1}).status_code == 422
+    assert owner.put(url, json={"likes": 12, "reach": 300}).status_code == 200
+    row = owner.get(f"{API}/overview").json()["channels"][0]
+    assert (row["likes"], row["reach"]) == (12, 300)
+    assert other.get(f"{API}/overview").json()["channels"] == []

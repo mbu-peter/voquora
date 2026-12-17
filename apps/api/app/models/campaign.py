@@ -24,4 +24,5 @@ class CampaignLink(Base):
     campaign_id: Mapped[int] = mapped_column(ForeignKey("campaigns.id", ondelete="CASCADE"), index=True)
     channel: Mapped[str] = mapped_column(String(20))
     token: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    metrics: Mapped[dict | None] = mapped_column(JSON)
     visits: Mapped[int] = mapped_column(default=0, server_default="0")

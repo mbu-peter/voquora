@@ -9,6 +9,7 @@ export const channels: Record<string, string> = {
 export interface Brief {
   name: string; goal: string; message: string; audience: string;
   starts: string | null; ends: string | null; color: string;
+  style?: "editorial" | "bold" | "quote";
   cta_label: string; cta_url: string; form_id: number | null;
 }
 

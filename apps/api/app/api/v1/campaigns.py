@@ -29,6 +29,7 @@ class Brief(BaseModel):
     starts: date | None = None
     ends: date | None = None
     color: str = Field(default="#29483d", pattern=r"^#[0-9a-fA-F]{6}$")
+    style: Literal["editorial", "bold", "quote"] = "editorial"
     cta_label: str = Field(default="Learn more", min_length=2, max_length=40)
     cta_url: str = Field(default="", max_length=500, pattern=r"^(https?://\S+)?$")
     form_id: int | None = None

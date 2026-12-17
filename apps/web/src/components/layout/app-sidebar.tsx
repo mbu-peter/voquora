@@ -49,7 +49,7 @@ const navigation: NavItem[] = [
     label: "Intelligence",
     icon: ChartNoAxesCombined,
     children: [
-      { label: "Insights" },
+      { label: "Insights", href: "/insights" },
       { label: "Ask Voquora" },
       { label: "Management actions" },
     ],

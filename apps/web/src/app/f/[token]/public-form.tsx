@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Activity, CircleCheck } from "lucide-react";
 
+import { startedAt, track } from "@/lib/track";
 import { answersFor, getPublicForm, PublicForm, submitFeedback } from "@/lib/forms";
 
 const input =
@@ -27,7 +28,10 @@ export default function PublicFeedbackForm({ preview, showDone }: { preview?: Pu
 
   useEffect(() => {
     if (preview) return;
-    getPublicForm(token).then(setForm).catch((e) => setError(e.message));
+    getPublicForm(token).then((next) => {
+      setForm(next);
+      track(token, "form_view");
+    }).catch((e) => setError(e.message));
   }, [token, preview]);
 
   function isVisible(index: number): boolean {
@@ -56,6 +60,7 @@ export default function PublicFeedbackForm({ preview, showDone }: { preview?: Pu
         consent_internal: true,
         consent_publish: publish,
       });
+      track(token, "form_submit");
       setDone(true);
     } catch (e) {
       setError((e as Error).message);
@@ -83,7 +88,7 @@ export default function PublicFeedbackForm({ preview, showDone }: { preview?: Pu
   }
 
   return (
-    <form onSubmit={handleSubmit} style={brand} className="@container space-y-4">
+    <form onSubmit={handleSubmit} onChange={() => !preview && startedAt(token)} style={brand} className="@container space-y-4">
       <input tabIndex={-1} aria-hidden="true" autoComplete="off" name="website" value={website} onChange={(e) => setWebsite(e.target.value)} className="absolute -left-[9999px]" />
       <div className="sticky top-0 z-10 h-1.5 overflow-hidden rounded-full bg-black/10" aria-hidden="true">
         <div className="h-full bg-(--brand) transition-all duration-500" style={{ width: `${progress}%` }} />

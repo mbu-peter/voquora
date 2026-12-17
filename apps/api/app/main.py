@@ -6,6 +6,7 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.campaigns import router as campaigns_router
 from app.api.v1.forms import router as forms_router
 from app.api.v1.responses import router as responses_router
+from app.api.v1.insights import router as insights_router
 from app.api.v1.overview import router as overview_router
 from app.api.v1.projects import router as projects_router
 from app.api.v1.workspace import router as workspace_router
@@ -24,7 +25,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for router in (auth_router, workspace_router, projects_router, forms_router, responses_router, overview_router, campaigns_router):
+for router in (auth_router, workspace_router, projects_router, forms_router, responses_router, overview_router, campaigns_router, insights_router):
     app.include_router(router, prefix="/api/v1")
 
 

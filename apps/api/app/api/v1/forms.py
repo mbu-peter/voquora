@@ -87,14 +87,18 @@ class StatusUpdate(BaseModel):
 recent: dict[str, deque] = defaultdict(deque)
 
 
-def rate_limit(request: Request, token: str) -> None:
+def rate_limit(request: Request, token: str, limit: int = 10, bucket: str = "submit") -> None:
     now = monotonic()
-    hits = recent[f"{request.client.host}:{token}"]
+    hits = recent[f"{bucket}:{request.client.host}:{token}"]
     while hits and now - hits[0] > 60:
         hits.popleft()
-    if len(hits) >= 10:
-        raise HTTPException(429, "Too many submissions. Please try again in a minute.")
+    if len(hits) >= limit:
+        raise HTTPException(429, "Too many requests. Please try again in a minute.")
     hits.append(now)
+
+
+def limit_submissions(request: Request, token: str) -> None:
+    rate_limit(request, token)
 
 
 class SubmissionCreate(Strict):
@@ -221,7 +225,7 @@ def public_form(token: str, db: Session = Depends(get_db)):
     }
 
 
-@router.post("/public/forms/{token}/submissions", status_code=201, dependencies=[Depends(rate_limit)])
+@router.post("/public/forms/{token}/submissions", status_code=201, dependencies=[Depends(limit_submissions)])
 def submit(token: str, data: SubmissionCreate, db: Session = Depends(get_db)):
     form = open_form(token, db)
 

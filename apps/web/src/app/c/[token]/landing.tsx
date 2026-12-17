@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
+import { track } from "@/lib/track";
 import { request } from "@/lib/auth";
 import { Brief } from "@/lib/campaigns";
 
@@ -23,7 +24,10 @@ export default function CampaignLanding() {
     // Shared promise so React's development double-run counts one visit.
     const pending = visits.get(token) ?? request<Landing>(`/public/campaigns/${token}/visit`, { method: "POST" });
     visits.set(token, pending);
-    pending.then(setData).catch((e) => setError(e.message));
+    pending.then((next) => {
+      setData(next);
+      if (next.status === "live") track(token, "visit");
+    }).catch((e) => setError(e.message));
   }, [token]);
 
   if (!data) return <p className="p-10 text-center text-sm">{error || "Loading..."}</p>;
@@ -40,8 +44,8 @@ export default function CampaignLanding() {
         {brief.starts && <p className="mt-4 text-sm opacity-75">{brief.starts}{brief.ends && ` to ${brief.ends}`}</p>}
         {status === "live" ? (
           <div className="mt-10 flex flex-wrap justify-center gap-3">
-            {brief.cta_url && <a href={brief.cta_url} rel="noreferrer" className={action}>{brief.cta_label}</a>}
-            {form_token && <a href={`/f/${form_token}?ref=${token}`} className={action}>{brief.cta_url ? "Share feedback" : brief.cta_label}</a>}
+            {brief.cta_url && <a href={brief.cta_url} rel="noreferrer" onClick={() => track(token, "cta_click")} className={action}>{brief.cta_label}</a>}
+            {form_token && <a href={`/f/${form_token}?ref=${token}`} onClick={() => track(token, "cta_click")} className={action}>{brief.cta_url ? "Share feedback" : brief.cta_label}</a>}
           </div>
         ) : (
           <p className="mt-10 inline-block rounded-full border border-white/40 px-6 py-3 text-sm">

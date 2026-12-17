@@ -39,7 +39,7 @@ interface Props {
 }
 
 export function FormBuilder({ form, projects, onSaved, onCancel }: Props) {
-  const [projectId, setProjectId] = useState(String(form?.project_id ?? ""));
+  const [projectId, setProjectId] = useState(String(form?.project_id ?? new URLSearchParams(window.location.search).get("project") ?? ""));
   const [title, setTitle] = useState(form?.title ?? "");
   const [description, setDescription] = useState(form?.description ?? "");
   const [questions, setQuestions] = useState<Question[]>(() =>

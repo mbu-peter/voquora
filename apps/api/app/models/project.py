@@ -2,6 +2,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    JSON,
     DateTime,
     ForeignKey,
     String,
@@ -45,6 +46,7 @@ class Project(Base):
         Text, nullable=True
     )
 
+    details: Mapped[dict | None] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(
         String(30), default="active", nullable=False
     )

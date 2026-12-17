@@ -1,46 +1,36 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Archive, ArchiveRestore, FolderOpen, Pencil, Plus } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Archive, ArchiveRestore, FilePlus2, Pencil, Rocket, Search } from "lucide-react";
 
 import ProtectedRoute from "@/components/auth/protected-route";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { LaunchModal } from "@/components/projects/launch-modal";
 import { getWorkspace } from "@/lib/auth";
-import {
-  createProject,
-  listProjects,
-  Project,
-  updateProject,
-} from "@/lib/projects";
+import { listProjects, Project, updateProject } from "@/lib/projects";
 
-const inputClass =
-  "w-full rounded-lg border border-[#e4e5df] bg-white px-4 py-2.5 text-sm outline-none focus:border-[#29483d] focus:ring-2 focus:ring-[#29483d]/10";
-const primaryClass =
-  "inline-flex h-10 items-center gap-2 rounded-lg bg-[#29483d] px-4 text-[13px] font-medium text-white hover:bg-[#203a31] disabled:opacity-60";
-const ghostClass =
-  "inline-flex h-9 items-center gap-2 rounded-lg border border-[#e9e8e2] px-3 text-xs text-[#5d655f] hover:bg-[#faf9f6]";
+const icon = "rounded-lg p-2 text-[#676d67] hover:bg-[#edf1ed]";
+const date = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
-function message(error: unknown) {
-  return error instanceof Error ? error.message : "Something went wrong.";
+function timeline(starts?: string | null, ends?: string | null) {
+  if (!starts || !ends) return null;
+  const from = new Date(`${starts}T00:00:00`).getTime();
+  const to = new Date(`${ends}T23:59:59`).getTime();
+  return Math.round(Math.min(100, Math.max(0, (100 * (Date.now() - from)) / (to - from))));
 }
 
 function Projects() {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [canWrite, setCanWrite] = useState(false);
-  const [showArchived, setShowArchived] = useState(false);
-  const [editing, setEditing] = useState<Project | "new" | null>(null);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [archived, setArchived] = useState(false);
+  const [query, setQuery] = useState("");
+  const [modal, setModal] = useState<Project | "new" | null>(null);
   const [error, setError] = useState("");
 
   const load = useCallback(
-    () =>
-      listProjects(showArchived)
-        .then(setProjects)
-        .catch((error) => setError(message(error))),
-    [showArchived],
+    () => listProjects(archived).then(setProjects).catch((e) => setError(e.message)),
+    [archived],
   );
 
   useEffect(() => {
@@ -49,175 +39,97 @@ function Projects() {
 
   useEffect(() => {
     getWorkspace()
-      .then(({ role }) =>
-        setCanWrite(["owner", "admin", "manager"].includes(role)),
-      )
-      .catch((error) => setError(message(error)));
+      .then(({ role }) => setCanWrite(["owner", "admin", "manager"].includes(role)))
+      .catch((e) => setError(e.message));
   }, []);
 
-  function openForm(target: Project | "new") {
-    setEditing(target);
-    setName(target === "new" ? "" : target.name);
-    setDescription(target === "new" ? "" : (target.description ?? ""));
-    setError("");
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!editing) return;
-
-    setSaving(true);
-    setError("");
-    const data = { name, description: description.trim() || null };
-
+  async function toggle(project: Project) {
     try {
-      if (editing === "new") await createProject(data);
-      else await updateProject(editing.id, data);
-      setEditing(null);
+      await updateProject(project.id, { status: project.status === "active" ? "archived" : "active" });
       await load();
-    } catch (error) {
-      setError(message(error));
-    } finally {
-      setSaving(false);
+    } catch (e) {
+      setError((e as Error).message);
     }
   }
 
-  async function toggleArchive(project: Project) {
-    setError("");
-    try {
-      await updateProject(project.id, {
-        status: project.status === "active" ? "archived" : "active",
-      });
-      await load();
-    } catch (error) {
-      setError(message(error));
-    }
-  }
+  const shown = projects?.filter((p) => `${p.name} ${p.details?.client ?? ""}`.toLowerCase().includes(query.toLowerCase()));
 
   return (
-    <div className="mx-auto max-w-[1000px] px-5 py-9 sm:px-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-serif text-[34px] tracking-[-1px] text-[#202923]">
-          Projects
-        </h1>
+    <div className="mx-auto max-w-[1150px] space-y-5 px-5 py-9">
+      <section className="flex flex-wrap items-center justify-between gap-5 rounded-3xl bg-[#1d332b] p-8 text-white">
+        <div>
+          <h1 className="font-serif text-4xl">Projects</h1>
+          <p className="mt-2 text-sm text-white/70">Every piece of work, its people and its timeline.</p>
+        </div>
         {canWrite && (
-          <button onClick={() => openForm("new")} className={primaryClass}>
-            <Plus size={16} /> New project
+          <button onClick={() => setModal("new")} className="group inline-flex items-center gap-3 rounded-full bg-[#f0a02a] px-7 py-4 text-sm font-bold text-[#14241e] shadow-lg transition hover:scale-105">
+            <Rocket size={18} className="transition-transform group-hover:translate-x-1 group-hover:-translate-y-1" /> Launch New Project
           </button>
         )}
+      </section>
+
+      <div className="flex flex-wrap items-center gap-4">
+        <label className="relative min-w-[220px] flex-1">
+          <Search size={16} className="absolute top-3 left-3 text-[#8a8f89]" />
+          <input type="search" aria-label="Find a project" placeholder="Find a project or client" value={query} onChange={(e) => setQuery(e.target.value)} className="w-full rounded-full border border-[#d9dbd3] bg-white py-2.5 pr-4 pl-9 text-sm" />
+        </label>
+        <label className="flex items-center gap-2 text-xs">
+          <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Show archived
+        </label>
       </div>
 
-      <label className="mt-4 flex w-fit items-center gap-2 text-xs text-[#777b76]">
-        <input
-          type="checkbox"
-          checked={showArchived}
-          onChange={(event) => setShowArchived(event.target.checked)}
-        />
-        Show archived
-      </label>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {shown?.length === 0 && <p className="rounded-3xl border border-dashed border-[#d9dbd3] p-12 text-center text-sm text-[#8a8f89]">Nothing here yet.</p>}
 
-      {error && (
-        <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
-      )}
+      <ul className="space-y-3">
+        {shown?.map((p) => {
+          const d = p.details;
+          const done = timeline(d?.starts, d?.ends);
 
-      {editing && (
-        <form
-          onSubmit={handleSubmit}
-          className="mt-5 space-y-3 rounded-xl border border-[#e9e8e2] bg-white p-5"
-        >
-          <input
-            aria-label="Project name"
-            placeholder="Project name"
-            required
-            autoFocus
-            minLength={2}
-            maxLength={150}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            className={inputClass}
-          />
-          <textarea
-            aria-label="Description"
-            placeholder="Description (optional)"
-            rows={3}
-            maxLength={5000}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            className={inputClass}
-          />
-          <div className="flex gap-2">
-            <button type="submit" disabled={saving} className={primaryClass}>
-              {saving ? "Saving..." : "Save"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setEditing(null)}
-              className={ghostClass}
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
+          return (
+            <li key={p.id} className="group relative flex flex-wrap items-center gap-5 rounded-2xl border border-[#e5e6df] bg-white p-4 transition hover:shadow-lg">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-xl font-bold text-white" style={{ background: d?.color ?? "#29483d" }}>{p.name.charAt(0).toUpperCase()}</span>
 
-      <div className="mt-5 space-y-3">
-        {projects === null && !error && (
-          <p className="text-sm text-[#92958f]">Loading projects...</p>
-        )}
-
-        {projects?.length === 0 && (
-          <div className="rounded-xl border border-dashed border-[#dcded6] p-10 text-center text-sm text-[#92958f]">
-            <FolderOpen className="mx-auto mb-3" size={22} />
-            No projects yet.
-          </div>
-        )}
-
-        {projects?.map((project) => (
-          <div
-            key={project.id}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e9e8e2] bg-white p-5"
-          >
-            <div className="min-w-0 flex-1">
-              <h2 className="text-[15px] font-semibold break-words text-[#303630]">
-                {project.name}
-                {project.status === "archived" && (
-                  <span className="ml-2 text-[11px] font-normal text-[#92958f]">
-                    Archived
-                  </span>
-                )}
-              </h2>
-              {project.description && (
-                <p className="mt-1 text-xs leading-5 break-words text-[#777b76]">
-                  {project.description}
-                </p>
-              )}
-            </div>
-            {canWrite && (
-              <div className="flex gap-2">
-                <button onClick={() => openForm(project)} className={ghostClass}>
-                  <Pencil size={14} /> Edit
-                </button>
-                <button
-                  onClick={() => toggleArchive(project)}
-                  className={ghostClass}
-                >
-                  {project.status === "active" ? (
-                    <>
-                      <Archive size={14} /> Archive
-                    </>
-                  ) : (
-                    <>
-                      <ArchiveRestore size={14} /> Restore
-                    </>
-                  )}
-                </button>
+              <div className="min-w-[180px] flex-1">
+                <h2 tabIndex={0} className="peer w-fit cursor-help font-semibold break-words">{p.name}</h2>
+                <p className="text-xs text-[#8a8f89]">{[d?.kind, d?.client, p.status === "archived" && "Archived"].filter(Boolean).join(" · ")}</p>
+                <div role="tooltip" className="invisible absolute top-[72px] left-24 z-20 w-72 rounded-xl border border-[#ddd] bg-white p-4 text-xs leading-5 opacity-0 shadow-2xl transition peer-hover:visible peer-hover:opacity-100 peer-focus:visible peer-focus:opacity-100">
+                  <p>{d?.goal || p.description || "No goal written yet."}</p>
+                  {d?.audience && <p className="mt-2"><b>Hearing from:</b> {d.audience}</p>}
+                </div>
               </div>
-            )}
-          </div>
-        ))}
-      </div>
+
+              <div className="w-44 text-[11px] text-[#676d67]">
+                {done === null ? "No dates set" : (
+                  <>
+                    <div className="h-2 overflow-hidden rounded-full bg-[#eef0ea]"><div className="h-full rounded-full" style={{ width: `${done}%`, background: d!.color }} /></div>
+                    <p className="mt-1">{date(d!.starts!)} to {date(d!.ends!)} · {done}% of time used</p>
+                  </>
+                )}
+              </div>
+
+              <div className="flex w-32 -space-x-2">
+                {d?.team.slice(0, 4).map((m, i) => (
+                  <span key={i} title={`${m.name}, ${m.role}`} className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[#e9e6dd] text-xs font-bold">{m.name.charAt(0).toUpperCase()}</span>
+                ))}
+                {(d?.team.length ?? 0) > 4 && <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[#29483d] text-[10px] text-white">+{d!.team.length - 4}</span>}
+              </div>
+
+              {canWrite && (
+                <div className="flex">
+                  <a href={`/forms?project=${p.id}`} title="Create a form" aria-label="Create a form" className={icon}><FilePlus2 size={17} /></a>
+                  <button title="Edit" aria-label="Edit" onClick={() => setModal(p)} className={icon}><Pencil size={17} /></button>
+                  <button title={p.status === "active" ? "Archive" : "Restore"} aria-label={p.status === "active" ? "Archive" : "Restore"} onClick={() => toggle(p)} className={icon}>
+                    {p.status === "active" ? <Archive size={17} /> : <ArchiveRestore size={17} />}
+                  </button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      {modal && <LaunchModal project={modal === "new" ? undefined : modal} onSaved={load} onClose={() => setModal(null)} />}
     </div>
   );
 }

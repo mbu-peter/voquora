@@ -56,6 +56,7 @@ def create_project(
         name=data.name,
         slug=make_slug(data.name),
         description=data.description,
+        details=data.details.model_dump(mode="json") if data.details else None,
     )
     db.add(project)
     db.commit()
@@ -81,7 +82,7 @@ def update_project(
 ):
     project = find_project(project_id, membership.organization_id, db)
 
-    for field, value in data.model_dump(exclude_unset=True).items():
+    for field, value in data.model_dump(mode="json", exclude_unset=True).items():
         setattr(project, field, value)
 
     db.commit()

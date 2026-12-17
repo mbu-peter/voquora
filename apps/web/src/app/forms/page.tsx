@@ -22,7 +22,9 @@ function Forms() {
   const [forms, setForms] = useState<Form[] | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [notice, setNotice] = useState("");
-  const [building, setBuilding] = useState<Form | "new" | null>(null);
+  const [building, setBuilding] = useState<Form | "new" | null>(() =>
+    typeof window !== "undefined" && window.location.search.includes("project=") ? "new" : null,
+  );
 
   const fail = (error: Error) => setNotice(error.message);
 

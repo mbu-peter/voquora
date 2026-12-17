@@ -50,3 +50,14 @@ def test_rejects_bad_updates(make_client, payload):
     project = client.post(f"{API}/projects", json={"name": "Website"}).json()
     response = client.patch(f"{API}/projects/{project['id']}", json=payload)
     assert response.status_code == 422
+
+
+def test_project_details_and_team(make_client):
+    client = make_client("a@example.com")
+    details = {"client": "Acme", "starts": "2026-12-01", "ends": "2026-12-31", "team": [{"name": "Jane Doe", "role": "Project lead"}]}
+    project = client.post(f"{API}/projects", json={"name": "Website", "details": details}).json()
+    assert project["details"]["team"][0]["name"] == "Jane Doe"
+
+    url = f"{API}/projects/{project['id']}"
+    assert client.patch(url, json={"details": {**details, "ends": "2026-01-01"}}).status_code == 422
+    assert client.patch(url, json={"status": "archived"}).json()["details"]["client"] == "Acme"

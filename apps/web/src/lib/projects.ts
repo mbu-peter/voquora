@@ -1,6 +1,24 @@
 import { request } from "@/lib/auth";
 
+export interface Member {
+  name: string;
+  email: string | null;
+  role: string;
+}
+
+export interface ProjectDetails {
+  kind: string;
+  client: string;
+  goal: string;
+  audience: string;
+  starts: string | null;
+  ends: string | null;
+  color: string;
+  team: Member[];
+}
+
 export interface Project {
+  details: ProjectDetails | null;
   id: number;
   name: string;
   slug: string;
@@ -10,6 +28,7 @@ export interface Project {
 }
 
 export interface ProjectInput {
+  details?: ProjectDetails;
   name: string;
   description: string | null;
 }

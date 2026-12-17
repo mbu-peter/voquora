@@ -30,6 +30,7 @@ class FeedbackSubmission(Base):
     respondent_name: Mapped[str | None] = mapped_column(String(150))
     respondent_email: Mapped[str | None] = mapped_column(String(255))
     answers: Mapped[list] = mapped_column(JSON)
+    link_id: Mapped[int | None] = mapped_column(index=True)
     search_text: Mapped[str] = mapped_column(Text, default="", server_default="")
     consent_internal: Mapped[bool] = mapped_column(Boolean)
     consent_publish: Mapped[bool] = mapped_column(Boolean)

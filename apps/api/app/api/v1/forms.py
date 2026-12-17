@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.projects import can_write, find_project
 from app.core.dependencies import get_current_membership
 from app.db.database import get_db
+from app.models.campaign import Campaign, CampaignLink
 from app.models.form import FeedbackForm, FeedbackSubmission
 from app.models.membership import OrganizationMember
 from app.models.settings import WorkspaceSettings
@@ -98,6 +99,7 @@ def rate_limit(request: Request, token: str) -> None:
 
 class SubmissionCreate(Strict):
     website: str = Field(default="", max_length=200)
+    ref: str | None = Field(default=None, max_length=32)
     name: str | None = Field(default=None, max_length=150)
     email: EmailStr | None = None
     answers: dict[int, str | list[str]] = Field(max_length=60)
@@ -265,8 +267,18 @@ def submit(token: str, data: SubmissionCreate, db: Session = Depends(get_db)):
     if not answers:
         raise HTTPException(422, "Please answer at least one question.")
 
+    link = None
+    if data.ref:
+        link = (
+            db.query(CampaignLink)
+            .join(Campaign)
+            .filter(CampaignLink.token == data.ref, Campaign.organization_id == form.organization_id)
+            .first()
+        )
+
     db.add(
         FeedbackSubmission(
+            link_id=link.id if link else None,
             organization_id=form.organization_id,
             form_id=form.id,
             respondent_name=data.name or None,

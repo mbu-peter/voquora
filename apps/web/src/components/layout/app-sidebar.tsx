@@ -54,7 +54,7 @@ const navigation: NavItem[] = [
       { label: "Management actions" },
     ],
   },
-  { label: "Campaigns", icon: Megaphone },
+  { label: "Campaigns", icon: Megaphone, href: "/campaigns" },
   { label: "Content studio", icon: BookOpen },
   {
     label: "Settings",

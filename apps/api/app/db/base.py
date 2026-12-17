@@ -18,3 +18,4 @@ __all__ = [
     "UserIdentity",
 ]
 from app.models.form import FeedbackForm, FeedbackSubmission
+from app.models.campaign import Campaign, CampaignLink

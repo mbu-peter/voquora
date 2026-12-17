@@ -52,6 +52,7 @@ export default function PublicFeedbackForm({ preview, showDone }: { preview?: Pu
         email: email || null,
         answers: shown,
         website,
+        ref: new URLSearchParams(window.location.search).get("ref"),
         consent_internal: true,
         consent_publish: publish,
       });

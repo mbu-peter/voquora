@@ -140,7 +140,6 @@ class LeadStatusUpdate(BaseModel):
 def property_data(item: WebsiteProperty) -> dict:
     return {
         "id": item.id,
-        "widget_id": item.widget_id,
         "name": item.name,
         "domain": item.domain,
         "tracking_key": item.tracking_key,
@@ -152,6 +151,7 @@ def property_data(item: WebsiteProperty) -> dict:
 def lead_data(item: Lead) -> dict:
     return {
         "id": item.id,
+        "widget_id": item.widget_id,
         "name": item.name,
         "email": item.email,
         "phone": item.phone,

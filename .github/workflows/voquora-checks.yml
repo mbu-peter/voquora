@@ -18,6 +18,7 @@ jobs:
     env:
       SECRET_KEY: ci-only-secret-key-not-for-production
       DATABASE_URL: sqlite:///./ci.db
+      PYTHONPATH: .
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

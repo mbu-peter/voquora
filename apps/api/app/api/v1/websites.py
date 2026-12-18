@@ -228,6 +228,34 @@ def create_website(
     return property_data(item)
 
 
+@router.patch("/websites/{website_id}")
+def update_website(
+    website_id: int,
+    data: WebsitePropertyCreate,
+    membership: OrganizationMember = Depends(can_write),
+    db: Session = Depends(get_db),
+):
+    item = db.query(WebsiteProperty).filter_by(
+        id=website_id,
+        organization_id=membership.organization_id,
+    ).first()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Website not found.")
+
+    item.name = data.name
+    item.domain = data.domain
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="This domain is already registered in the workspace.",
+        )
+    db.refresh(item)
+    return property_data(item)
+
+
 @router.patch("/websites/{website_id}/status")
 def update_website_status(
     website_id: int,

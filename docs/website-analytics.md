@@ -72,6 +72,8 @@ The builder supports a heading, short description, submit-button label, brand co
 
 The existing website script fetches active widget configuration independently of analytics consent, so the lead form remains available to visitors who decline analytics cookies. Analytics events and session attribution are disabled unless the consent manager sets `window.voquoraConsent = true`. On consent changes, dispatch `voquora:consent-granted` or `voquora:consent-revoked` on `window`. The form renders inside a Shadow DOM to reduce conflicts with the host website's CSS. Form submissions use the existing public lead endpoint, include the widget ID, and require separate permission to be contacted about the enquiry. The lead record retains the widget ID so performance can later be compared by form.
 
+Creating a lead does not create an analytics session or event. The lead is stored from the contact-permission record alone. When analytics consent is active, the tracker reuses its existing session to send `lead_submitted` after a successful submission; otherwise no analytics event is sent.
+
 The embed uses native browser APIs and the existing API validation rather than adding a large client-side dependency. A hidden honeypot field is included as a basic spam deterrent. It is not a replacement for production rate limiting or bot verification.
 
 ### Production readiness

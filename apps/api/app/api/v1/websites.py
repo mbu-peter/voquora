@@ -140,6 +140,7 @@ class LeadStatusUpdate(BaseModel):
 def property_data(item: WebsiteProperty) -> dict:
     return {
         "id": item.id,
+        "widget_id": item.widget_id,
         "name": item.name,
         "domain": item.domain,
         "tracking_key": item.tracking_key,
@@ -422,8 +423,18 @@ async def collect_public_lead(
     except (json.JSONDecodeError, UnicodeDecodeError, ValidationError):
         raise HTTPException(status_code=422, detail="Please check the details and try again.")
 
+    if payload.website:
+        return {"received": True, "message": "Thank you. Your enquiry has been sent."}
+
     if not payload.consent_to_contact:
         raise HTTPException(status_code=422, detail="Contact permission is required to submit this enquiry.")
+
+    if payload.widget_id is not None:
+        widget = db.query(WebsiteWidget).filter_by(
+            id=payload.widget_id, property_id=item.id, is_active=True
+        ).first()
+        if widget is None:
+            raise HTTPException(status_code=422, detail="This enquiry form is no longer available.")
 
     page_host = urlsplit(payload.page_url).hostname
     origin_host = urlsplit(request.headers["origin"]).hostname
@@ -433,6 +444,7 @@ async def collect_public_lead(
     lead = Lead(
         organization_id=item.organization_id,
         property_id=item.id,
+        widget_id=payload.widget_id,
         name=payload.name,
         email=payload.email,
         phone=payload.phone,

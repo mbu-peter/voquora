@@ -12,6 +12,7 @@ from app.models.event import Event
 from app.models.studio import ContentAsset
 from app.models.website import WebsiteProperty, WebsiteEvent
 from app.models.lead import Lead
+from app.models.website_widget import WebsiteWidget
 
 __all__ = [
     "Base",
@@ -30,4 +31,5 @@ __all__ = [
     "WebsiteProperty",
     "WebsiteEvent",
     "Lead",
+    "WebsiteWidget",
 ]

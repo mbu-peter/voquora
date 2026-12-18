@@ -26,3 +26,10 @@ export function setWebsiteActive(id: number, isActive: boolean) {
     { method: "PATCH" },
   );
 }
+
+export function updateWebsite(id: number, name: string, domain: string) {
+  return request<WebsiteProperty>(`/websites/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ name, domain }),
+  });
+}

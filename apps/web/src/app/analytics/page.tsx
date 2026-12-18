@@ -56,7 +56,7 @@ function Analytics() {
     }
   }, [period]);
 
-  useEffect(() => { void load(period); }, [load, period]);
+  useEffect(() => { void Promise.resolve().then(() => load(period)); }, [load, period]);
 
   const maxViews = Math.max(1, ...(data?.daily.map((item) => item.views) ?? [1]));
   const topSource = data?.sources[0];

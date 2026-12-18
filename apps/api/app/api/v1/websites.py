@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit, urlunsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import case, func
 from sqlalchemy.exc import IntegrityError
@@ -15,6 +16,7 @@ from app.db.database import get_db
 from app.models.lead import Lead
 from app.models.membership import OrganizationMember
 from app.models.website import WebsiteEvent, WebsiteProperty
+from app.models.website_widget import WebsiteWidget
 
 router = APIRouter(tags=["Website analytics"])
 can_write = require_roles("owner", "admin", "manager")
@@ -102,6 +104,8 @@ class PublicLeadIn(BaseModel):
     utm_medium: str | None = Field(default=None, max_length=150)
     utm_campaign: str | None = Field(default=None, max_length=150)
     consent_to_contact: bool
+    widget_id: int | None = Field(default=None, ge=1)
+    website: str = Field(default="", max_length=120)
 
     @field_validator("email")
     @classmethod
@@ -147,6 +151,7 @@ def property_data(item: WebsiteProperty) -> dict:
 def lead_data(item: Lead) -> dict:
     return {
         "id": item.id,
+        "widget_id": item.widget_id,
         "name": item.name,
         "email": item.email,
         "phone": item.phone,
@@ -211,6 +216,34 @@ def create_website(
         tracking_key=secrets.token_urlsafe(32),
     )
     db.add(item)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="This domain is already registered in the workspace.",
+        )
+    db.refresh(item)
+    return property_data(item)
+
+
+@router.patch("/websites/{website_id}")
+def update_website(
+    website_id: int,
+    data: WebsitePropertyCreate,
+    membership: OrganizationMember = Depends(can_write),
+    db: Session = Depends(get_db),
+):
+    item = db.query(WebsiteProperty).filter_by(
+        id=website_id,
+        organization_id=membership.organization_id,
+    ).first()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Website not found.")
+
+    item.name = data.name
+    item.domain = data.domain
     try:
         db.commit()
     except IntegrityError:
@@ -418,8 +451,18 @@ async def collect_public_lead(
     except (json.JSONDecodeError, UnicodeDecodeError, ValidationError):
         raise HTTPException(status_code=422, detail="Please check the details and try again.")
 
+    if payload.website:
+        return {"received": True, "message": "Thank you. Your enquiry has been sent."}
+
     if not payload.consent_to_contact:
         raise HTTPException(status_code=422, detail="Contact permission is required to submit this enquiry.")
+
+    if payload.widget_id is not None:
+        widget = db.query(WebsiteWidget).filter_by(
+            id=payload.widget_id, property_id=item.id, is_active=True
+        ).first()
+        if widget is None:
+            raise HTTPException(status_code=422, detail="This enquiry form is no longer available.")
 
     page_host = urlsplit(payload.page_url).hostname
     origin_host = urlsplit(request.headers["origin"]).hostname
@@ -429,6 +472,7 @@ async def collect_public_lead(
     lead = Lead(
         organization_id=item.organization_id,
         property_id=item.id,
+        widget_id=payload.widget_id,
         name=payload.name,
         email=payload.email,
         phone=payload.phone,
@@ -457,4 +501,143 @@ async def collect_public_lead(
         utm_content=None,
     ))
     db.commit()
-    return {"received": True, "message": "Thank you. Your enquiry has been sent."}
+    response = JSONResponse({"received": True, "message": "Thank you. Your enquiry has been sent."}, status_code=202)
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Vary"] = "Origin"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+class LeadWidgetSettings(BaseModel):
+    headline: str = Field(default="Let's talk", min_length=2, max_length=90)
+    description: str = Field(default="Tell us a little about what you need and our team will get back to you.", max_length=240)
+    button_text: str = Field(default="Send enquiry", min_length=2, max_length=32)
+    accent_color: str = Field(default="#29483d", pattern=r"^#[0-9a-fA-F]{6}$")
+    position: str = Field(default="bottom-right", pattern=r"^(bottom-right|bottom-left)$")
+
+
+class WebsiteWidgetCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    property_id: int = Field(ge=1)
+    name: str = Field(default="Website enquiry", min_length=2, max_length=120)
+    widget_type: str = Field(default="lead_capture", pattern=r"^lead_capture$")
+    settings: LeadWidgetSettings = Field(default_factory=LeadWidgetSettings)
+
+
+class WebsiteWidgetUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    settings: LeadWidgetSettings | None = None
+    is_active: bool | None = None
+
+
+def widget_data(item: WebsiteWidget) -> dict:
+    return {
+        "id": item.id,
+        "property_id": item.property_id,
+        "name": item.name,
+        "widget_type": item.widget_type,
+        "settings": item.settings,
+        "is_active": item.is_active,
+        "created_at": item.created_at,
+        "updated_at": item.updated_at,
+    }
+
+
+@router.get("/websites/{website_id}/widgets")
+def list_website_widgets(
+    website_id: int,
+    membership: OrganizationMember = Depends(get_current_membership),
+    db: Session = Depends(get_db),
+):
+    website = db.query(WebsiteProperty).filter_by(
+        id=website_id, organization_id=membership.organization_id
+    ).first()
+    if website is None:
+        raise HTTPException(status_code=404, detail="Website not found.")
+    rows = (
+        db.query(WebsiteWidget)
+        .filter_by(property_id=website.id, organization_id=membership.organization_id)
+        .order_by(WebsiteWidget.created_at.desc())
+        .all()
+    )
+    return [widget_data(row) for row in rows]
+
+
+@router.post("/websites/{website_id}/widgets", status_code=status.HTTP_201_CREATED)
+def create_website_widget(
+    website_id: int,
+    data: WebsiteWidgetCreate,
+    membership: OrganizationMember = Depends(can_write),
+    db: Session = Depends(get_db),
+):
+    if data.property_id != website_id:
+        raise HTTPException(status_code=422, detail="The selected website does not match the request.")
+    website = db.query(WebsiteProperty).filter_by(
+        id=website_id, organization_id=membership.organization_id
+    ).first()
+    if website is None:
+        raise HTTPException(status_code=404, detail="Website not found.")
+    item = WebsiteWidget(
+        organization_id=membership.organization_id,
+        property_id=website.id,
+        name=data.name,
+        widget_type=data.widget_type,
+        settings=data.settings.model_dump(),
+        is_active=False,
+    )
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return widget_data(item)
+
+
+@router.patch("/website-widgets/{widget_id}")
+def update_website_widget(
+    widget_id: int,
+    data: WebsiteWidgetUpdate,
+    membership: OrganizationMember = Depends(can_write),
+    db: Session = Depends(get_db),
+):
+    item = db.query(WebsiteWidget).filter_by(
+        id=widget_id, organization_id=membership.organization_id
+    ).first()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Widget not found.")
+    changes = data.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(status_code=422, detail="No widget changes were provided.")
+    if "settings" in changes:
+        if data.settings is None:
+            raise HTTPException(status_code=422, detail="Widget settings cannot be empty.")
+        changes["settings"] = data.settings.model_dump()
+    for key, value in changes.items():
+        setattr(item, key, value)
+    db.commit()
+    db.refresh(item)
+    return widget_data(item)
+
+
+@router.get("/public/websites/{tracking_key}/widgets")
+def get_public_website_widgets(
+    tracking_key: str,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    website = get_public_property(tracking_key, request, db)
+    rows = (
+        db.query(WebsiteWidget)
+        .filter_by(property_id=website.id, is_active=True, widget_type="lead_capture")
+        .order_by(WebsiteWidget.id.asc())
+        .all()
+    )
+    response = JSONResponse({
+        "widgets": [
+            {"id": row.id, "widget_type": row.widget_type, "settings": row.settings}
+            for row in rows
+        ]
+    })
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Vary"] = "Origin"
+    response.headers["Cache-Control"] = "public, max-age=30"
+    return response

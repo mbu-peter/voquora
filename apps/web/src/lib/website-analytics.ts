@@ -18,6 +18,7 @@ export interface WebsiteAnalytics {
 
 export interface Lead {
   id: number;
+  widget_id: number | null;
   name: string;
   email: string;
   phone: string | null;

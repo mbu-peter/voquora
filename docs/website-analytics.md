@@ -38,7 +38,7 @@ Lead status is managed separately from the original enquiry. The lead inbox supp
 
 ## Browser tracker
 
-The browser tracker is served from `apps/web/public/voquora.js`. The website setup page creates a consent-callback snippet for each registered website. The tracker must only be loaded after the website's consent manager grants analytics consent.
+The browser script is served from `apps/web/public/voquora.js`. The website setup page creates an installation snippet for each registered website. The script can load on the website regardless of analytics consent; it displays lead forms independently and only creates analytics sessions or sends analytics events after the consent manager grants analytics consent.
 
 The tracker sends small `text/plain` JSON beacons so cross-origin browser requests do not require a CORS preflight. The public tracking key identifies a website property; it is not an account credential.
 
@@ -57,3 +57,25 @@ The tracker sends small `text/plain` JSON beacons so cross-origin browser reques
 2. Connect widget submissions to feedback records, leads and campaign attribution.
 3. Add domain verification, rate limiting, spam protection and retention controls.
 4. Add social account connections and provider-specific analytics/reputation ingestion using official APIs and granted scopes.
+
+
+## No-code lead capture widgets
+
+Workspace owners, admins and managers can create lead capture widgets from the dashboard at `/widgets`. Each widget belongs to a registered website property and is saved inactive until it is published.
+
+The builder supports a heading, short description, submit-button label, brand colour and screen position. A public configuration endpoint returns only active widget settings for the registered website origin:
+
+- `GET /api/v1/websites/{website_id}/widgets` — list widgets in the current workspace.
+- `POST /api/v1/websites/{website_id}/widgets` — create an inactive lead capture widget.
+- `PATCH /api/v1/website-widgets/{widget_id}` — update settings or publish/pause a widget.
+- `GET /api/v1/public/websites/{tracking_key}/widgets` — public, origin-checked widget configuration.
+
+The existing website script fetches active widget configuration independently of analytics consent, so the lead form remains available to visitors who decline analytics cookies. Analytics events and session attribution are disabled unless the consent manager sets `window.voquoraConsent = true`. On consent changes, dispatch `voquora:consent-granted` or `voquora:consent-revoked` on `window`. The form renders inside a Shadow DOM to reduce conflicts with the host website's CSS. Form submissions use the existing public lead endpoint, include the widget ID, and require separate permission to be contacted about the enquiry. The lead record retains the widget ID so performance can later be compared by form.
+
+The embed uses native browser APIs and the existing API validation rather than adding a large client-side dependency. A hidden honeypot field is included as a basic spam deterrent. It is not a replacement for production rate limiting or bot verification.
+
+### Production readiness
+
+Before enabling public traffic at scale, add shared rate limiting (for example, Redis/Valkey with a managed or self-hosted deployment), optional Cloudflare Turnstile verification, domain ownership verification, monitoring and configurable data-retention/deletion controls. A process-local limiter is not sufficient for multiple API workers. Keep analytics consent separate from permission to respond to an enquiry, and do not treat either as marketing opt-in.
+
+The widget currently supports lead capture only. Feedback, testimonial and satisfaction forms should reuse the same property, widget settings, delivery and analytics foundation rather than introduce separate embed scripts.

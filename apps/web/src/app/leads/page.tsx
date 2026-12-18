@@ -33,7 +33,7 @@ function Leads() {
     finally { setLoading(false); }
   }, [filter]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void Promise.resolve().then(() => load()); }, [load]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -78,7 +78,7 @@ function Leads() {
       <div className="flex items-center justify-between border-b border-[#eff0eb] px-5 py-4"><div><h2 className="text-sm font-semibold text-[#28332b]">Enquiries received</h2><p className="mt-1 text-xs text-[#899087]">{visible.length} {visible.length === 1 ? "lead" : "leads"} shown</p></div><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f0f3ef] text-[#29483d]"><UserRoundPlus size={17} /></span></div>
       {loading ? <div className="space-y-3 p-5">{[1,2,3].map((i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-[#f0f1ec]" />)}</div> : visible.length ? <div className="divide-y divide-[#eff0eb]">{visible.map((lead) => <article key={lead.id} className="grid gap-3 px-5 py-4 transition-colors hover:bg-[#fcfcfa] md:grid-cols-[1.2fr_1.2fr_1fr_auto] md:items-center">
         <div className="min-w-0"><p className="truncate text-sm font-semibold text-[#344239]">{lead.name}</p><a href={`mailto:${lead.email}`} className="mt-1 flex items-center gap-1.5 truncate text-xs text-[#758078] hover:text-[#29483d]"><Mail size={12} />{lead.email}</a>{lead.phone && <a href={`tel:${lead.phone}`} className="mt-1 flex items-center gap-1.5 text-xs text-[#758078]"><Phone size={12} />{lead.phone}</a>}</div>
-        <div className="min-w-0"><p className="line-clamp-2 text-xs leading-5 text-[#5e685f]">{lead.message || "No message provided."}</p><p className="mt-1 truncate text-[10px] text-[#9aa198]" title={lead.source_page ?? ""}>{lead.source_page ?? "Website enquiry"}</p></div>
+        <div className="min-w-0"><p className="line-clamp-2 text-xs leading-5 text-[#5e685f]">{lead.message || "No message provided."}</p><p className="mt-1 truncate text-[10px] text-[#9aa198]" title={lead.source_page ?? ""}>{lead.source_page ?? "Website enquiry"}{lead.widget_id ? " · Form #" + lead.widget_id : ""}</p></div>
         <div className="min-w-0"><p className="text-xs text-[#647067]">{lead.utm_source ? `From ${lead.utm_source}` : "Direct / untagged"}</p><p className="mt-1 text-[10px] text-[#9aa198]">{new Date(lead.created_at).toLocaleString()}</p></div>
         <select aria-label={`Update status for ${lead.name}`} value={lead.status} disabled={saving === lead.id} onChange={(e) => void changeStatus(lead, e.target.value as Lead["status"])} className={`rounded-full border-0 px-3 py-2 text-[11px] font-medium capitalize outline-none disabled:opacity-50 ${statusStyle[lead.status]}`}>{statuses.map((s) => <option key={s} value={s}>{s}</option>)}</select>
       </article>)}</div> : <div className="px-5 py-14 text-center"><span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#f0f3ef] text-[#29483d]"><UserRoundPlus size={20} /></span><h3 className="mt-3 text-sm font-semibold text-[#344239]">{search || filter !== "all" ? "No matching leads" : "Your first lead is waiting"}</h3><p className="mx-auto mt-1 max-w-md text-xs leading-5 text-[#899087]">{search || filter !== "all" ? "Try a different search or status filter." : "Once someone submits an enquiry through your website, their details will appear here. You can then follow up and track progress."}</p></div>}

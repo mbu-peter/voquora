@@ -60,6 +60,7 @@ const navigation: NavItem[] = [
   { label: "Website setup", icon: Globe2, href: "/websites" },
   { label: "Website performance", icon: BarChart3, href: "/analytics" },
   { label: "Leads", icon: UserRoundPlus, href: "/leads" },
+  { label: "Lead capture", icon: UserRoundPlus, href: "/widgets" },
   { label: "Campaigns", icon: Megaphone, href: "/campaigns" },
   { label: "Content studio", icon: BookOpen, href: "/studio" },
   {

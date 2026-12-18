@@ -37,7 +37,7 @@ function WidgetBuilder() {
   }, []);
 
   useEffect(() => {
-    if (!websiteId) { setWidgets([]); return; }
+    if (!websiteId) return;
     listWebsiteWidgets(websiteId).then((rows) => {
       setWidgets(rows);
       setSelectedId((current) => rows.some((row) => row.id === current) ? current : null);

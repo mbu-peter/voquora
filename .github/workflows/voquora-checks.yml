@@ -49,6 +49,8 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - name: Install frontend dependencies
         run: npm ci
+      - name: Check embeddable script syntax
+        run: node --check public/voquora.js
       - name: Lint frontend
         run: npm run lint
       - name: Build frontend

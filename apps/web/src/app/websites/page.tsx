@@ -56,7 +56,7 @@ function Websites() {
     }
   }
 
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => { void Promise.resolve().then(() => refresh()); }, []);
 
   const active = websites?.find((website) => website.id === selected) ?? null;
 
@@ -162,7 +162,7 @@ function Websites() {
                 <pre className="overflow-x-auto p-4 text-xs leading-6 text-[#dce8df]"><code>{installSnippet(active.tracking_key)}</code></pre>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-3">
-                <a href={developerEmailLink(active)} className="text-xs font-medium text-[#29483d] underline-offset-4 hover:underline">I don't manage my website — email these instructions to my developer</a>
+                <a href={developerEmailLink(active)} className="text-xs font-medium text-[#29483d] underline-offset-4 hover:underline">I don&apos;t manage my website — email these instructions to my developer</a>
                 <Link href="/analytics" className="text-xs font-medium text-[#29483d] underline-offset-4 hover:underline">View website performance</Link>
               </div>
               <div className="mt-4 rounded-xl bg-[#f6f7f3] p-4">
@@ -191,7 +191,7 @@ function Websites() {
           ))}
         </div>
       </section>
-      <p className="text-xs leading-5 text-[#8a8f89]">Privacy note: the tracker should only load after the visitor's analytics consent has been granted. It does not collect names, email addresses, raw IP addresses or form contents. Configure retention and consent requirements for the jurisdictions where your website operates.</p>
+      <p className="text-xs leading-5 text-[#8a8f89]">Privacy note: the tracker should only load after the visitor&apos;s analytics consent has been granted. It does not collect names, email addresses, raw IP addresses or form contents. Configure retention and consent requirements for the jurisdictions where your website operates.</p>
     </div>
   );
 }

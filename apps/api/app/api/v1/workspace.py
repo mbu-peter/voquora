@@ -78,6 +78,9 @@ def update_business_profile(
     settings.target_audience = data.audience or None
     settings.offerings = data.offerings or None
     settings.website = data.website or None
+    settings.brand_tone = data.tone or None
+    settings.brand_keywords = data.keywords or None
+    settings.brand_avoid = data.avoid or None
     db.commit()
     db.refresh(settings)
     return profile_dict(settings)

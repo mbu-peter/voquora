@@ -41,12 +41,27 @@ drop-off, high website bounce rate, strongest channel, top traffic source, and
 setup steps that are still missing). No action is generated without matching
 workspace evidence.
 
-**Business profile.** `GET/PUT /api/v1/workspace/profile` reads and updates the
-workspace's `business_description`, `industry`, `target_audience`, `offerings`
-and `website` on `workspace_settings`. Owners, admins and managers can edit it at
-`/settings`; any member can read it. The overview shows profile completeness, new
-campaigns default their `audience` from `target_audience` when left blank, and AI
-insights include the redacted profile as context (never as customer evidence).
+**Business profile and brand voice.** `GET/PUT /api/v1/workspace/profile` reads
+and updates the workspace's `business_description`, `industry`, `target_audience`,
+`offerings`, `website` and brand voice (`tone` → `brand_tone`, `keywords` →
+`brand_keywords`, `avoid` → `brand_avoid`) on `workspace_settings`. Owners, admins
+and managers can edit it at `/settings`; any member can read it. The overview
+shows profile completeness, new campaigns default their `audience` from
+`target_audience` when left blank, and AI copy/insights include the profile and
+brand voice as context (never as customer evidence).
+
+**AI campaign copy.** Campaign creation now writes channel-specific copy with the
+configured LLM provider instead of only reusing hardcoded templates. The prompt
+includes the campaign brief, business profile, brand tone/keywords/avoid list and
+per-channel guides (for example `Subject:` format for email, short direct copy for
+X/SMS and hashtags for Instagram), and requires the `{link}` placeholder for
+tracked links. Owners can preview/edit per-channel drafts before creating a
+campaign via `POST /api/v1/campaigns/generate-copy` (or the **Generate copy**
+button in the campaign wizard) and can regenerate one channel from campaign
+detail before saving. User-edited `materials` sent to `POST /api/v1/campaigns`
+are kept; only missing channels are generated. If AI is unconfigured or fails,
+campaign creation falls back to the built-in templates so publishing is never
+blocked, while the preview endpoint returns a clear error.
 
 **AI insights on the overview.** The same `AiInsightsPanel` used on `/analytics`
 now also appears on the overview, so written feedback and reputation mentions can
@@ -141,6 +156,12 @@ Changing provider is an environment change; no application code changes.
   numbers; asks the model for a summary, insights and prioritised
   recommendations with evidence ids; returns the validated result plus the
   evidence excerpts. Every cited id must be one of the supplied signals.
+- `POST /api/v1/campaigns/generate-copy` — generates per-channel campaign copy
+  from a brief + the workspace business profile/brand voice; returns `materials`,
+  `provider`, `model` and `source`. Returns 503 when AI is not configured and 502
+  when the provider fails. Campaign creation uses the same service automatically
+  for channels without supplied `materials`, then appends tracked `{link}` URLs
+  at render/publish time.
 
 The analytics and overview dashboards have an **AI insights & recommendations**
 panel that shows the provider state, supports generation, and displays evidence

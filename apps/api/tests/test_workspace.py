@@ -81,6 +81,9 @@ def test_business_profile_drives_overview_actions_and_campaign_audience(make_cli
             "audience": "Remote workers and local coffee lovers",
             "offerings": "Espresso, pour-over and wholesale beans",
             "website": "https://example.com",
+            "tone": "Warm, direct and practical",
+            "keywords": "freshly roasted, neighbourhood",
+            "avoid": "guaranteed results, hype",
         },
     )
     assert profile.status_code == 200, profile.text
@@ -88,6 +91,9 @@ def test_business_profile_drives_overview_actions_and_campaign_audience(make_cli
     assert saved["complete"] is True
     assert saved["description"] == "A neighbourhood coffee roastery and cafe."
     assert saved["audience"] == "Remote workers and local coffee lovers"
+    assert saved["tone"] == "Warm, direct and practical"
+    assert saved["keywords"] == "freshly roasted, neighbourhood"
+    assert saved["avoid"] == "guaranteed results, hype"
     assert owner.get(f"{API}/workspace/profile").json() == saved
     assert other.get(f"{API}/workspace/profile").json()["description"] == ""
 
@@ -109,3 +115,4 @@ def test_business_profile_drives_overview_actions_and_campaign_audience(make_cli
 
     too_long = owner.put(f"{API}/workspace/profile", json={"description": "x" * 2001})
     assert too_long.status_code == 422
+    assert owner.put(f"{API}/workspace/profile", json={"tone": "x" * 161}).status_code == 422

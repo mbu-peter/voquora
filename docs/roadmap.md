@@ -19,7 +19,11 @@ Already working in the product:
   summary, audience traffic, recent responses, recurring topics, complaints and the
   live channel scoreboard.
 - Workspace settings with a business profile (description, industry, audience,
-  offerings, website) used by campaigns and AI insights.
+  offerings, website) and brand voice (tone, keywords, phrases to avoid) used by
+  AI campaign copy and AI insights.
+- AI-written, channel-specific campaign copy with editable previews, per-channel
+  regeneration, user-edited copy preservation and template fallback when the LLM
+  provider is unavailable.
 - A content studio that turns consented responses into quote graphics and checks
   that quotes stay verbatim.
 - Website properties, first-party website analytics, a lead inbox with statuses and
@@ -70,6 +74,9 @@ Not built yet (some are marked "Soon" in the navigation):
   from tracked visits, CTA clicks, form activity, submissions and UTM-tagged
   website leads; added deterministic next-best-actions, a workspace business
   profile (`/settings`) and the AI insights panel on the overview.
+- Added publishing-ready surveys/form sharing to all or selected connected
+  accounts and share links, plus AI campaign copy using the business profile and
+  brand voice with editable per-channel previews and template fallback.
 
 Still required before relying on these features with real traffic:
 

@@ -68,6 +68,9 @@ function Settings() {
       audience: String(form.get("audience") ?? ""),
       offerings: String(form.get("offerings") ?? ""),
       website: String(form.get("website") ?? ""),
+      tone: String(form.get("tone") ?? ""),
+      keywords: String(form.get("keywords") ?? ""),
+      avoid: String(form.get("avoid") ?? ""),
     };
     setSaving("profile");
     setError("");
@@ -214,6 +217,52 @@ function Settings() {
           </div>
         </div>
 
+        <div className="mt-5 border-t border-[#eef0ea] pt-5">
+          <h3 className="text-sm font-semibold text-[#202923]">Brand voice</h3>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-[#7b857c]">
+            Used when Voquora writes AI campaign copy for your connected channels. Keep it short and specific.
+          </p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="tone" className={label}>Tone</label>
+              <input
+                id="tone"
+                name="tone"
+                defaultValue={profile?.tone ?? ""}
+                maxLength={160}
+                disabled={!canEditProfile}
+                placeholder="e.g. Warm, direct and practical"
+                className={input}
+              />
+            </div>
+            <div>
+              <label htmlFor="keywords" className={label}>Words and phrases to use</label>
+              <input
+                id="keywords"
+                name="keywords"
+                defaultValue={profile?.keywords ?? ""}
+                maxLength={500}
+                disabled={!canEditProfile}
+                placeholder="e.g. freshly roasted, neighbourhood, slow mornings"
+                className={input}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="avoid" className={label}>Words, claims or phrases to avoid</label>
+              <textarea
+                id="avoid"
+                name="avoid"
+                defaultValue={profile?.avoid ?? ""}
+                rows={2}
+                maxLength={500}
+                disabled={!canEditProfile}
+                placeholder="e.g. no hype, guaranteed results or discount language"
+                className={input}
+              />
+            </div>
+          </div>
+        </div>
+
         {canEditProfile ? (
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <button
@@ -222,7 +271,7 @@ function Settings() {
             >
               {saving === "profile" ? "Saving..." : "Save business profile"}
             </button>
-            <span className="text-xs text-[#8a8f89]">New campaigns use your target audience automatically.</span>
+            <span className="text-xs text-[#8a8f89]">New campaigns use your audience and brand voice automatically.</span>
           </div>
         ) : (
           <p className="mt-5 text-xs text-[#8a8f89]">Only owners, admins and managers can edit the business profile.</p>

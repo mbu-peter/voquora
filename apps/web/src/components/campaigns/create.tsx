@@ -1,11 +1,20 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, Gift, MessageSquareHeart, Rocket, Tag } from "lucide-react";
+import { CalendarDays, Gift, LoaderCircle, MessageSquareHeart, Rocket, Sparkles, Tag } from "lucide-react";
 
 import { Artwork } from "@/components/campaigns/artwork";
-import { Brief, Campaign, channels, createCampaign, goals, socialChannelKeys } from "@/lib/campaigns";
+import { getAiStatus, type AiStatus } from "@/lib/ai";
+import {
+  Brief,
+  Campaign,
+  channels,
+  createCampaign,
+  generateCampaignCopy,
+  goals,
+  socialChannelKeys,
+} from "@/lib/campaigns";
 import { Form } from "@/lib/forms";
 import type { SocialConnection } from "@/lib/reputation";
 
@@ -32,10 +41,20 @@ export function CreateCampaign({
   const [step, setStep] = useState(0);
   const [selected, setSelected] = useState(["whatsapp", "poster"]);
   const [selectedConnections, setSelectedConnections] = useState<number[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [generating, setGenerating] = useState(false);
+  const [copyNotice, setCopyNotice] = useState("");
+  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const set = (patch: Partial<Brief>) => setBrief({ ...brief, ...patch });
 
+  useEffect(() => {
+    getAiStatus().then(setAiStatus).catch(() => setAiStatus(null));
+  }, []);
+
+  const chosenChannels = Array.from(new Set(selected));
+  const hasDrafts = chosenChannels.some((key) => drafts[key] !== undefined);
   const connectedProviders = new Set(connections.map((item) => item.provider));
   const otherChannels = Object.entries(channels).filter(
     ([key]) => !socialChannelKeys.includes(key) || !connectedProviders.has(key),
@@ -61,22 +80,47 @@ export function CreateCampaign({
     if (!stillUsed) setSelected(selected.filter((key) => key !== channel));
   }
 
+  async function generateCopy() {
+    if (!chosenChannels.length) {
+      setCopyNotice("Choose at least one channel first.");
+      return;
+    }
+    setGenerating(true);
+    setCopyNotice("");
+    try {
+      const result = await generateCampaignCopy({ ...brief, channels: chosenChannels });
+      setDrafts((current) => ({ ...current, ...result.materials }));
+      setCopyNotice(
+        `AI copy generated with ${result.provider}${result.model ? ` (${result.model})` : ""}. Edit any channel before creating.`,
+      );
+    } catch (e) {
+      setCopyNotice((e as Error).message);
+    } finally {
+      setGenerating(false);
+    }
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (step < 2) return setStep(step + 1);
-    if (!selected.length && !selectedConnections.length) {
+    if (!chosenChannels.length) {
       setError("Choose at least one channel or connected account.");
       return;
     }
     setSaving(true);
     setError("");
     try {
-      const chosenChannels = Array.from(new Set(selected));
+      const chosenMaterials = Object.fromEntries(
+        chosenChannels
+          .filter((key) => drafts[key]?.trim())
+          .map((key) => [key, drafts[key]]),
+      );
       onDone(
         await createCampaign({
           ...brief,
           channels: chosenChannels,
           connection_ids: selectedConnections,
+          materials: chosenMaterials,
         }),
       );
     } catch (e) {
@@ -209,6 +253,60 @@ export function CreateCampaign({
               <option value="">No feedback form</option>
               {forms.map((f) => <option key={f.id} value={f.id}>Attach form: {f.title} ({f.status})</option>)}
             </select>
+
+            <div className="rounded-xl border border-[#d9dbd3] bg-[#fafbf8] p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-[#202923]">
+                    <Sparkles size={15} className="text-[#29483d]" /> AI campaign copy
+                  </p>
+                  <p className="mt-1 max-w-md text-xs leading-5 text-[#676d67]">
+                    Writes channel-specific copy from your brief and brand voice. You can edit every version before creating.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void generateCopy()}
+                  disabled={generating || chosenChannels.length === 0}
+                  className="inline-flex items-center gap-2 rounded-lg border border-[#29483d] bg-white px-3 py-2 text-xs font-medium text-[#29483d] hover:bg-[#edf1ed] disabled:opacity-50"
+                >
+                  {generating ? <LoaderCircle className="animate-spin" size={14} /> : <Sparkles size={14} />}
+                  {generating ? "Writing..." : hasDrafts ? "Regenerate copy" : "Generate copy"}
+                </button>
+              </div>
+              {aiStatus && !aiStatus.configured && (
+                <p className="mt-2 text-[11px] leading-4 text-[#8a8f89]">
+                  AI copy is not configured on this server yet, so campaigns fall back to templates. Add the LLM provider settings to enable AI writing.
+                </p>
+              )}
+              {aiStatus?.configured && !copyNotice && (
+                <p className="mt-2 text-[11px] leading-4 text-[#8a8f89]">
+                  Ready with {aiStatus.provider} · {aiStatus.model}. If you skip this, Voquora writes AI copy when you create the campaign.
+                </p>
+              )}
+              {copyNotice && <p role="status" className="mt-2 text-xs leading-5 text-[#29483d]">{copyNotice}</p>}
+              {hasDrafts && (
+                <div className="mt-4 space-y-3">
+                  {chosenChannels
+                    .filter((key) => drafts[key] !== undefined)
+                    .map((key) => (
+                      <label key={key} className="block text-xs font-medium text-[#4b554e]">
+                        {channels[key] ?? key}
+                        <textarea
+                          rows={key === "email" || key === "linkedin" ? 6 : 3}
+                          maxLength={3000}
+                          value={drafts[key]}
+                          onChange={(e) => {
+                            setDrafts((current) => ({ ...current, [key]: e.target.value }));
+                            setCopyNotice("");
+                          }}
+                          className={`${input} mt-1 font-normal`}
+                        />
+                      </label>
+                    ))}
+                </div>
+              )}
+            </div>
           </>
         )}
 

@@ -156,6 +156,149 @@ def test_ai_groq_rate_limit_and_bad_key_return_clear_errors(monkeypatch):
         assert expected in str(exc.value)
 
 
+def enable_ai(monkeypatch):
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "groq")
+    monkeypatch.setattr(settings, "LLM_API_KEY", "groq-key")
+    monkeypatch.setattr(settings, "LLM_MODEL", "llama-3.3-70b-versatile")
+    monkeypatch.setattr(settings, "LLM_BASE_URL", None)
+
+
+def save_brand_profile(client):
+    response = client.put("/api/v1/workspace/profile", json={
+        "description": "A neighbourhood coffee roastery and cafe.",
+        "industry": "Hospitality",
+        "audience": "Remote workers and local coffee lovers",
+        "offerings": "Espresso, pour-over and wholesale beans",
+        "website": "https://example.com",
+        "tone": "Warm, direct and practical",
+        "keywords": "freshly roasted, neighbourhood, slow mornings",
+        "avoid": "guaranteed results, hype, discount language",
+    })
+    assert response.status_code == 200, response.text
+
+
+def test_campaign_copy_generation_uses_brand_voice_and_channel_guides(make_client, monkeypatch):
+    client = make_client("copy-ai@example.com")
+    save_brand_profile(client)
+    enable_ai(monkeypatch)
+    captured = {}
+
+    def fake_provider(messages):
+        captured["messages"] = messages
+        return json.dumps({
+            "materials": {
+                "facebook": "Fresh single-origin beans are here. Come taste the difference this week.",
+                "x": "New single-origin roast just landed. Freshly roasted for slow mornings.",
+            }
+        })
+
+    monkeypatch.setattr(ai, "provider_request", fake_provider)
+    response = client.post("/api/v1/campaigns/generate-copy", json={
+        "name": "Bean launch",
+        "goal": "Product launch",
+        "message": "Try our new single-origin roast this week.",
+        "channels": ["facebook", "x"],
+    })
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["source"] == "ai"
+    assert data["provider"] == "groq"
+    assert data["model"] == "llama-3.3-70b-versatile"
+    assert "Fresh single-origin beans" in data["materials"]["facebook"]
+    assert "{link}" in data["materials"]["facebook"]
+    assert "{link}" in data["materials"]["x"]
+
+    system = captured["messages"][0]["content"]
+    user = captured["messages"][1]["content"]
+    assert "Channel requirements" in system
+    assert "Avoid generic filler" in system
+    for expected in (
+        "Warm, direct and practical",
+        "freshly roasted, neighbourhood, slow mornings",
+        "guaranteed results, hype, discount language",
+        "A neighbourhood coffee roastery and cafe.",
+        "Bean launch",
+        "Try our new single-origin roast this week.",
+    ):
+        assert expected in user
+
+
+def test_campaign_creation_generates_ai_copy_and_keeps_user_edits(make_client, monkeypatch):
+    client = make_client("copy-create-ai@example.com")
+    save_brand_profile(client)
+    enable_ai(monkeypatch)
+    calls = []
+
+    def fake_provider(messages):
+        calls.append(messages)
+        return json.dumps({
+            "materials": {
+                "facebook": "Facebook AI copy {link}",
+                "x": "X AI copy {link}",
+                "linkedin": "LinkedIn AI copy {link}",
+            }
+        })
+
+    monkeypatch.setattr(ai, "provider_request", fake_provider)
+    body = {
+        "name": "Bean launch",
+        "goal": "Product launch",
+        "message": "Try our new single-origin roast this week.",
+    }
+    generated = client.post("/api/v1/campaigns", json={**body, "channels": ["facebook", "x"]})
+    assert generated.status_code == 201, generated.text
+    materials = generated.json()["materials"]
+    assert materials["facebook"] == "Facebook AI copy {link}"
+    assert materials["x"] == "X AI copy {link}"
+    assert len(calls) == 1
+
+    edited = client.post("/api/v1/campaigns", json={
+        **body,
+        "name": "Edited launch",
+        "channels": ["facebook", "linkedin"],
+        "materials": {"facebook": "My own Facebook copy {link}"},
+    })
+    assert edited.status_code == 201, edited.text
+    assert edited.json()["materials"]["facebook"] == "My own Facebook copy {link}"
+    assert edited.json()["materials"]["linkedin"] == "LinkedIn AI copy {link}"
+    assert len(calls) == 2
+    assert '"requested_channels": ["linkedin"]' in calls[1][1]["content"]
+
+    wrong_channel = client.post("/api/v1/campaigns", json={
+        **body,
+        "channels": ["facebook"],
+        "materials": {"x": "Wrong channel {link}"},
+    })
+    assert wrong_channel.status_code == 422
+
+
+def test_campaign_copy_preview_is_safe_when_ai_is_unconfigured_or_fails(make_client, monkeypatch):
+    client = make_client("copy-errors@example.com")
+    body = {
+        "name": "Bean launch",
+        "goal": "Product launch",
+        "message": "Try our new single-origin roast this week.",
+        "channels": ["facebook"],
+    }
+    unconfigured = client.post("/api/v1/campaigns/generate-copy", json=body)
+    assert unconfigured.status_code == 503
+    assert "not configured" in unconfigured.json()["detail"]
+
+    enable_ai(monkeypatch)
+
+    def fail(messages):
+        raise ai.LLMError("The AI provider could not complete this request.")
+
+    monkeypatch.setattr(ai, "provider_request", fail)
+    failed_preview = client.post("/api/v1/campaigns/generate-copy", json=body)
+    assert failed_preview.status_code == 502
+    assert failed_preview.json()["detail"] == "The AI provider could not complete this request."
+
+    fallback = client.post("/api/v1/campaigns", json=body)
+    assert fallback.status_code == 201, fallback.text
+    assert "{link}" in fallback.json()["materials"]["facebook"]
+
+
 def test_ai_insights_with_no_signals_does_not_call_the_provider(make_client, monkeypatch):
     client = make_client("ai-empty@example.com")
     monkeypatch.setattr(settings, "LLM_PROVIDER", "groq")

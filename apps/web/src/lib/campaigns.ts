@@ -83,11 +83,28 @@ export interface Campaign {
   social: CampaignSocialResults;
 }
 
+export interface GeneratedCopy {
+  materials: Record<string, string>;
+  source: string;
+  provider: string;
+  model: string;
+}
+
 export const listCampaigns = () => request<Campaign[]>("/campaigns");
 
 export const createCampaign = (
-  data: Brief & { channels: string[]; connection_ids?: number[] },
+  data: Brief & {
+    channels: string[];
+    connection_ids?: number[];
+    materials?: Record<string, string>;
+  },
 ) => request<Campaign>("/campaigns", { method: "POST", body: JSON.stringify(data) });
+
+export const generateCampaignCopy = (data: Brief & { channels: string[] }) =>
+  request<GeneratedCopy>("/campaigns/generate-copy", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
 
 export const publishCampaign = (id: number, force = false) =>
   request<Campaign>(`/campaigns/${id}/publish${force ? "?force=true" : ""}`, {

@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, ArrowLeft, BarChart3, Copy, ExternalLink, LoaderCircle, Megaphone, Plus, RefreshCw, Send } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BarChart3, Copy, ExternalLink, LoaderCircle, Megaphone, Plus, RefreshCw, Send, Sparkles } from "lucide-react";
 
 import ProtectedRoute from "@/components/auth/protected-route";
 import { CreateCampaign } from "@/components/campaigns/create";
 import { Mockup } from "@/components/campaigns/mockup";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
-import { Campaign, channels, listCampaigns, publishCampaign, saveMaterial } from "@/lib/campaigns";
+import { Campaign, channels, generateCampaignCopy, listCampaigns, publishCampaign, saveMaterial } from "@/lib/campaigns";
 import { getWorkspace } from "@/lib/auth";
 import { Form, listForms } from "@/lib/forms";
 import { listConnections, type SocialConnection } from "@/lib/reputation";
@@ -38,6 +38,7 @@ function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onS
   const [drafts, setDrafts] = useState(campaign.materials);
   const [notice, setNotice] = useState("");
   const [publishing, setPublishing] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
   const link = campaign.links.find((l) => l.channel === channel)!;
   const url = `${window.location.origin}/c/${link.token}`;
   const text = drafts[channel].replaceAll("{link}", url);
@@ -68,6 +69,23 @@ function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onS
       setNotice("Saved.");
     } catch (e) {
       setNotice((e as Error).message);
+    }
+  }
+
+  async function regenerate() {
+    setRegenerating(true);
+    setNotice("");
+    try {
+      const result = await generateCampaignCopy({ ...campaign.brief, channels: [channel] });
+      const next = result.materials[channel];
+      if (next) {
+        setDrafts((current) => ({ ...current, [channel]: next }));
+        setNotice("AI draft ready. Review it, then Save to keep it.");
+      }
+    } catch (e) {
+      setNotice((e as Error).message);
+    } finally {
+      setRegenerating(false);
     }
   }
 
@@ -107,6 +125,10 @@ function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onS
           <p className="text-xs text-[#8a8f89]">{"{link}"} becomes this channel’s tracked link.</p>
           <div className="flex flex-wrap gap-2">
             <button onClick={save} className={primary}>Save</button>
+            <button onClick={() => void regenerate()} disabled={regenerating} className={button}>
+              {regenerating ? <LoaderCircle className="animate-spin" size={14} /> : <Sparkles size={14} />}
+              {regenerating ? "Writing..." : "Regenerate with AI"}
+            </button>
             <button onClick={() => copy(text)} className={button}><Copy size={14} /> Copy text</button>
             <button onClick={() => copy(url)} className={button}><Copy size={14} /> Copy link</button>
             {share[channel] && <a href={share[channel]} target="_blank" rel="noreferrer" className={button}><Send size={14} /> Share</a>}

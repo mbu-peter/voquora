@@ -240,6 +240,7 @@ def generate_insights(db: Session, organization_id: int, days: int = 30) -> dict
         "Never invent numbers, quotes, causes or facts. If evidence is thin, say so. "
         "Every insight and recommendation must cite one or more signal ids from the supplied list. "
         "Campaign performance and the business profile are context for recommendations only and must not be cited as customer evidence. "
+        "Use the business profile and brand voice (tone, keywords and phrases to avoid) to tailor how recommendations are worded, but never treat them as customer evidence. "
         "Return JSON only: {\"summary\": string, "
         "\"insights\": [{\"title\": string, \"detail\": string, \"evidence_ids\": [string]}], "
         "\"recommendations\": [{\"title\": string, \"detail\": string, "

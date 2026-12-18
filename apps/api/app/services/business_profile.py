@@ -11,12 +11,18 @@ def profile_dict(settings: WorkspaceSettings | None) -> dict:
     audience = (settings.target_audience or "").strip() if settings else ""
     offerings = (settings.offerings or "").strip() if settings else ""
     website = (settings.website or "").strip() if settings else ""
+    tone = (settings.brand_tone or "").strip() if settings else ""
+    keywords = (settings.brand_keywords or "").strip() if settings else ""
+    avoid = (settings.brand_avoid or "").strip() if settings else ""
     return {
         "description": description,
         "industry": industry,
         "audience": audience,
         "offerings": offerings,
         "website": website,
+        "tone": tone,
+        "keywords": keywords,
+        "avoid": avoid,
         "complete": bool(description and audience),
     }
 

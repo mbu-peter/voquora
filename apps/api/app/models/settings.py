@@ -45,6 +45,18 @@ class WorkspaceSettings(Base):
         Text, nullable=True
     )
 
+    brand_tone: Mapped[str | None] = mapped_column(
+        String(160), nullable=True
+    )
+
+    brand_keywords: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )
+
+    brand_avoid: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )
+
     timezone: Mapped[str] = mapped_column(
         String(80), default="Africa/Nairobi", nullable=False
     )

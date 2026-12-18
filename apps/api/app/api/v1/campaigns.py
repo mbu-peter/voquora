@@ -1,3 +1,4 @@
+import logging
 import secrets
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
@@ -15,6 +16,7 @@ from app.models.campaign import Campaign, CampaignLink, CampaignSocialAccount
 from app.models.form import FeedbackForm
 from app.models.membership import OrganizationMember
 from app.models.reputation import ReputationMention, SocialConnection
+from app.services import ai as ai_service
 from app.services.business_profile import load_profile
 from app.services.campaign_metrics import (
     campaign_status as status_of,
@@ -24,9 +26,10 @@ from app.services.campaign_publishing import (
     publication_data,
     publish_campaign,
 )
-from app.services.copywriter import write_copy
+from app.services.copywriter import generate_copy, write_copy
 from app.services.social_connections import connection_data
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Campaigns"])
 Channel = Literal[
     "whatsapp",
@@ -74,6 +77,11 @@ class Brief(BaseModel):
 class CampaignCreate(Brief):
     channels: list[Channel] = Field(default_factory=list)
     connection_ids: list[int] = Field(default_factory=list, max_length=30)
+    materials: dict[Channel, str] = Field(default_factory=dict)
+
+
+class CopyRequest(Brief):
+    channels: list[Channel] = Field(min_length=1, max_length=9)
 
 
 def campaign_connections(db: Session, campaign: Campaign) -> list[SocialConnection]:
@@ -258,6 +266,31 @@ def list_campaigns(
     return [campaign_data(c, db) for c in query.order_by(Campaign.id.desc())]
 
 
+@router.post("/campaigns/generate-copy")
+def generate_campaign_copy(
+    data: CopyRequest,
+    membership: OrganizationMember = Depends(can_write),
+    db: Session = Depends(get_db),
+):
+    channels = list(dict.fromkeys(data.channels))
+    brief = data.model_dump(mode="json", exclude={"channels"})
+    profile = load_profile(db, membership.organization_id)
+    if not brief.get("audience") and profile["audience"]:
+        brief["audience"] = profile["audience"][:100]
+    try:
+        materials = generate_copy(brief, profile, channels)
+    except ai_service.LLMError as exc:
+        code = 503 if "not configured" in str(exc) else 502
+        raise HTTPException(status_code=code, detail=str(exc))
+    status = ai_service.llm_status()
+    return {
+        "materials": materials,
+        "source": "ai",
+        "provider": status["provider"],
+        "model": status["model"],
+    }
+
+
 @router.post("/campaigns", status_code=201)
 def create_campaign(
     data: CampaignCreate,
@@ -269,11 +302,10 @@ def create_campaign(
     ).first():
         raise HTTPException(404, "Form not found.")
 
-    brief = data.model_dump(mode="json", exclude={"channels", "connection_ids"})
-    if not brief.get("audience"):
-        profile = load_profile(db, membership.organization_id)
-        if profile["audience"]:
-            brief["audience"] = profile["audience"][:100]
+    brief = data.model_dump(mode="json", exclude={"channels", "connection_ids", "materials"})
+    profile = load_profile(db, membership.organization_id)
+    if not brief.get("audience") and profile["audience"]:
+        brief["audience"] = profile["audience"][:100]
 
     connection_ids = list(dict.fromkeys(data.connection_ids))
     connections: list[SocialConnection] = []
@@ -297,11 +329,29 @@ def create_campaign(
             channels.append(channel)
     if not channels:
         raise HTTPException(422, "Choose at least one channel or connected account.")
+    if not set(data.materials) <= set(channels):
+        raise HTTPException(422, "Materials can only be supplied for selected channels.")
+    if any(len(text) > 3000 for text in data.materials.values()):
+        raise HTTPException(422, "Invalid material.")
+
+    materials = {channel: write_copy(brief, channel) for channel in channels}
+    missing: list[str] = []
+    for channel in channels:
+        supplied = data.materials.get(channel, "").strip()
+        if supplied:
+            materials[channel] = supplied
+        else:
+            missing.append(channel)
+    if missing and ai_service.llm_status()["configured"]:
+        try:
+            materials.update(generate_copy(brief, profile, missing))
+        except ai_service.LLMError as exc:
+            logger.warning("AI campaign copy failed; using templates: %s", exc)
 
     campaign = Campaign(
         organization_id=membership.organization_id,
         brief=brief,
-        materials={c: write_copy(brief, c) for c in channels},
+        materials=materials,
         links=[CampaignLink(channel=c, token=secrets.token_urlsafe(12)) for c in channels],
     )
     db.add(campaign)

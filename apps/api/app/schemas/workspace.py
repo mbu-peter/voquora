@@ -33,6 +33,9 @@ class BusinessProfileUpdate(BaseModel):
     audience: str = Field(default="", max_length=500)
     offerings: str = Field(default="", max_length=1000)
     website: str = Field(default="", max_length=255)
+    tone: str = Field(default="", max_length=160)
+    keywords: str = Field(default="", max_length=500)
+    avoid: str = Field(default="", max_length=500)
 
 
 class ProjectDetails(BaseModel):

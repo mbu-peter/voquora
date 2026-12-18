@@ -6,6 +6,9 @@ export interface BusinessProfile {
   audience: string;
   offerings: string;
   website: string;
+  tone: string;
+  keywords: string;
+  avoid: string;
   complete: boolean;
 }
 
@@ -15,6 +18,9 @@ export interface BusinessProfileInput {
   audience: string;
   offerings: string;
   website: string;
+  tone: string;
+  keywords: string;
+  avoid: string;
 }
 
 export function getBusinessProfile() {

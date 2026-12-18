@@ -28,7 +28,7 @@ export const defaultLeadWidgetSettings: LeadWidgetSettings = {
 };
 
 export function listWebsiteWidgets(websiteId: number) {
-  return request<WebsiteWidget>("/websites/" + websiteId + "/widgets").then((data) => data as unknown as WebsiteWidget[]);
+  return request<WebsiteWidget[]>("/websites/" + websiteId + "/widgets");
 }
 
 export function createWebsiteWidget(websiteId: number, name: string, settings: LeadWidgetSettings) {

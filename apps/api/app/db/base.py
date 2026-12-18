@@ -20,3 +20,4 @@ __all__ = [
 from app.models.form import FeedbackForm, FeedbackSubmission
 from app.models.campaign import Campaign, CampaignLink
 from app.models.event import Event
+from app.models.studio import ContentAsset

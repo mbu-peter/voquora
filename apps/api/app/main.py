@@ -9,6 +9,7 @@ from app.api.v1.responses import router as responses_router
 from app.api.v1.insights import router as insights_router
 from app.api.v1.overview import router as overview_router
 from app.api.v1.projects import router as projects_router
+from app.api.v1.studio import router as studio_router
 from app.api.v1.workspace import router as workspace_router
 
 app = FastAPI(
@@ -25,7 +26,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for router in (auth_router, workspace_router, projects_router, forms_router, responses_router, overview_router, campaigns_router, insights_router):
+for router in (auth_router, workspace_router, projects_router, forms_router, responses_router, overview_router, campaigns_router, insights_router, studio_router):
     app.include_router(router, prefix="/api/v1")
 
 

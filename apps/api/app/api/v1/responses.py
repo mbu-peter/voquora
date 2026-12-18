@@ -10,6 +10,7 @@ from app.core.dependencies import get_current_membership, require_roles
 from app.db.database import get_db
 from app.models.form import FeedbackForm, FeedbackSubmission as Submission
 from app.models.membership import OrganizationMember
+from app.models.studio import ContentAsset
 
 router = APIRouter(prefix="/responses", tags=["Responses"])
 
@@ -103,5 +104,7 @@ def delete_response(
     item = db.query(Submission).filter_by(id=response_id, organization_id=membership.organization_id).first()
     if item is None:
         raise HTTPException(404, "Response not found.")
+    # Content made from this response must go with it.
+    db.query(ContentAsset).filter_by(response_id=item.id).delete()
     db.delete(item)
     db.commit()

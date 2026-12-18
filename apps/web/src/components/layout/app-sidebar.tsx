@@ -5,17 +5,20 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
+  BarChart3,
   BookOpen,
   ChartNoAxesCombined,
   ChevronDown,
   ChevronsUpDown,
   CircleHelp,
   FolderOpen,
+  Globe2,
   LayoutDashboard,
   LogOut,
   Megaphone,
   MessageSquare,
   Settings2,
+  UserRoundPlus,
   type LucideIcon,
 } from "lucide-react";
 
@@ -54,6 +57,9 @@ const navigation: NavItem[] = [
       { label: "Management actions" },
     ],
   },
+  { label: "Website setup", icon: Globe2, href: "/websites" },
+  { label: "Website performance", icon: BarChart3, href: "/analytics" },
+  { label: "Leads", icon: UserRoundPlus, href: "/leads" },
   { label: "Campaigns", icon: Megaphone, href: "/campaigns" },
   { label: "Content studio", icon: BookOpen, href: "/studio" },
   {

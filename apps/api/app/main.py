@@ -1,4 +1,3 @@
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -11,11 +10,12 @@ from app.api.v1.overview import router as overview_router
 from app.api.v1.projects import router as projects_router
 from app.api.v1.studio import router as studio_router
 from app.api.v1.workspace import router as workspace_router
+from app.api.v1.websites import router as websites_router
 
 app = FastAPI(
     title="Voquora API",
-    description="Feedback Intelligence and Experience Management Platform",
-    version="1.0.0",
+    description="Business Intelligence for Customer Experience and Growth",
+    version="1.1.0",
 )
 
 app.add_middleware(
@@ -26,7 +26,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for router in (auth_router, workspace_router, projects_router, forms_router, responses_router, overview_router, campaigns_router, insights_router, studio_router):
+for router in (
+    auth_router,
+    workspace_router,
+    projects_router,
+    forms_router,
+    responses_router,
+    overview_router,
+    campaigns_router,
+    insights_router,
+    studio_router,
+    websites_router,
+):
     app.include_router(router, prefix="/api/v1")
 
 

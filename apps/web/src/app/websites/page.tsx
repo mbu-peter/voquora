@@ -18,8 +18,8 @@ function installSnippet(key: string) {
     ? `${window.location.origin}/voquora.js`
     : "/voquora.js";
   const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "";
-  return `// Run this only from your analytics-consent callback.
-window.voquoraConsent = true;
+  return `// Load this on your website so lead forms work even if analytics consent is declined.
+// Set window.voquoraConsent = true only after your consent manager grants analytics consent.
 var voquoraScript = document.createElement("script");
 voquoraScript.async = true;
 voquoraScript.src = "${trackerUrl}";

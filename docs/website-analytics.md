@@ -38,7 +38,7 @@ Lead status is managed separately from the original enquiry. The lead inbox supp
 
 ## Browser tracker
 
-The browser tracker is served from `apps/web/public/voquora.js`. The website setup page creates a consent-callback snippet for each registered website. The tracker must only be loaded after the website's consent manager grants analytics consent.
+The browser script is served from `apps/web/public/voquora.js`. The website setup page creates an installation snippet for each registered website. The script can load on the website regardless of analytics consent; it displays lead forms independently and only creates analytics sessions or sends analytics events after the consent manager grants analytics consent.
 
 The tracker sends small `text/plain` JSON beacons so cross-origin browser requests do not require a CORS preflight. The public tracking key identifies a website property; it is not an account credential.
 

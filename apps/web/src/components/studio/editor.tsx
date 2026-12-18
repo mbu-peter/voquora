@@ -4,24 +4,24 @@ import { PointerEvent as RPointerEvent, ReactNode, useEffect, useMemo, useRef, u
 import { ArrowDown, ArrowUp, Circle, Copy, Download, Eye, EyeOff, ImagePlus, Lock, Redo2, Square, Trash2, Type, Undo2, Unlock } from "lucide-react";
 
 import { downloadDesign, ExportOptions } from "@/components/studio/quote-art";
-import { drawLayers, fonts, Kind, Layer, layer, loadImages } from "@/lib/editor";
+import { drawLayers, fonts, Kind, Layer, layer, loadImages, SHAPES } from "@/lib/editor";
 import { applyPairing, applyPalette, categories, pairings, palettes, recommend, templates } from "@/lib/templates";
 import { Design, Format, formats } from "@/lib/studio";
 
-const names: Record<Kind, string> = { bg: "Background", quote: "Quote", author: "Name", brand: "Brand", stars: "Stars", text: "Text", rect: "Rectangle", ellipse: "Ellipse", image: "Image", pattern: "Pattern" };
+const names: Record<Kind, string> = { bg: "Background", quote: "Quote", author: "Name", brand: "Brand", stars: "Stars", text: "Text", rect: "Rectangle", ellipse: "Ellipse", image: "Image", pattern: "Pattern", shape: "Shape", chart: "Chart" };
 const btn = "inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-[#202923] hover:bg-[#edf1ed] disabled:opacity-30";
 const field = "w-full rounded-md border border-[#d9dbd3] bg-white px-2 py-1.5 text-xs text-[#202923]";
 const SNAP = 0.008;
 
-function Thumb({ layers, design, brand, name, onPick }: { layers: Layer[]; design: Design; brand: string; name: string; onPick: () => void }) {
+function Thumb({ layers, design, brand, name, format, onPick }: { layers: Layer[]; design: Design; brand: string; name: string; format: Format; onPick: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const [w, h] = formats[design.format].size;
+  const [w, h] = formats[format].size;
   useEffect(() => {
     loadImages(layers).then(() => ref.current && drawLayers(ref.current, layers, design, brand));
   }, [layers, design, brand]);
   return (
     <button onClick={onPick} className="group text-left">
-      <canvas ref={ref} width={200} height={Math.round((200 * h) / w)} className="w-full rounded-md border border-[#e5e6df] group-hover:border-[#29483d]" />
+      <canvas ref={ref} width={200} height={Math.round((200 * h) / w)} className="mx-auto block h-auto max-h-44 w-auto max-w-full rounded-md border border-[#e5e6df] group-hover:border-[#29483d]" />
       <span className="text-[11px]">{name}</span>
     </button>
   );
@@ -118,30 +118,31 @@ export function Editor({ design, brand, title, onChange, onFormat, tabs, actions
     window.addEventListener("pointerup", up);
   }
 
-  function upload(file?: File) {
+  function upload(file?: File, bg = false) {
     if (!file) return;
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const s = Math.min(1, 500 / Math.max(img.width, img.height));
+      const s = Math.min(1, (bg ? 1400 : 500) / Math.max(img.width, img.height));
       const c = document.createElement("canvas");
       c.width = img.width * s; c.height = img.height * s;
       c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-      add(layer("image", { src: c.toDataURL("image/png"), x: 0.72, y: 0.05, w: 0.2, h: 0.12 }));
+      if (bg) commit([layers[0], layer("image", { src: c.toDataURL("image/jpeg", 0.82), fit: "cover", x: 0, y: 0, w: 1, h: 1 }), ...layers.slice(1)]);
+      else add(layer("image", { src: c.toDataURL("image/png"), x: 0.72, y: 0.05, w: 0.2, h: 0.12 }));
       URL.revokeObjectURL(url);
     };
     img.src = url;
   }
 
-  const slider = (name: string, key: "size" | "rotate" | "opacity" | "radius" | "spacing" | "lh" | "strokeW" | "sBlur" | "sY", min: number, max: number, step = 1) => (
-    <label className="block">{name} <span className="float-right">{current![key] ?? ({ lh: 1.25, sBlur: 48, sY: 18, angle: 45 } as Record<string, number>)[key] ?? 0}</span>
-      <input type="range" min={min} max={max} step={step} value={current![key] ?? ({ lh: 1.25, sBlur: 48, sY: 18, angle: 45 } as Record<string, number>)[key] ?? 0} onChange={(e) => update({ [key]: Number(e.target.value) })} className="w-full" />
+  const slider = (name: string, key: "size" | "rotate" | "opacity" | "radius" | "spacing" | "lh" | "strokeW" | "sBlur" | "sY" | "bright" | "contrast" | "sat" | "blur", min: number, max: number, step = 1) => (
+    <label className="block">{name} <span className="float-right">{current![key] ?? ({ lh: 1.25, sBlur: 48, sY: 18, angle: 45, bright: 1, contrast: 1, sat: 1 } as Record<string, number>)[key] ?? 0}</span>
+      <input type="range" min={min} max={max} step={step} value={current![key] ?? ({ lh: 1.25, sBlur: 48, sY: 18, angle: 45, bright: 1, contrast: 1, sat: 1 } as Record<string, number>)[key] ?? 0} onChange={(e) => update({ [key]: Number(e.target.value) })} className="w-full" />
     </label>
   );
   const built = useMemo(() => templates.map((t) => ({ t, layers: t.build(pal) })), [pal]);
   const grid = (items: typeof built) => (
     <div className="grid grid-cols-2 gap-2">
-      {items.map(({ t, layers: ls }) => <Thumb key={t.id} name={t.name} layers={ls} design={design} brand={brand} onPick={() => { commit(ls); setSelected(null); }} />)}
+      {items.map(({ t, layers: ls }) => <Thumb key={t.id} name={t.name} format={t.format ?? design.format} layers={ls} design={design} brand={brand} onPick={() => { commit(ls); setSelected(null); if (t.format && t.format !== design.format) onFormat(t.format); }} />)}
     </div>
   );
   const heading = "font-medium text-[#202923]";
@@ -178,6 +179,18 @@ export function Editor({ design, brand, title, onChange, onFormat, tabs, actions
           <button className={pill} onClick={() => put(layer("rect", { role: "accent", x: 0.09, y: 0.5, w: 0.2, h: 0.006 }))}>Line</button>
           <label className={`${pill} cursor-pointer`}><ImagePlus size={14} /> Logo<input type="file" accept="image/*" className="sr-only" onChange={(e) => upload(e.target.files?.[0])} /></label>
         </div>
+        <p className={heading}>Shapes and icons</p>
+        <div className="grid grid-cols-5 gap-1">
+          {Object.entries(SHAPES).map(([k, d]) => <button key={k} title={k} aria-label={k} className={`${pill} !p-1.5`} onClick={() => put(layer("shape", { shape: k, role: "accent", w: 0.2, h: 0.2 * (W / H) }))}><svg viewBox="0 0 100 100" className="h-6 w-6"><path d={d} fill="currentColor" /></svg></button>)}
+        </div>
+        <p className={heading}>Charts and data</p>
+        <div className="grid grid-cols-3 gap-1">
+          <button className={pill} onClick={() => put(layer("chart", { chart: "bar", role: "accent", color2: pal.ink, text: "Nairobi: 72\nMombasa: 54\nKisumu: 41", x: 0.09, y: 0.3, w: 0.82, h: 0.25 }))}>Bars</button>
+          <button className={pill} onClick={() => put(layer("chart", { chart: "donut", role: "accent", color2: pal.ink, text: "Online: 55\nStore: 30\nOther: 15", x: 0.3, y: 0.3, w: 0.4, h: 0.4 * (W / H) }))}>Donut</button>
+          <button className={pill} onClick={() => put(layer("chart", { chart: "progress", role: "accent", color2: pal.ink, text: "Goal reached: 78", x: 0.09, y: 0.3, w: 0.82, h: 0.12 }))}>Progress</button>
+        </div>
+        <p className={heading}>Photos</p>
+        <label className={`${pill} block cursor-pointer text-center`}>Background photo<input type="file" accept="image/*" className="sr-only" onChange={(e) => upload(e.target.files?.[0], true)} /></label>
         <p className={heading}>Background texture</p>
         <div className="grid grid-cols-3 gap-1">
           {(["dots", "grid", "lines"] as const).map((k) => <button key={k} className={`${pill} capitalize`} onClick={() => commit([layers[0], layer("pattern", { pattern: k, role: "ink", color: pal.ink, opacity: 0.1, x: 0, y: 0, w: 1, h: 1, locked: true }), ...layers.slice(1)])}>{k}</button>)}
@@ -270,9 +283,21 @@ export function Editor({ design, brand, title, onChange, onFormat, tabs, actions
           </>}
           {current && current.kind !== "bg" && <>
             <p className="text-sm font-medium text-[#202923]">{names[current.kind]}</p>
-            {current.kind === "text" && <textarea aria-label="Text" className={field} rows={3} value={current.text} onChange={(e) => update({ text: e.target.value })} />}
+            {(current.kind === "text" || current.kind === "chart") && <textarea aria-label="Text" className={field} rows={3} value={current.text} onChange={(e) => update({ text: e.target.value })} />}
             {current.kind === "quote" && <p className="text-[#8a8f89]">Edit the words in the Words tab, where they are checked against the customer’s response.</p>}
 
+            {current.kind === "chart" && <div className={sec}>
+              <select aria-label="Chart type" className={field} value={current.chart} onChange={(e) => update({ chart: e.target.value as Layer["chart"] })}><option value="bar">Bar chart</option><option value="donut">Donut</option><option value="progress">Progress bar</option></select>
+              <p className="text-[#8a8f89]">One row per line, like “Label: 40”. The progress bar uses the first row (0 to 100).</p>
+              {colour("Text colour", current.color2 ?? "#202923", (c) => update({ color2: c }))}
+            </div>}
+            {current.kind === "shape" && <select aria-label="Shape" className={field} value={current.shape} onChange={(e) => update({ shape: e.target.value })}>{Object.keys(SHAPES).map((k) => <option key={k}>{k}</option>)}</select>}
+            {current.kind === "image" && <div className={sec}>
+              <p className={sh}>Photo</p>
+              <select aria-label="Fit" className={field} value={current.fit ?? "contain"} onChange={(e) => update({ fit: e.target.value as Layer["fit"] })}><option value="contain">Fit inside</option><option value="cover">Fill and crop</option></select>
+              {slider("Brightness", "bright", 0.4, 1.6, 0.05)}{slider("Contrast", "contrast", 0.4, 1.6, 0.05)}{slider("Saturation", "sat", 0, 2, 0.05)}{slider("Blur", "blur", 0, 30)}{slider("Corner radius", "radius", 0, 300)}
+              {flag("Black and white", !!current.gray, () => update({ gray: !current.gray }))}
+            </div>}
             <div className={sec}>
               <p className={sh}>Position</p>
               <div className="grid grid-cols-2 gap-2">

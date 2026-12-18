@@ -99,3 +99,15 @@ def test_custom_scale_ranges_and_overview(make_client):
     summary = client.get(f"{API}/overview").json()
     assert summary["responses"] == 1 and summary["rating_percent"] == 80
     assert summary["activity"][-1]["count"] == 1
+
+
+def test_form_kind_and_reply_count(make_client):
+    client = make_client("a@example.com")
+    project = client.post(f"{API}/projects", json={"name": "Website"}).json()
+    body = {"project_id": project["id"], "title": "Vote", "kind": "Poll", "questions": [{"id": "a", "label": "Pick", "type": "text"}]}
+    assert client.post(f"{API}/forms", json={**body, "kind": "Nonsense"}).status_code == 422
+    form = client.post(f"{API}/forms", json=body).json()
+    client.patch(f"{API}/forms/{form['id']}", json={"status": "published"})
+    client.post(f"{API}/public/forms/{form['public_token']}/submissions", json={"answers": {"0": "A"}, "consent_internal": True})
+    listed = client.get(f"{API}/forms").json()[0]
+    assert (listed["kind"], listed["responses"]) == ("Poll", 1)

@@ -20,13 +20,13 @@ class Design(BaseModel):
 
     title: str = Field(min_length=1, max_length=120)
     response_id: int | None = None
-    quote: str = Field(min_length=10, max_length=600)
+    quote: str = Field(default="", max_length=600)
     attribution: Literal["full", "first", "anonymous"] = "first"
     author: str = Field(default="", max_length=80)  # Only used for quotes written by hand.
     rating: int | None = Field(default=None, ge=1, le=5)
     show_rating: bool = True
     template: Literal["editorial", "bold", "night", "spotlight"] = "editorial"
-    format: Literal["square", "poster", "story", "wide"] = "square"
+    format: Literal["square", "poster", "story", "wide", "a4", "infographic", "banner", "slide", "card", "logo"] = "square"
     color: str = Field(default="#29483d", pattern=r"^#[0-9a-fA-F]{6}$")
     status: Literal["draft", "approved"] = "draft"
     layers: list[dict] | None = Field(default=None, max_length=60)

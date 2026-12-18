@@ -1,51 +1,45 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Copy, FileText, Plus } from "lucide-react";
+import { Copy, ExternalLink, Pencil, Sparkles } from "lucide-react";
 
 import ProtectedRoute from "@/components/auth/protected-route";
+import { Studio } from "@/components/forms/studio";
+import { TemplateGallery } from "@/components/forms/template-gallery";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
-import { FormBuilder } from "@/components/forms/form-builder";
+import { Template } from "@/lib/form-templates";
 import { Form, listForms, setFormStatus } from "@/lib/forms";
 import { listProjects, Project } from "@/lib/projects";
 
-const button = "inline-flex items-center gap-2 rounded-lg border border-[#d9dbd3] px-3 py-2 text-xs font-medium text-[#4f5751] hover:bg-[#faf9f6]";
-const primary = "inline-flex items-center gap-2 rounded-lg bg-[#29483d] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[#203a31]";
-const badge = {
-  draft: "bg-amber-50 text-amber-800",
-  published: "bg-emerald-50 text-emerald-800",
-  closed: "bg-stone-100 text-stone-600",
-};
+const badge = { draft: "bg-amber-100 text-amber-900", published: "bg-emerald-100 text-emerald-900", closed: "bg-stone-200 text-stone-700" };
+const action = "inline-flex items-center gap-1.5 rounded-full border border-[#d9dbd3] px-3 py-1.5 text-xs font-medium hover:bg-[#f4f5f1]";
 
 function Forms() {
   const [forms, setForms] = useState<Form[] | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [gallery, setGallery] = useState(() => typeof window !== "undefined" && window.location.search.includes("project="));
+  const [studio, setStudio] = useState<{ form?: Form; template?: Template } | null>(null);
+  const [filter, setFilter] = useState("All");
   const [notice, setNotice] = useState("");
-  const [building, setBuilding] = useState<Form | "new" | null>(() =>
-    typeof window !== "undefined" && window.location.search.includes("project=") ? "new" : null,
-  );
-
-  const fail = (error: Error) => setNotice(error.message);
 
   useEffect(() => {
-    listForms().then(setForms).catch(fail);
-    listProjects().then(setProjects).catch(fail);
+    listForms().then(setForms).catch((e) => setNotice(e.message));
+    listProjects().then(setProjects).catch((e) => setNotice(e.message));
   }, []);
 
   function saved(form: Form) {
-    const others = (forms ?? []).filter((f) => f.id !== form.id);
-    setForms([form, ...others].sort((a, b) => b.id - a.id));
-    setBuilding(null);
+    setForms((all) => [form, ...(all ?? []).filter((f) => f.id !== form.id)].sort((a, b) => b.id - a.id));
+    setStudio(null);
     setNotice("Draft saved. Publish it when you are ready.");
   }
 
   async function update(form: Form, status: "published" | "closed") {
     try {
-      const saved = await setFormStatus(form.id, status);
-      setForms((forms ?? []).map((f) => (f.id === saved.id ? saved : f)));
-    } catch (error) {
-      fail(error as Error);
+      const next = await setFormStatus(form.id, status);
+      setForms((all) => (all ?? []).map((f) => (f.id === next.id ? { ...f, ...next, responses: f.responses } : f)));
+    } catch (e) {
+      setNotice((e as Error).message);
     }
   }
 
@@ -59,68 +53,73 @@ function Forms() {
     }
   }
 
+  const shown = forms?.filter((f) => filter === "All" || f.status === filter.toLowerCase());
+
   return (
-    <div className={`mx-auto space-y-5 px-5 py-9 ${building ? "max-w-[1320px]" : "max-w-[900px]"}`}>
+    <div className="mx-auto max-w-[1200px] space-y-6 px-5 py-9">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-serif text-[34px] tracking-[-1px] text-[#202923]">Collection forms</h1>
-          <p className="mt-1 text-sm text-[#676d67]">Create a form, publish it and share the link.</p>
+          <h1 className="font-serif text-4xl text-[#202923]">Surveys & forms</h1>
+          <p className="mt-1 text-sm text-[#676d67]">Ask better questions. Hear clearer answers.</p>
         </div>
-        {!building && (
-          <button onClick={() => setBuilding("new")} className={primary}>
-            <Plus size={16} /> New form
-          </button>
-        )}
+        <button onClick={() => setGallery(true)} className="group inline-flex items-center gap-2 rounded-full bg-[#101815] px-6 py-3.5 text-sm font-semibold text-white shadow-lg transition hover:scale-105">
+          <Sparkles size={17} className="text-[#f0a02a] transition-transform group-hover:rotate-12" /> Open the studio
+        </button>
       </div>
-      {notice && <p className="rounded-lg bg-[#edf1ed] px-3 py-2 text-sm break-all">{notice}</p>}
 
-      {building && (
-        <FormBuilder
-          key={building === "new" ? "new" : building.id}
-          form={building === "new" ? undefined : building}
-          projects={projects}
-          onSaved={saved}
-          onCancel={() => setBuilding(null)}
+      <div className="flex gap-1 border-b border-[#e5e6df]">
+        {["All", "Published", "Draft", "Closed"].map((f) => (
+          <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)} className="border-b-2 border-transparent px-4 py-2 text-sm text-[#676d67] aria-pressed:border-[#29483d] aria-pressed:font-semibold aria-pressed:text-[#202923]">{f}</button>
+        ))}
+      </div>
+
+      {notice && <p role="status" className="rounded-xl bg-[#edf1ed] px-4 py-2 text-sm break-all">{notice}</p>}
+      {shown?.length === 0 && <p className="py-16 text-center text-sm text-[#8a8f89]">Nothing here yet. Open the studio to create one.</p>}
+
+      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        {shown?.map((form) => (
+          <article key={form.id} className="group overflow-hidden rounded-3xl border border-[#e5e6df] bg-white transition hover:-translate-y-1 hover:shadow-xl">
+            <div className="relative h-32 p-5 text-white" style={{ background: form.branding?.color ?? "#29483d" }}>
+              <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${badge[form.status]}`}>{form.status}</span>
+              <p className="absolute right-5 bottom-4 text-right"><b className="block text-3xl">{form.responses ?? 0}</b><span className="text-[11px] opacity-80">replies</span></p>
+              <ol className="absolute inset-0 space-y-1 overflow-hidden bg-[#101815]/95 p-4 text-xs opacity-0 transition group-hover:opacity-100">
+                {form.questions.slice(0, 5).map((q, i) => <li key={i} className="truncate">{q.label}</li>)}
+                {form.questions.length > 5 && <li className="opacity-60">and {form.questions.length - 5} more</li>}
+              </ol>
+            </div>
+            <div className="p-5">
+              <p className="text-[11px] font-semibold text-[#8a8f89] uppercase">{form.kind}</p>
+              <h2 className="truncate font-serif text-xl">{form.title}</h2>
+              <p className="truncate text-xs text-[#8a8f89]">{projects.find((p) => p.id === form.project_id)?.name}</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {form.status === "published" ? (
+                  <>
+                    <button onClick={() => copy(form)} className={action}><Copy size={13} /> Copy link</button>
+                    <a href={`/f/${form.public_token}`} target="_blank" rel="noreferrer" className={action}><ExternalLink size={13} /> Open</a>
+                    <button onClick={() => update(form, "closed")} className={action}>Close</button>
+                  </>
+                ) : (
+                  <>
+                    {form.status === "draft" && <button onClick={() => setStudio({ form })} className={action}><Pencil size={13} /> Edit</button>}
+                    <button onClick={() => update(form, "published")} className={`${action} !border-[#29483d] !bg-[#29483d] text-white`}>{form.status === "closed" ? "Reopen" : "Publish"}</button>
+                  </>
+                )}
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      {gallery && (
+        <TemplateGallery
+          onClose={() => setGallery(false)}
+          onPick={(template) => {
+            setGallery(false);
+            setStudio({ template });
+          }}
         />
       )}
-
-      {forms?.length === 0 && !building && (
-        <div className="rounded-xl border border-dashed border-[#d9dbd3] bg-white p-12 text-center">
-          <FileText size={24} className="mx-auto text-[#62766b]" />
-          <h2 className="mt-3 text-sm font-semibold">No forms yet</h2>
-          <p className="mt-1 text-xs text-[#8a8f89]">Create your first form to start collecting feedback.</p>
-        </div>
-      )}
-
-      {forms?.map((form) => (
-        <div key={form.id} className="flex flex-wrap items-center gap-4 rounded-xl border border-[#e5e6df] bg-white p-5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#edf1ed] text-[#29483d]">
-            <FileText size={18} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-[15px] font-semibold break-words text-[#2b332d]">{form.title}</h2>
-            <p className="mt-1 flex items-center gap-2 text-xs text-[#8a8f89]">
-              <span className={`rounded-full px-2 py-0.5 font-medium capitalize ${badge[form.status]}`}>{form.status}</span>
-              {projects.find((p) => p.id === form.project_id)?.name}
-            </p>
-          </div>
-          {form.status === "published" ? (
-            <div className="flex gap-2">
-              <button onClick={() => copy(form)} className={button}><Copy size={14} /> Copy link</button>
-              <button onClick={() => update(form, "closed")} className={button}>Close</button>
-            </div>
-          ) : (
-            <div className="flex gap-2">
-              {form.status === "draft" && (
-                <button onClick={() => setBuilding(form)} className={button}>Edit</button>
-              )}
-            <button onClick={() => update(form, "published")} className={primary}>
-              {form.status === "closed" ? "Reopen" : "Publish"}
-            </button>
-            </div>
-          )}
-        </div>
-      ))}
+      {studio && <Studio form={studio.form} template={studio.template} projects={projects} onSaved={saved} onCancel={() => setStudio(null)} />}
     </div>
   );
 }
@@ -133,7 +132,7 @@ export default function FormsPage() {
           <AppSidebar />
         </div>
         <div className="min-w-0 flex-1">
-          <AppHeader title="Collection forms" />
+          <AppHeader title="Surveys & forms" />
           <Forms />
         </div>
       </main>

@@ -24,6 +24,7 @@ export interface Branding {
 }
 
 export interface FormInput {
+  kind: string;
   branding: Branding;
   project_id: number;
   title: string;
@@ -45,6 +46,8 @@ export function newQuestion(type: QuestionType, label = "", extra: Partial<Quest
 }
 
 export interface Form {
+  kind: string;
+  responses?: number;
   branding: Branding | null;
   id: number;
   project_id: number;

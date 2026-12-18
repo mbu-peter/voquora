@@ -56,7 +56,8 @@ function Studio() {
     rating: source ? starsOf(source.answers) : draft.rating,
   };
   const faithful = source ? isFaithful(draft.quote, sourceTextOf(source)) : null;
-  const ready = draft.quote.trim().length >= 10 && faithful !== false;
+  const quoteFree = !!draft.layers?.length && !draft.layers.some((l) => l.kind === "quote");
+  const ready = (quoteFree || (draft.quote.trim().length >= 10 && faithful !== false));
   const set = (patch: Partial<Draft>) => { setDraft((d) => ({ ...d, ...patch })); setNotice(""); };
 
   const options = campaigns.filter((c) => c.links.some((l) => l.channel === channel));
@@ -69,7 +70,7 @@ function Studio() {
   const fresh = (next: Draft) => { setDraft(next); setSession((n) => n + 1); setLibrary(false); setNotice(""); };
 
   async function save(status: Asset["status"]) {
-    const body: AssetInput = { ...design, quote: draft.quote, title: draft.title.trim() || "Untitled quote", response_id: draft.responseId, status };
+    const body: AssetInput = { ...design, quote: draft.quote, title: draft.title.trim() || "Untitled quote", response_id: quoteFree ? null : draft.responseId, status };
     try {
       const saved = draft.id ? await updateAsset(draft.id, body) : await createAsset(body);
       setAssets((all) => [saved, ...all.filter((a) => a.id !== saved.id)]);

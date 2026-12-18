@@ -107,7 +107,7 @@ export function draw(canvas: HTMLCanvasElement, d: Design, brand: string) {
   // Quote: biggest type that fits between header and footer.
   const top = y + header + (wide ? 8 : 24);
   const room = footTop - top - (wide ? 16 : 40);
-  const max = { square: 84, poster: 88, story: 100, wide: 54 }[d.format];
+  const max = ({ square: 84, poster: 88, story: 100, wide: 54 } as Record<string, number>)[d.format] ?? 84;
   let size = max;
   let rows: string[] = [];
   const text = d.quote.trim() || "Your customer’s words appear here.";

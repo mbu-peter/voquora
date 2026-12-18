@@ -2,7 +2,7 @@ import { request } from "@/lib/auth";
 import { Answer, FeedbackResponse } from "@/lib/responses";
 
 export type Template = "editorial" | "bold" | "night" | "spotlight";
-export type Format = "square" | "poster" | "story" | "wide";
+export type Format = "square" | "poster" | "story" | "wide" | "a4" | "infographic" | "banner" | "slide" | "card" | "logo";
 export type Attribution = "full" | "first" | "anonymous";
 
 export const templates: Record<Template, string> = {
@@ -15,6 +15,12 @@ export const formats: Record<
   Format,
   { label: string; note: string; size: [number, number] }
 > = {
+  a4: { label: "A4 poster", note: "Print", size: [1240, 1754] },
+  infographic: { label: "Infographic", note: "Tall", size: [1080, 2400] },
+  banner: { label: "Banner", note: "3:1", size: [1500, 500] },
+  slide: { label: "Slide", note: "16:9", size: [1920, 1080] },
+  card: { label: "Business card", note: "3.5 x 2 in", size: [1050, 600] },
+  logo: { label: "Logo", note: "1:1", size: [1000, 1000] },
   square: { label: "Square", note: "Feed post", size: [1080, 1080] },
   poster: { label: "Portrait", note: "4:5 feed", size: [1080, 1350] },
   story: { label: "Story", note: "9:16", size: [1080, 1920] },

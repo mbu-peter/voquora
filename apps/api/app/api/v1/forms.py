@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, model_validator
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.v1.projects import can_write, find_project
@@ -72,6 +73,7 @@ class Branding(Strict):
 
 
 class FormCreate(Strict):
+    kind: Literal["Survey", "Questionnaire", "Feedback form", "Evaluation", "Registration", "Poll"] = "Survey"
     branding: Branding = Branding()
     project_id: int
     title: str = Field(min_length=2, max_length=150)
@@ -112,7 +114,7 @@ class SubmissionCreate(Strict):
 
 
 def form_data(form: FeedbackForm) -> dict:
-    keys = ("id", "project_id", "title", "description", "status", "public_token", "questions", "branding")
+    keys = ("id", "project_id", "title", "description", "status", "public_token", "questions", "branding", "kind")
     return {key: getattr(form, key) for key in keys}
 
 
@@ -122,7 +124,13 @@ def list_forms(
     db: Session = Depends(get_db),
 ):
     forms = db.query(FeedbackForm).filter_by(organization_id=membership.organization_id)
-    return [form_data(form) for form in forms.order_by(FeedbackForm.id.desc())]
+    counts = dict(
+        db.query(FeedbackSubmission.form_id, func.count())
+        .filter(FeedbackSubmission.organization_id == membership.organization_id)
+        .group_by(FeedbackSubmission.form_id)
+        .all()
+    )
+    return [{**form_data(form), "responses": counts.get(form.id, 0)} for form in forms.order_by(FeedbackForm.id.desc())]
 
 
 @router.post("/forms", status_code=201)

@@ -14,6 +14,7 @@ class FeedbackForm(Base):
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(150))
     description: Mapped[str | None] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(30), default="Survey", server_default="Feedback form")
     status: Mapped[str] = mapped_column(String(20), default="draft")
     public_token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     questions: Mapped[list] = mapped_column(JSON)

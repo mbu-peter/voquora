@@ -77,7 +77,30 @@ function Websites() {
     }
   }
 
-  function openEdit(website: WebsiteProperty) {\n    setEditing(website);\n    setEditName(website.name);\n    setEditDomain(website.domain);\n    setError("");\n  }\n\n  async function saveEdit(event: FormEvent<HTMLFormElement>) {\n    event.preventDefault();\n    if (!editing) return;\n    setSaving(true);\n    setError("");\n    try {\n      const updated = await updateWebsite(editing.id, editName, editDomain);\n      setWebsites((current) => current?.map((item) => item.id === updated.id ? updated : item) ?? []);\n      setEditing(null);\n    } catch (e) {\n      setError((e as Error).message);\n    } finally {\n      setSaving(false);\n    }\n  }\n\n  async function toggle(website: WebsiteProperty) {
+  function openEdit(website: WebsiteProperty) {
+    setEditing(website);
+    setEditName(website.name);
+    setEditDomain(website.domain);
+    setError("");
+  }
+
+  async function saveEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editing) return;
+    setSaving(true);
+    setError("");
+    try {
+      const updated = await updateWebsite(editing.id, editName, editDomain);
+      setWebsites((current) => current?.map((item) => item.id === updated.id ? updated : item) ?? []);
+      setEditing(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggle(website: WebsiteProperty) {
     try {
       const updated = await setWebsiteActive(website.id, !website.is_active);
       setWebsites((current) => current?.map((item) => item.id === updated.id ? updated : item) ?? []);
@@ -174,6 +197,20 @@ function Websites() {
           )}
         </section>
       </div>
+
+      {editing && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#18221c]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditing(null); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="edit-website-title" className="w-full max-w-lg rounded-t-2xl border border-[#e5e6df] bg-white p-5 shadow-2xl sm:rounded-2xl">
+            <div className="mb-5 flex items-start justify-between"><div><h2 id="edit-website-title" className="text-lg font-semibold text-[#202923]">Edit website</h2><p className="mt-1 text-xs text-[#737a73]">Update the website name or domain. Your tracking key and existing analytics will be preserved.</p></div><button type="button" aria-label="Close" onClick={() => setEditing(null)} className="rounded-lg p-2 hover:bg-[#f4f5f1]"><X size={17} /></button></div>
+            <form onSubmit={saveEdit} className="space-y-4">
+              {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">{error}</p>}
+              <label className="block text-xs font-medium text-[#555d56]">Website name<input required minLength={2} maxLength={120} value={editName} onChange={(e) => setEditName(e.target.value)} className={`${field} mt-1`} /></label>
+              <label className="block text-xs font-medium text-[#555d56]">Domain<input required value={editDomain} onChange={(e) => setEditDomain(e.target.value)} className={`${field} mt-1`} /><span className="mt-1 block text-[11px] font-normal text-[#8a8f89]">Enter the domain only, without https:// or a page path.</span></label>
+              <div className="flex justify-end gap-2 pt-2"><button type="button" onClick={() => setEditing(null)} className={secondary}>Cancel</button><button disabled={saving} className={primary}>{saving ? "Saving..." : "Save changes"}</button></div>
+            </form>
+          </section>
+        </div>
+      )}
 
       <section className="rounded-2xl border border-[#e5e6df] bg-white p-5">
         <h2 className="text-sm font-semibold">What Voquora will measure</h2>

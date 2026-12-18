@@ -31,7 +31,7 @@ document.head.appendChild(voquoraScript);`;
 function developerEmailLink(website: WebsiteProperty) {
   const subject = encodeURIComponent(`Connect ${website.name} to Voquora`);
   const body = encodeURIComponent(
-    `Please install the Voquora website analytics tracker for ${website.domain}.\n\nRun this code only after the website visitor has granted analytics consent:\n\n${installSnippet(website.tracking_key)}\n\nPlease let me know once it is installed so I can check the analytics dashboard.`,
+    `Please install the Voquora website script for ${website.domain}. It displays lead forms independently of analytics consent. Analytics tracking should only be enabled after the visitor grants analytics consent:\n\n${installSnippet(website.tracking_key)}\n\nPlease let me know once it is installed so I can check the analytics dashboard.`,
   );
   return `mailto:?subject=${subject}&body=${body}`;
 }
@@ -151,7 +151,7 @@ function Websites() {
             <p className="mt-3 text-sm text-[#8a8f89]">Connect a website to get its installation instructions.</p>
           ) : (
             <>
-              <p className="mt-2 text-sm text-[#676d67]">Add this code to your consent manager's analytics-approved callback. It loads the tracker only after consent is granted.</p>
+              <p className="mt-2 text-sm text-[#676d67]">Add this code to your website once. Lead forms can appear even when a visitor declines analytics cookies. Your consent manager should enable analytics only after permission is granted.</p>
               <div className="mt-4 overflow-hidden rounded-xl bg-[#202923]">
                 <div className="flex items-center justify-between border-b border-white/10 px-4 py-2">
                   <span className="text-[11px] text-white/60">JavaScript consent callback</span>

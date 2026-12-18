@@ -14,6 +14,7 @@ from app.models.website import WebsiteProperty, WebsiteEvent
 from app.models.lead import Lead
 from app.models.website_widget import WebsiteWidget
 from app.models.reputation import ReputationMention, ReputationSource
+from app.models.notification import Notification
 
 __all__ = [
     "Base",
@@ -35,4 +36,5 @@ __all__ = [
     "WebsiteWidget",
     "ReputationSource",
     "ReputationMention",
+    "Notification",
 ]

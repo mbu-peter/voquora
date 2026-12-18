@@ -12,6 +12,8 @@ from app.api.v1.studio import router as studio_router
 from app.api.v1.workspace import router as workspace_router
 from app.api.v1.websites import router as websites_router
 from app.api.v1.reputation import router as reputation_router
+from app.api.v1.notifications import router as notifications_router
+from app.api.v1.ai import router as ai_router
 
 app = FastAPI(
     title="Voquora API",
@@ -59,6 +61,8 @@ for router in (
     studio_router,
     websites_router,
     reputation_router,
+    notifications_router,
+    ai_router,
 ):
     app.include_router(router, prefix="/api/v1")
 

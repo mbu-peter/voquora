@@ -7,10 +7,12 @@ import { ArrowUpRight, BarChart3, Globe2, Users, RefreshCw, UserRoundPlus, Mouse
 import ProtectedRoute from "@/components/auth/protected-route";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { AiInsightsPanel } from "@/components/analytics/ai-insights";
 import { getWebsiteAnalytics, WebsiteAnalytics } from "@/lib/website-analytics";
 
 const periods = [7, 30, 90] as const;
 type Period = typeof periods[number];
+const leadStatuses = ["new", "contacted", "qualified", "converted", "archived"];
 
 function number(value: number) {
   return new Intl.NumberFormat().format(value);
@@ -36,6 +38,35 @@ function Empty({ title, body }: { title: string; body: string }) {
     <p className="text-sm font-medium text-[#4d584f]">{title}</p>
     <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-[#899087]">{body}</p>
   </div>;
+}
+
+function Bars({ rows, empty }: { rows: { label: string; value: number }[]; empty: string }) {
+  if (!rows.length) return <p className="mt-4 text-xs leading-5 text-[#899087]">{empty}</p>;
+  const max = Math.max(1, ...rows.map((row) => row.value));
+  return (
+    <div className="mt-4 space-y-3">
+      {rows.map((row) => (
+        <div key={row.label}>
+          <div className="mb-1 flex justify-between gap-3 text-xs">
+            <span className="truncate font-medium text-[#4d584f]">{row.label}</span>
+            <span className="shrink-0 tabular-nums text-[#7f887f]">{number(row.value)}</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-[#eef0eb]">
+            <div className="h-full rounded-full bg-[#789284]" style={{ width: `${row.value / max * 100}%` }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function countryName(code: string) {
+  if (code === "Unknown" || code.length !== 2) return code;
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
 }
 
 function Analytics() {
@@ -133,6 +164,59 @@ function Analytics() {
                 </section>
               </div>
 
+              <div className="grid gap-5 xl:grid-cols-4">
+                <section className="rounded-2xl border border-[#e8e9e2] bg-white p-5">
+                  <h2 className="text-sm font-semibold text-[#28332b]">Device mix</h2>
+                  <p className="mt-1 text-xs text-[#899087]">Sessions by device, with engagement quality</p>
+                  <div className="mt-4 flex gap-6 border-b border-[#f0f0eb] pb-4">
+                    <div><p className="text-[10px] uppercase tracking-[0.08em] text-[#9aa198]">Pages / session</p><p className="mt-1 text-xl font-semibold text-[#25392e]">{data.pages_per_session.toFixed(2)}</p></div>
+                    <div><p className="text-[10px] uppercase tracking-[0.08em] text-[#9aa198]">Bounce rate</p><p className="mt-1 text-xl font-semibold text-[#25392e]">{data.bounce_rate}%</p></div>
+                  </div>
+                  <Bars rows={data.devices.map((item) => ({ label: item.device === "unknown" ? "Unknown" : item.device.charAt(0).toUpperCase() + item.device.slice(1), value: item.sessions }))} empty="Device data appears with the first visits." />
+                </section>
+
+                <section className="rounded-2xl border border-[#e8e9e2] bg-white p-5">
+                  <h2 className="text-sm font-semibold text-[#28332b]">Locations</h2>
+                  <p className="mt-1 text-xs text-[#899087]">Coarse country and city from edge headers. No raw IP is stored.</p>
+                  <Bars rows={data.countries.map((item) => ({ label: countryName(item.country), value: item.sessions }))} empty="No location data yet. Edge headers are available behind Vercel, Cloudflare or CloudFront." />
+                  {data.cities.length > 0 && (
+                    <div className="mt-4 border-t border-[#f0f0eb] pt-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#9aa198]">Top cities</p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {data.cities.slice(0, 4).map((item) => <span key={item.city} className="rounded-full bg-[#f5f7f3] px-2 py-0.5 text-[10px] text-[#6d7c70]">{item.city} · {item.sessions}</span>)}
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                <section className="rounded-2xl border border-[#e8e9e2] bg-white p-5">
+                  <h2 className="text-sm font-semibold text-[#28332b]">Lead pipeline</h2>
+                  <p className="mt-1 text-xs text-[#899087]">Leads in this period by their current status</p>
+                  <Bars
+                    rows={data.leads === 0 ? [] : leadStatuses.map((status) => ({ label: status.charAt(0).toUpperCase() + status.slice(1), value: data.lead_statuses[status] ?? 0 }))}
+                    empty="No leads in this period yet."
+                  />
+                </section>
+
+                <section className="rounded-2xl border border-[#e8e9e2] bg-white p-5">
+                  <h2 className="text-sm font-semibold text-[#28332b]">Lead sources</h2>
+                  <p className="mt-1 text-xs text-[#899087]">Where new enquiries came from</p>
+                  {data.lead_sources.length ? (
+                    <ul className="mt-3 space-y-2">
+                      {data.lead_sources.map((item) => <li key={item.source} className="flex justify-between gap-3 text-xs"><span className="truncate text-[#4d584f]">{item.source}</span><b className="shrink-0 tabular-nums text-[#35483c]">{number(item.leads)}</b></li>)}
+                    </ul>
+                  ) : <p className="mt-3 text-xs leading-5 text-[#899087]">No lead source data yet.</p>}
+                  {data.top_campaigns.length > 0 && (
+                    <div className="mt-4 border-t border-[#f0f0eb] pt-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#9aa198]">Top campaigns</p>
+                      <ul className="mt-2 space-y-2">
+                        {data.top_campaigns.map((item) => <li key={item.campaign} className="flex justify-between gap-3 text-xs"><span className="truncate text-[#4d584f]">{item.campaign}</span><b className="shrink-0 tabular-nums text-[#35483c]">{number(item.leads)}</b></li>)}
+                      </ul>
+                    </div>
+                  )}
+                </section>
+              </div>
+
               <div className="grid gap-5 xl:grid-cols-2">
                 <section className="rounded-2xl border border-[#e8e9e2] bg-white p-5">
                   <h2 className="text-sm font-semibold text-[#28332b]">Most visited pages</h2>
@@ -154,6 +238,7 @@ function Analytics() {
                 <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-semibold text-[#28332b]">Recent enquiries</h2><p className="mt-1 text-xs text-[#899087]">People who have contacted your business through your website</p></div><Link href="/leads" className="text-xs font-semibold text-[#29483d] hover:underline">View all leads <ArrowUpRight size={13} className="inline" /></Link></div>
                 {data.recent_leads.length ? <div className="mt-4 divide-y divide-[#f0f0eb]">{data.recent_leads.map((lead) => <div key={lead.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium text-[#354139]">{lead.name}</p><p className="truncate text-xs text-[#8a9189]">{lead.email}{lead.utm_source ? ` · via ${lead.utm_source}` : ""}</p></div><span className="rounded-full bg-[#f0f3ef] px-2.5 py-1 text-[10px] capitalize text-[#506357]">{lead.status}</span></div>)}</div> : <div className="mt-4"><Empty title="No enquiries yet" body="Leads collected through your website forms and Voquora lead widget will appear here." /></div>}
               </section>
+              <AiInsightsPanel key={period} days={period} />
             </>
           )}
         </>

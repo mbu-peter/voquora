@@ -10,9 +10,17 @@ export interface WebsiteAnalytics {
   conversions: number;
   widget_interactions: number;
   lead_conversion_percent: number;
+  bounce_rate: number;
+  pages_per_session: number;
+  devices: { device: string; sessions: number }[];
+  countries: { country: string; sessions: number }[];
+  cities: { city: string; sessions: number }[];
+  lead_statuses: Record<string, number>;
+  lead_sources: { source: string; leads: number }[];
+  top_campaigns: { campaign: string; leads: number }[];
   top_pages: { page: string; views: number }[];
   sources: { source: string; visits: number }[];
-  daily: { date: string; views: number }[];
+  daily: { date: string; views: number; leads: number }[];
   recent_leads: Lead[];
 }
 

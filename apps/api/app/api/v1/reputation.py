@@ -16,6 +16,7 @@ from app.integrations import bluesky
 from app.models.membership import OrganizationMember
 from app.models.reputation import ReputationMention, ReputationSource
 from app.services.reputation import analyze_sentiment, extract_topics
+from app.services.notifications import notify
 
 router = APIRouter(prefix="/reputation", tags=["Reputation"])
 can_write = require_roles("owner", "admin", "manager")
@@ -253,6 +254,8 @@ def sync_source(
     } if ids else {}
     now = datetime.now(timezone.utc)
     added = updated = 0
+    negative_new = 0
+    first_negative: str | None = None
     for row in fetched:
         content = row["content"]
         published_at = row.get("published_at") or now
@@ -285,11 +288,24 @@ def sync_source(
             db.add(mention)
             existing[row["external_id"]] = mention
             added += 1
+            if sentiment == "negative":
+                negative_new += 1
+                if first_negative is None:
+                    first_negative = content
         else:
             for key, value in values.items():
                 setattr(mention, key, value)
             updated += 1
 
+    if negative_new:
+        notify(
+            db,
+            membership.organization_id,
+            "reputation.negative",
+            f"{negative_new} new negative mention{'s' if negative_new != 1 else ''}",
+            first_negative,
+            "/reputation?sentiment=negative",
+        )
     item.last_synced_at = now
     item.last_error = None
     db.commit()
@@ -363,6 +379,17 @@ def create_manual_mention(
         published_at=published_at,
     )
     db.add(item)
+    db.flush()
+    if sentiment == "negative":
+        notify(
+            db,
+            membership.organization_id,
+            "reputation.negative",
+            "New negative mention",
+            data.content,
+            "/reputation?sentiment=negative",
+            f"manual-mention:{item.id}",
+        )
     db.commit()
     db.refresh(item)
     return mention_data(item)

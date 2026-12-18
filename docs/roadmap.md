@@ -44,6 +44,14 @@ Not built yet (some are marked "Soon" in the navigation):
   unified mentions and reviews inbox, manual review capture, duplicate-safe sync,
   sentiment/topic hints, triage statuses and dashboard filters. See
   [social-reputation.md](social-reputation.md) for what is still required.
+- Expanded website analytics with device, country/city (from edge headers),
+  bounce rate, pages per session, lead status/source/campaign breakdowns and
+  daily lead counts; see [business-analytics.md](business-analytics.md).
+- Added in-app notifications for new leads, new survey/feedback responses and new
+  negative mentions, with a header bell, unread count and mark-all-read.
+- Added a provider-agnostic AI insights slice: xAI Grok now and OpenAI later via
+  one OpenAI-compatible adapter, `POST /api/v1/ai/insights`, evidence-id
+  validation, PII redaction and an analytics dashboard panel.
 
 Still required before relying on these features with real traffic:
 
@@ -118,6 +126,10 @@ within the polling window, and assign or reply to them with the workspace's audi
 trail.
 
 ### Phase 3 — AI-powered insight and action
+
+Status (18 December 2026): the first grounded insight generator and Grok/OpenAI
+adapter are in place behind configuration. Ask Voquora, Management Actions,
+Content Studio AI, caching, quotas and cost controls remain.
 
 - **Ask Voquora:** natural-language questions answered only from workspace data,
   with citations back to source responses/reviews, permission checks per workspace,

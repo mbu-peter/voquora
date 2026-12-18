@@ -447,3 +447,60 @@ def test_pausing_a_website_stops_public_tracking_and_widgets(make_client):
         }),
         headers=headers,
     ).status_code == 404
+
+
+def test_website_analytics_includes_audience_and_lead_breakdowns(make_client):
+    client = make_client("analytics-breakdown@example.com")
+    item = website(client)
+    event_url = f"{API}/public/website-events/{item['tracking_key']}"
+
+    def send_event(payload, **extra_headers):
+        response = client.post(
+            event_url,
+            content=json.dumps(payload),
+            headers={"Origin": "https://example.com", "Content-Type": "text/plain", **extra_headers},
+        )
+        assert response.status_code == 204, response.text
+
+    first = {**event_payload("loc-session-1"), "device": "mobile", "page_url": "https://example.com/pricing"}
+    second = {**event_payload("loc-session-1"), "device": "mobile", "page_url": "https://example.com/contact"}
+    third = {**event_payload("loc-session-2"), "device": "desktop", "page_url": "https://example.com/pricing"}
+    send_event(first, **{"CF-IPCountry": "KE", "CF-IPCity": "Nairobi"})
+    send_event(second, **{"CF-IPCountry": "KE", "CF-IPCity": "Nairobi"})
+    send_event(third, **{"X-Vercel-IP-Country": "US", "X-Vercel-IP-City": "New York"})
+
+    lead_url = f"{API}/public/websites/{item['tracking_key']}/leads"
+    for email, source in (("newsletter@example.com", "newsletter"), ("referral@example.com", "referral")):
+        response = client.post(
+            lead_url,
+            content=json.dumps({
+                "name": "Website Visitor",
+                "email": email,
+                "page_url": "https://example.com/contact",
+                "utm_source": source,
+                "utm_campaign": "winter",
+                "consent_to_contact": True,
+            }),
+            headers={"Origin": "https://example.com", "Content-Type": "text/plain"},
+        )
+        assert response.status_code == 202, response.text
+    leads = client.get(f"{API}/leads").json()
+    converted = next(lead for lead in leads if lead["email"] == "referral@example.com")
+    assert client.patch(
+        f"{API}/leads/{converted['id']}/status", json={"status": "converted"}
+    ).status_code == 200
+
+    analytics = client.get(f"{API}/website-analytics?days=30").json()
+    assert analytics["page_views"] == 3
+    assert analytics["sessions"] == 2
+    assert analytics["bounce_rate"] == 50.0
+    assert analytics["pages_per_session"] == 1.5
+    assert {row["device"]: row["sessions"] for row in analytics["devices"]} == {"mobile": 1, "desktop": 1}
+    assert {row["country"]: row["sessions"] for row in analytics["countries"]} == {"KE": 1, "US": 1}
+    assert {row["city"]: row["sessions"] for row in analytics["cities"]} == {"Nairobi": 1, "New York": 1}
+    assert analytics["lead_statuses"]["converted"] == 1
+    assert analytics["lead_statuses"]["new"] == 1
+    assert {row["source"]: row["leads"] for row in analytics["lead_sources"]} == {"newsletter": 1, "referral": 1}
+    assert analytics["top_campaigns"] == [{"campaign": "winter", "leads": 2}]
+    assert sum(row["views"] for row in analytics["daily"]) == 3
+    assert sum(row["leads"] for row in analytics["daily"]) == 2

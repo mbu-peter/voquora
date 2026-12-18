@@ -1,9 +1,10 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useRef } from "react";
 import { Menu } from "lucide-react";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { NotificationBell } from "@/components/layout/notification-bell";
 
 export function AppHeader({ title = "Overview" }: { title?: string }) {
   const menu = useRef<HTMLDialogElement>(null);
@@ -21,7 +22,7 @@ export function AppHeader({ title = "Overview" }: { title?: string }) {
         <span>/</span>
         <span className="font-medium text-[#303630]">{title}</span>
       </div>
-
+      <div className="ml-auto"><NotificationBell /></div>
     </header>
   );
 }

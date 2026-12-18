@@ -2,7 +2,7 @@ import json
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -18,6 +18,7 @@ from app.models.lead import Lead
 from app.models.membership import OrganizationMember
 from app.models.website import WebsiteEvent, WebsiteProperty
 from app.models.website_widget import WebsiteWidget
+from app.services.notifications import notify
 
 router = APIRouter(tags=["Website analytics"])
 can_write = require_roles("owner", "admin", "manager")
@@ -62,6 +63,41 @@ async def read_limited_body(request: Request, limit: int) -> bytes:
             raise HTTPException(status_code=413, detail="Payload is too large.")
         chunks.append(chunk)
     return b"".join(chunks)
+
+
+def visitor_location(request: Request) -> dict[str, str | None]:
+    """Read coarse location from trusted edge headers without storing an IP.
+
+    Cloudflare, Vercel and CloudFront add these headers when Voquora is deployed
+    behind them. Local development has no location and stays unknown.
+    """
+
+    def header(names: tuple[str, ...], limit: int) -> str | None:
+        for name in names:
+            value = request.headers.get(name)
+            if not value:
+                continue
+            cleaned = " ".join(unquote(value).split())
+            if cleaned and len(cleaned) <= limit and all(
+                char.isalnum() or char in " .'-," for char in cleaned
+            ):
+                return cleaned
+        return None
+
+    country = header(
+        ("CF-IPCountry", "X-Vercel-IP-Country", "CloudFront-Viewer-Country"), 60
+    )
+    if country and len(country) == 2 and country.isalpha():
+        country = country.upper()
+    if country in {"XX", "T1"}:
+        country = None
+    return {
+        "country": country,
+        "region": header(
+            ("X-Vercel-IP-Country-Region", "CloudFront-Viewer-Country-Region"), 80
+        ),
+        "city": header(("X-Vercel-IP-City", "CF-IPCity"), 100),
+    }
 
 
 class WebsitePropertyCreate(BaseModel):
@@ -335,6 +371,58 @@ def website_analytics(
         Lead.created_at >= cutoff,
     )
     lead_count = leads_query.count()
+    lead_statuses = {name: 0 for name in LEAD_STATUSES}
+    for lead_status, count in leads_query.with_entities(
+        Lead.status, func.count(Lead.id)
+    ).group_by(Lead.status).all():
+        if lead_status in lead_statuses:
+            lead_statuses[lead_status] = count
+    lead_sources = leads_query.with_entities(
+        func.coalesce(Lead.utm_source, "Direct / untagged").label("source"),
+        func.count(Lead.id).label("leads"),
+    ).group_by(func.coalesce(Lead.utm_source, "Direct / untagged")).order_by(
+        func.count(Lead.id).desc()
+    ).limit(6).all()
+    top_campaigns = leads_query.filter(Lead.utm_campaign.isnot(None)).with_entities(
+        Lead.utm_campaign, func.count(Lead.id).label("leads")
+    ).group_by(Lead.utm_campaign).order_by(func.count(Lead.id).desc()).limit(5).all()
+    lead_days = {
+        str(day): count
+        for day, count in leads_query.with_entities(
+            func.date(Lead.created_at), func.count(Lead.id)
+        ).group_by(func.date(Lead.created_at)).all()
+    }
+
+    page_view_base = base.filter(WebsiteEvent.event_name == "page_view")
+    devices = page_view_base.with_entities(
+        WebsiteEvent.device,
+        func.count(func.distinct(WebsiteEvent.session_id)).label("sessions"),
+    ).group_by(WebsiteEvent.device).order_by(
+        func.count(func.distinct(WebsiteEvent.session_id)).desc()
+    ).all()
+    country_label = func.coalesce(WebsiteEvent.country, "Unknown")
+    countries = page_view_base.with_entities(
+        country_label.label("country"),
+        func.count(func.distinct(WebsiteEvent.session_id)).label("sessions"),
+    ).group_by(country_label).order_by(
+        func.count(func.distinct(WebsiteEvent.session_id)).desc()
+    ).limit(8).all()
+    cities = page_view_base.filter(WebsiteEvent.city.isnot(None)).with_entities(
+        WebsiteEvent.city,
+        func.count(func.distinct(WebsiteEvent.session_id)).label("sessions"),
+    ).group_by(WebsiteEvent.city).order_by(
+        func.count(func.distinct(WebsiteEvent.session_id)).desc()
+    ).limit(8).all()
+
+    session_views = page_view_base.with_entities(
+        WebsiteEvent.session_id.label("session_id"),
+        func.count(WebsiteEvent.id).label("views"),
+    ).group_by(WebsiteEvent.session_id).subquery()
+    viewed_sessions = db.query(func.count()).select_from(session_views).scalar() or 0
+    single_view_sessions = db.query(func.count()).select_from(session_views).filter(
+        session_views.c.views == 1
+    ).scalar() or 0
+    bounce_rate = round(100 * single_view_sessions / viewed_sessions, 1) if viewed_sessions else 0
 
     top_pages = (
         db.query(WebsiteEvent.page_url, func.count(WebsiteEvent.id).label("views"))
@@ -394,9 +482,20 @@ def website_analytics(
         "conversions": conversions,
         "widget_interactions": widget_interactions,
         "lead_conversion_percent": round(100 * lead_count / sessions, 1) if sessions else 0,
+        "bounce_rate": bounce_rate,
+        "pages_per_session": round(page_views / sessions, 2) if sessions else 0,
+        "devices": [{"device": device or "unknown", "sessions": count} for device, count in devices],
+        "countries": [{"country": country, "sessions": count} for country, count in countries],
+        "cities": [{"city": city, "sessions": count} for city, count in cities],
+        "lead_statuses": lead_statuses,
+        "lead_sources": [{"source": source, "leads": count} for source, count in lead_sources],
+        "top_campaigns": [{"campaign": campaign, "leads": count} for campaign, count in top_campaigns],
         "top_pages": [{"page": page, "views": views} for page, views in top_pages],
         "sources": [{"source": readable_source(source), "visits": visits} for source, visits in sources],
-        "daily": [{"date": str(day), "views": views} for day, views in daily],
+        "daily": [
+            {"date": str(day), "views": views, "leads": lead_days.get(str(day), 0)}
+            for day, views in daily
+        ],
         "recent_leads": [lead_data(lead) for lead in recent_leads],
     }
 
@@ -457,6 +556,7 @@ async def collect_website_event(
     db.add(WebsiteEvent(
         organization_id=item.organization_id,
         property_id=item.id,
+        **visitor_location(request),
         **payload.model_dump(),
     ))
     db.commit()
@@ -511,6 +611,16 @@ async def collect_public_lead(
         consent_to_contact=payload.consent_to_contact,
     )
     db.add(lead)
+    db.flush()
+    notify(
+        db,
+        item.organization_id,
+        "lead.new",
+        f"New lead: {lead.name}",
+        lead.message or "New website enquiry. Open the leads inbox to follow up.",
+        "/leads",
+        f"lead:{lead.id}",
+    )
     db.commit()
     response = JSONResponse({"received": True, "message": "Thank you. Your enquiry has been sent."}, status_code=202)
     response.headers["Access-Control-Allow-Origin"] = "*"

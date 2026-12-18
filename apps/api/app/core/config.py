@@ -13,6 +13,13 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     GOOGLE_CLIENT_ID: str | None = None
 
+    # Optional LLM provider. Grok (xAI) and OpenAI both use this
+    # OpenAI-compatible chat-completions shape.
+    LLM_PROVIDER: str = ""
+    LLM_API_KEY: str | None = None
+    LLM_MODEL: str | None = None
+    LLM_BASE_URL: str | None = None
+
     # False for local HTTP development.
     # Set to True when deployed over HTTPS.
     COOKIE_SECURE: bool = False

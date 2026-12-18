@@ -16,6 +16,7 @@ from app.models.campaign import Campaign, CampaignLink
 from app.models.form import FeedbackForm, FeedbackSubmission
 from app.models.membership import OrganizationMember
 from app.models.settings import WorkspaceSettings
+from app.services.notifications import notify
 
 router = APIRouter(tags=["Forms"])
 
@@ -288,18 +289,35 @@ def submit(token: str, data: SubmissionCreate, db: Session = Depends(get_db)):
             .first()
         )
 
-    db.add(
-        FeedbackSubmission(
-            link_id=link.id if link else None,
-            organization_id=form.organization_id,
-            form_id=form.id,
-            respondent_name=data.name or None,
-            respondent_email=data.email,
-            answers=answers,
-            search_text=search_text(data.name, data.email, answers),
-            consent_internal=data.consent_internal,
-            consent_publish=data.consent_publish,
-        )
+    submission = FeedbackSubmission(
+        link_id=link.id if link else None,
+        organization_id=form.organization_id,
+        form_id=form.id,
+        respondent_name=data.name or None,
+        respondent_email=data.email,
+        answers=answers,
+        search_text=search_text(data.name, data.email, answers),
+        consent_internal=data.consent_internal,
+        consent_publish=data.consent_publish,
+    )
+    db.add(submission)
+    db.flush()
+    first_text = next(
+        (
+            answer["answer"]
+            for answer in answers
+            if answer["type"] in ("text", "long_text") and isinstance(answer["answer"], str)
+        ),
+        None,
+    )
+    notify(
+        db,
+        form.organization_id,
+        "response.new",
+        f"New response: {form.title}",
+        first_text or "A new response was submitted. Open the inbox to read it.",
+        "/responses",
+        f"response:{submission.id}",
     )
     db.commit()
     return {"message": "Thank you for your feedback."}

@@ -33,7 +33,7 @@ function Leads() {
     finally { setLoading(false); }
   }, [filter]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void Promise.resolve().then(() => load()); }, [load]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();

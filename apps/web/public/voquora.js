@@ -168,7 +168,7 @@
       ":host{font-family:Arial,Helvetica,sans-serif;color:#202923}*{box-sizing:border-box}",
       ".launch{border:0;border-radius:999px;background:"+settings.accent_color+";color:white;padding:14px 20px;font-size:14px;font-weight:600;box-shadow:0 8px 28px #17251f30;cursor:pointer;transition:transform .18s}",
       ".launch:hover{transform:translateY(-2px)}.panel{width:min(360px,calc(100vw - 32px));margin-bottom:12px;background:white;border:1px solid #e7e9e4;border-radius:18px;box-shadow:0 18px 55px #17251f25;overflow:hidden}",
-      ".panel[hidden]{display:none}.head{position:relative;padding:19px 20px;background:"+settings.accent_color+";color:white}",
+      ".panel[hidden]{display:none}.panel:not([hidden]){animation:voquora-in .18s ease-out}@keyframes voquora-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}.head{position:relative;padding:19px 20px;background:"+settings.accent_color+";color:white}",
       ".head h2{font-size:18px;margin:0 32px 6px 0}.head p{font-size:12px;line-height:1.5;margin:0;color:#ffffffdc}",
       ".close{position:absolute;right:14px;top:12px;border:0;border-radius:50%;width:30px;height:30px;background:#ffffff25;color:white;font-size:20px;cursor:pointer}",
       "form{padding:18px 20px 20px;display:grid;gap:11px}label{display:grid;gap:5px;font-size:12px;font-weight:600;color:#48534b}",
@@ -180,7 +180,7 @@
       ".submit:disabled{opacity:.6;cursor:wait}.status{font-size:12px;line-height:1.5;color:#a33b35;min-height:16px}",
       ".success{padding:26px 20px;text-align:center;color:#435248;font-size:13px;line-height:1.6}",
       ".trap{position:absolute!important;left:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}",
-      "@media(prefers-reduced-motion:reduce){.launch{transition:none}.launch:hover{transform:none}}"
+      "@media(prefers-reduced-motion:reduce){.launch{transition:none}.launch:hover{transform:none}.panel:not([hidden]){animation:none}}"
     ].join("");
     root.appendChild(style);
 

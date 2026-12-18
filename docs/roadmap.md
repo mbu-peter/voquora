@@ -40,6 +40,10 @@ Not built yet (some are marked "Soon" in the navigation):
 - Verified API tests (38 passed), SQLite migrations upgrade/downgrade, ESLint,
   TypeScript, embed-script syntax and the Next.js production build.
 - GitHub CI is green on `main` commit `afd3134` and on PR #2's final head `4140ca5`.
+- Started the social/reputation phase with a live Bluesky public-search adapter, a
+  unified mentions and reviews inbox, manual review capture, duplicate-safe sync,
+  sentiment/topic hints, triage statuses and dashboard filters. See
+  [social-reputation.md](social-reputation.md) for what is still required.
 
 Still required before relying on these features with real traffic:
 
@@ -93,6 +97,11 @@ Exit criteria: a non-technical user can create, style, publish and pause all wid
 types, and every collected response has a traceable consent state.
 
 ### Phase 2 — Social media monitoring and reputation
+
+Status (18 December 2026): the foundation is in place and usable with manual sync:
+Bluesky public search, manual mention/review entry, a unified triage inbox and
+rules-based sentiment. The items below are the remaining work for a complete
+always-on reputation product.
 
 - Build provider connections with official APIs and granted scopes. Start the app
   review/business-verification process early; it has external lead time.

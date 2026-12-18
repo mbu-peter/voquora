@@ -53,6 +53,7 @@ const navigation: NavItem[] = [
     icon: ChartNoAxesCombined,
     children: [
       { label: "Insights", href: "/insights" },
+      { label: "Reputation & social", href: "/reputation" },
       { label: "Ask Voquora" },
       { label: "Management actions" },
     ],

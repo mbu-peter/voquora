@@ -154,7 +154,7 @@ function Websites() {
               <p className="mt-2 text-sm text-[#676d67]">Add this code to your website once. Lead forms can appear even when a visitor declines analytics cookies. Your consent manager should enable analytics only after permission is granted.</p>
               <div className="mt-4 overflow-hidden rounded-xl bg-[#202923]">
                 <div className="flex items-center justify-between border-b border-white/10 px-4 py-2">
-                  <span className="text-[11px] text-white/60">JavaScript consent callback</span>
+                  <span className="text-[11px] text-white/60">Website installation snippet</span>
                   <button type="button" onClick={() => void copySnippet()} className="inline-flex items-center gap-1.5 text-xs text-white hover:text-[#cbdccf]">
                     {copied ? <Check size={13} /> : <Copy size={13} />}{copied ? "Copied" : "Copy"}
                   </button>

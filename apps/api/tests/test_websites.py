@@ -231,3 +231,50 @@ def test_widget_cannot_submit_when_paused_or_from_another_property(make_client):
     )
     assert response.status_code == 422
     assert client.get(f"{API}/leads").json() == []
+
+
+def test_website_can_be_edited_without_changing_tracking_key_or_history(make_client):
+    client = make_client("website-edit@example.com")
+    item = website(client)
+
+    updated = client.patch(
+        f"{API}/websites/{item['id']}",
+        json={"name": "Updated company site", "domain": "new-example.com"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["name"] == "Updated company site"
+    assert updated.json()["domain"] == "new-example.com"
+    assert updated.json()["tracking_key"] == item["tracking_key"]
+
+    old_origin = client.get(
+        f"{API}/public/websites/{item['tracking_key']}/widgets",
+        headers={"Origin": "https://example.com"},
+    )
+    new_origin = client.get(
+        f"{API}/public/websites/{item['tracking_key']}/widgets",
+        headers={"Origin": "https://new-example.com"},
+    )
+    assert old_origin.status_code == 403
+    assert new_origin.status_code == 200
+
+
+def test_website_edit_is_workspace_scoped_and_rejects_duplicate_domain(make_client):
+    owner = make_client("website-edit-owner@example.com")
+    other = make_client("website-edit-other@example.com")
+    item = website(owner)
+    website(owner, "another-example.com")
+
+    duplicate = owner.patch(
+        f"{API}/websites/{item['id']}",
+        json={"name": "Duplicate domain", "domain": "another-example.com"},
+    )
+    assert duplicate.status_code == 409
+
+    forbidden = other.patch(
+        f"{API}/websites/{item['id']}",
+        json={"name": "Changed", "domain": "changed-example.com"},
+    )
+    assert forbidden.status_code == 404
+
+    unchanged = owner.get(f"{API}/websites").json()
+    assert next(row for row in unchanged if row["id"] == item["id"])["domain"] == "example.com"

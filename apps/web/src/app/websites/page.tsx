@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
-import { Check, Copy, Globe2, Pause, Play, Plus, RefreshCw } from "lucide-react";
+import { Check, Copy, Globe2, Pause, Play, Plus, RefreshCw, Pencil, X } from "lucide-react";
 
 import ProtectedRoute from "@/components/auth/protected-route";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
-import { createWebsite, listWebsites, setWebsiteActive, WebsiteProperty } from "@/lib/websites";
+import { createWebsite, listWebsites, setWebsiteActive, updateWebsite, WebsiteProperty } from "@/lib/websites";
 
 const field = "w-full rounded-lg border border-[#d9dbd3] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#29483d] focus:ring-2 focus:ring-[#29483d]/15";
 const primary = "inline-flex items-center justify-center gap-2 rounded-lg bg-[#29483d] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[#203a31] disabled:opacity-50";
@@ -43,7 +43,7 @@ function Websites() {
   const [domain, setDomain] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState(false);\n  const [editing, setEditing] = useState<WebsiteProperty | null>(null);\n  const [editName, setEditName] = useState("");\n  const [editDomain, setEditDomain] = useState("");
 
   async function refresh() {
     setError("");
@@ -77,7 +77,7 @@ function Websites() {
     }
   }
 
-  async function toggle(website: WebsiteProperty) {
+  function openEdit(website: WebsiteProperty) {\n    setEditing(website);\n    setEditName(website.name);\n    setEditDomain(website.domain);\n    setError("");\n  }\n\n  async function saveEdit(event: FormEvent<HTMLFormElement>) {\n    event.preventDefault();\n    if (!editing) return;\n    setSaving(true);\n    setError("");\n    try {\n      const updated = await updateWebsite(editing.id, editName, editDomain);\n      setWebsites((current) => current?.map((item) => item.id === updated.id ? updated : item) ?? []);\n      setEditing(null);\n    } catch (e) {\n      setError((e as Error).message);\n    } finally {\n      setSaving(false);\n    }\n  }\n\n  async function toggle(website: WebsiteProperty) {
     try {
       const updated = await setWebsiteActive(website.id, !website.is_active);
       setWebsites((current) => current?.map((item) => item.id === updated.id ? updated : item) ?? []);
@@ -124,7 +124,7 @@ function Websites() {
                     <span className="block truncate text-xs text-[#8a8f89]">{website.domain}</span>
                   </button>
                   <span className={`rounded-full px-2 py-1 text-[10px] ${website.is_active ? "bg-emerald-50 text-emerald-800" : "bg-stone-100 text-stone-600"}`}>{website.is_active ? "Active" : "Paused"}</span>
-                  <button type="button" title={website.is_active ? "Pause tracking" : "Resume tracking"} onClick={() => void toggle(website)} className="rounded-lg p-2 text-[#676d67] hover:bg-white">
+                  <button type="button" title="Edit website" onClick={() => openEdit(website)} className="rounded-lg p-2 text-[#676d67] hover:bg-white"><Pencil size={14} /></button>\n                  <button type="button" title={website.is_active ? "Pause tracking" : "Resume tracking"} onClick={() => void toggle(website)} className="rounded-lg p-2 text-[#676d67] hover:bg-white">
                     {website.is_active ? <Pause size={14} /> : <Play size={14} />}
                   </button>
                 </div>

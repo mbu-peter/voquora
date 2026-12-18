@@ -68,6 +68,33 @@ now also appears on the overview, so written feedback and reputation mentions ca
 be turned into cited customer findings and practical business-improvement
 directions from the home dashboard — not campaign ideas.
 
+**Growth insights page (`/insights`).** `GET /api/v1/insights?days=30` powers a
+business-growth view for the selected period. It keeps the visits-vs-replies
+series, source/device/reply-time breakdowns and customer rating moods, and adds:
+
+- `leads`, `previous_leads`, `leads_waiting` — leads captured this period, the
+  previous period and those still marked `new`.
+- `lead_locations` and `leads_with_location` — coarse city/country counts from
+  the leads captured this period. Public lead submission stores `country`,
+  `region` and `city` from trusted edge headers (`CF-IP*`, `X-Vercel-IP-*`,
+  `CloudFront-Viewer-*`), never raw IP addresses.
+- `visitor_locations` and `website_sessions` — fallback location breakdown from
+  website `page_view` events when no leads have a captured location yet.
+- `worth_looking_into` — deterministic, plain-language directions computed only
+  from real workspace data: new leads waiting for follow-up, unreviewed or total
+  negative mentions, recurring words in unhappy feedback, low ratings, website
+  visits not converting to leads, and a location concentration opportunity.
+  Each item links to the relevant page.
+- `mentions`, `negative_mentions`, `ratings` — context counts behind the metric
+  cards and actions.
+
+The page replaces the old abstract form-funnel scores ("Happiness",
+"Follow-through", "Share-worthy", opened-to-sent and form-completion rankings)
+with New leads, Customer replies and Customer satisfaction cards, a **Worth
+looking into** list, **Locations where you get the most leads**, clearer device
+labels (Phones, Computers, Tablets) and the full AI business-improvement panel.
+The `/leads` inbox and CSV export also include the captured location.
+
 ## Expanded analytics
 
 `GET /api/v1/website-analytics?days=30` now returns, in addition to visits,

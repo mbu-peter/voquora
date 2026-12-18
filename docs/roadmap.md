@@ -80,6 +80,12 @@ Not built yet (some are marked "Soon" in the navigation):
 - Added publishing-ready surveys/form sharing to all or selected connected
   accounts and share links, plus AI campaign copy using the business profile and
   brand voice with editable per-channel previews and template fallback.
+- Redesigned `/insights` around business growth: new leads, customer replies and
+  satisfaction metrics, **Worth looking into** action cards computed from real
+  leads/feedback/reviews, **Locations where you get the most leads** (lead
+  country/city captured from edge headers, with visitor-location fallback), and
+  clearer device labels. AI business-improvement insights now also appear on
+  this page.
 
 Still required before relying on these features with real traffic:
 

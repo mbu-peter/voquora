@@ -1,34 +1,62 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, PolarAngleAxis, RadialBar, RadialBarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
+import { AiInsightsPanel } from "@/components/analytics/ai-insights";
 import ProtectedRoute from "@/components/auth/protected-route";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { request } from "@/lib/auth";
 
+interface WorthLookingIntoItem {
+  tone: "urgent" | "attention" | "opportunity" | "good";
+  title: string;
+  detail: string;
+  href: string;
+  action_label: string;
+}
+
+interface LocationRow {
+  city: string;
+  country: string;
+}
+
 interface Data {
-  opened: number;
-  started: number;
-  sent: number;
   replies: number;
   previous_replies: number;
-  quotable: number;
   happiness: number | null;
+  ratings: number;
   moods: [string, number][];
-  median_seconds: number | null;
   series: { date: string; opened: number; replies: number }[];
   heat: number[][];
   devices: [string, number][];
   sources: [string, number][];
-  forms: { title: string; opened: number; sent: number }[];
+  leads: number;
+  previous_leads: number;
+  leads_waiting: number;
+  negative_mentions: number;
+  mentions: number;
+  website_sessions: number;
+  lead_locations: (LocationRow & { leads: number })[];
+  leads_with_location: number;
+  visitor_locations: (LocationRow & { sessions: number })[];
+  worth_looking_into: WorthLookingIntoItem[];
 }
 
 const card = "rounded-3xl border border-[#e5e6df] bg-white p-6";
 const colors = ["#29483d", "#d99a3d", "#be4b49", "#6b8f7f", "#b7bfb6"];
 const percent = (part: number, whole: number) => (whole ? Math.min(100, Math.round((100 * part) / whole)) : 0);
 const day = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+const noteTone: Record<WorthLookingIntoItem["tone"], { chip: string; label: string }> = {
+  urgent: { chip: "bg-rose-50 text-rose-800", label: "Urgent" },
+  attention: { chip: "bg-amber-50 text-amber-800", label: "Look into" },
+  opportunity: { chip: "bg-sky-50 text-sky-800", label: "Opportunity" },
+  good: { chip: "bg-emerald-50 text-emerald-800", label: "Working well" },
+};
 
 function Title({ children, hint }: { children: string; hint: string }) {
   return (
@@ -41,36 +69,31 @@ function Title({ children, hint }: { children: string; hint: string }) {
 
 const Empty = () => <p className="py-10 text-center text-sm text-[#8a8f89]">Nothing to show yet.</p>;
 
-function Score({ label, value, explain }: { label: string; value: number | null; explain: string }) {
-  const tone = value === null ? "#b7bfb6" : value >= 75 ? "#29483d" : value >= 50 ? "#d99a3d" : "#be4b49";
-  const word = value === null ? "No data" : value >= 75 ? "Strong" : value >= 50 ? "Fair" : "Needs work";
-
-  return (
-    <div className={`${card} flex items-center gap-4 !p-5`}>
-      <div className="relative h-24 w-24 shrink-0">
-        <ResponsiveContainer>
-          <RadialBarChart innerRadius="78%" outerRadius="100%" data={[{ value: value ?? 0 }]} startAngle={90} endAngle={-270}>
-            <PolarAngleAxis type="number" domain={[0, 100]} tick={false} />
-            <RadialBar dataKey="value" cornerRadius={8} fill={tone} background={{ fill: "#eef0ea" }} />
-          </RadialBarChart>
-        </ResponsiveContainer>
-        <span className="absolute inset-0 flex items-center justify-center text-xl font-bold">{value === null ? "—" : (value / 10).toFixed(1)}</span>
-      </div>
-      <div>
-        <p className="text-sm font-semibold">{label}</p>
-        <p className="text-xs font-medium" style={{ color: tone }}>{word}</p>
-        <p className="mt-1 text-[11px] leading-4 text-[#8a8f89]">{explain}</p>
-      </div>
-    </div>
-  );
-}
-
 const names: [string, string][] = [["instagram", "Instagram"], ["facebook", "Facebook"], ["wa.me", "WhatsApp"], ["whatsapp", "WhatsApp"], ["linkedin", "LinkedIn"], ["t.co", "X"], ["google", "Google"]];
 
 function friendly(name: string) {
   if (name === "direct") return "Typed or app link";
-  if (name === "mobile" || name === "desktop" || name === "tablet") return name[0].toUpperCase() + name.slice(1);
+  if (name === "mobile") return "Phones";
+  if (name === "desktop") return "Computers";
+  if (name === "tablet") return "Tablets";
+  if (name === "Happy") return "High ratings";
+  if (name === "Okay") return "Mixed ratings";
+  if (name === "Unhappy") return "Low ratings";
   return names.find(([part]) => name === part || name.includes(`${part}.`))?.[1] ?? name;
+}
+
+function countryName(code: string) {
+  if (code === "Unknown" || code.length !== 2) return code;
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+function placeLabel(row: LocationRow) {
+  const country = row.country ? countryName(row.country) : "";
+  return [row.city, country].filter(Boolean).join(", ") || "Unknown location";
 }
 
 function Donut({ rows }: { rows: [string, number][] }) {
@@ -102,11 +125,64 @@ function Donut({ rows }: { rows: [string, number][] }) {
   );
 }
 
+function Metric({ label, value, detail }: { label: string; value: string | number; detail: string }) {
+  return (
+    <div className={`${card} !p-5`}>
+      <p className="text-xs font-medium text-[#7b857c]">{label}</p>
+      <p className="mt-2 font-serif text-3xl text-[#202923]">{value}</p>
+      <p className="mt-1.5 text-[11px] leading-4 text-[#8a8f89]">{detail}</p>
+    </div>
+  );
+}
+
+function trend(current: number, previous: number, noun: string) {
+  if (!previous) return current ? `No ${noun} in the previous period` : "";
+  const change = current - previous;
+  if (change === 0) return `About the same as the previous period`;
+  return `${Math.abs(change)} ${change > 0 ? "more" : "fewer"} than the previous period`;
+}
+
+function LocationBars({
+  rows,
+  total,
+  unit,
+}: {
+  rows: { label: string; value: number }[];
+  total: number;
+  unit: string;
+}) {
+  const max = Math.max(1, ...rows.map((row) => row.value));
+  return (
+    <div className="space-y-3">
+      {rows.map((row) => (
+        <div key={row.label}>
+          <div className="mb-1 flex items-center justify-between gap-3 text-xs">
+            <span className="truncate font-medium text-[#344239]">{row.label}</span>
+            <span className="shrink-0 tabular-nums text-[#7b857c]">
+              {row.value} {unit}{row.value === 1 ? "" : "s"} · {percent(row.value, total)}%
+            </span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-[#eef0ea]">
+            <div className="h-full rounded-full bg-[#29483d]" style={{ width: `${Math.max(4, (100 * row.value) / max)}%` }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function headline(d: Data) {
-  if (!d.replies) return "No replies in this period yet. Share a form link to get started.";
+  if (!d.replies && !d.leads) return "No leads or replies in this period yet. Share your website or a form link to start learning from customers.";
+  const parts: string[] = [];
+  if (d.leads) parts.push(`captured ${d.leads} lead${d.leads === 1 ? "" : "s"}`);
+  if (d.replies) parts.push(`received ${d.replies} repl${d.replies === 1 ? "y" : "ies"}`);
   const change = d.replies - d.previous_replies;
-  const trend = !d.previous_replies ? "" : change === 0 ? ", the same as the period before" : `, ${Math.abs(change)} ${change > 0 ? "more" : "fewer"} than the period before`;
-  return `You received ${d.replies} ${d.replies === 1 ? "reply" : "replies"}${trend}.${d.replies < 10 ? " It is early, so treat the scores as a first impression." : ""}`;
+  const changeText = !d.previous_replies || !d.replies
+    ? ""
+    : change === 0
+      ? ", about the same as the period before"
+      : `, ${Math.abs(change)} ${change > 0 ? "more" : "fewer"} replies than the period before`;
+  return `You ${parts.join(" and ")}${changeText}.`;
 }
 
 function Heatmap({ heat }: { heat: number[][] }) {
@@ -147,8 +223,19 @@ function Insights() {
 
   if (!data) return <p className="p-10 text-sm text-[#8a8f89]">{error || "Loading your insights..."}</p>;
 
-  const steps: [string, number][] = [["Opened your form", data.opened], ["Began answering", data.started], ["Sent a reply", data.sent]];
-  const time = data.median_seconds;
+  const leadLocations = data.lead_locations.map((row) => ({ label: placeLabel(row), value: row.leads }));
+  const visitorLocations = data.visitor_locations.map((row) => ({ label: placeLabel(row), value: row.sessions }));
+  const leadsDetail = data.leads_waiting
+    ? `${data.leads_waiting} still waiting for follow-up · ${trend(data.leads, data.previous_leads, "leads")}`
+    : data.leads
+      ? trend(data.leads, data.previous_leads, "leads")
+      : "Leads from your website and enquiry forms will appear here.";
+  const repliesDetail = data.replies
+    ? trend(data.replies, data.previous_replies, "replies")
+    : "Feedback and survey replies will appear here.";
+  const satisfactionDetail = data.happiness === null
+    ? "No customer ratings yet."
+    : `Based on ${data.ratings} customer rating${data.ratings === 1 ? "" : "s"} in replies.`;
 
   return (
     <div className="mx-auto max-w-[1150px] space-y-5 px-5 py-9">
@@ -156,6 +243,7 @@ function Insights() {
         <div className="max-w-2xl">
           <p className="text-xs font-semibold tracking-[2px] text-white/60 uppercase">Insights</p>
           <h1 className="mt-3 font-serif text-3xl leading-tight">{headline(data)}</h1>
+          <p className="mt-2 text-xs text-white/60">Growth signals from your leads, feedback, reviews and website over the last {days} days.</p>
         </div>
         <div className="flex gap-1 rounded-full bg-white/10 p-1">
           {[7, 30, 90].map((d) => (
@@ -167,9 +255,9 @@ function Insights() {
       </section>
 
       <section className="grid gap-4 md:grid-cols-3">
-        <Score label="Happiness" value={data.happiness} explain="Average of the star and number ratings people gave." />
-        <Score label="Follow-through" value={data.opened ? percent(data.sent, data.opened) : null} explain="How many who opened a form went on to send it." />
-        <Score label="Share-worthy" value={data.replies ? percent(data.quotable, data.replies) : null} explain="How many said you may quote them." />
+        <Metric label="New leads" value={data.leads} detail={leadsDetail} />
+        <Metric label="Customer replies" value={data.replies} detail={repliesDetail} />
+        <Metric label="Customer satisfaction" value={data.happiness === null ? "—" : `${data.happiness}%`} detail={satisfactionDetail} />
       </section>
 
       <section className={card}>
@@ -198,52 +286,78 @@ function Insights() {
 
       <div className="grid gap-5 lg:grid-cols-2">
         <section className={card}>
-          <Title hint={time == null ? "Where people stop" : `Most finish in about ${time < 60 ? `${time} seconds` : `${Math.round(time / 60)} ${Math.round(time / 60) === 1 ? "minute" : "minutes"}`}`}>From opened to sent</Title>
-          {data.opened ? (
-            <div className="space-y-2">
-              {steps.map(([label, n], i) => (
-                <div key={label} className="mx-auto rounded-xl px-4 py-3 text-center text-white transition-all duration-700" style={{ width: `${Math.max(48, percent(n, data.opened))}%`, background: ["#6b8f7f", "#47695b", "#29483d"][i] }}>
-                  <p className="text-xl font-bold">{n}</p>
-                  <p className="text-xs text-white/80">{label}</p>
-                </div>
+          <Title hint="Signals from your leads, feedback and reviews that may need a decision">Worth looking into</Title>
+          {data.worth_looking_into.length ? (
+            <ul className="space-y-3">
+              {data.worth_looking_into.map((item, index) => (
+                <li key={`${item.title}-${index}`} className="rounded-2xl border border-[#e8ece4] bg-[#fcfdfb] p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${noteTone[item.tone].chip}`}>{noteTone[item.tone].label}</span>
+                    <p className="text-sm font-semibold text-[#29352d]">{item.title}</p>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-5 text-[#68756b]">{item.detail}</p>
+                  <Link href={item.href} className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-[#29483d] hover:underline">
+                    {item.action_label} <ArrowRight size={12} />
+                  </Link>
+                </li>
               ))}
+            </ul>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-[#dfe5dc] px-4 py-8 text-center">
+              <p className="text-sm font-medium text-[#344239]">Nothing urgent standing out</p>
+              <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-[#8a8f89]">Keep collecting leads, feedback and reviews. Patterns worth acting on will appear here as the data grows.</p>
             </div>
-          ) : <Empty />}
+          )}
         </section>
 
         <section className={card}>
-          <Title hint="Based on the ratings in their replies">How people feel</Title>
+          <Title hint="Where leads and website visitors are coming from">Locations where you get the most leads</Title>
+          {leadLocations.length > 0 ? (
+            <>
+              <LocationBars rows={leadLocations} total={data.leads} unit="lead" />
+              {data.leads_with_location < data.leads && (
+                <p className="mt-4 text-[11px] leading-4 text-[#8a8f89]">
+                  {data.leads_with_location} of {data.leads} leads had a detected location. Location comes from edge headers when your site runs behind Vercel, Cloudflare or CloudFront.
+                </p>
+              )}
+            </>
+          ) : visitorLocations.length > 0 ? (
+            <>
+              <p className="mb-3 rounded-xl bg-[#f7faf6] px-3 py-2 text-[11px] leading-4 text-[#6f7c71]">
+                No geo-located leads yet, so this shows where your website visitors are in this period. New leads will show their own locations once captured behind Vercel, Cloudflare or CloudFront.
+              </p>
+              <LocationBars rows={visitorLocations} total={data.website_sessions} unit="visit" />
+            </>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-[#dfe5dc] px-4 py-8 text-center">
+              <p className="text-sm font-medium text-[#344239]">No location data yet</p>
+              <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-[#8a8f89]">Location is captured from edge headers when your website runs behind Vercel, Cloudflare or CloudFront. No raw IP addresses are stored.</p>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <AiInsightsPanel key={days} days={days} />
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section className={card}>
+          <Title hint="Based on the star and number ratings people gave in replies">How customers rate you</Title>
           <Donut rows={data.moods} />
         </section>
 
         <section className={card}>
-          <Title hint="Darker squares mean more replies, in your local time">Best time to ask</Title>
+          <Title hint="Darker squares mean more replies, in your local time">Best time to reach customers</Title>
           <Heatmap heat={data.heat} />
         </section>
 
         <section className={card}>
-          <Title hint="The site or app people arrived from">How they found you</Title>
+          <Title hint="The site or app people arrived from">Where customers find you</Title>
           <Donut rows={data.sources} />
         </section>
 
         <section className={card}>
-          <Title hint="What people used to open your links">Phone or computer</Title>
+          <Title hint="Phones, tablets and computers used to open your forms and links">Devices customers use</Title>
           <Donut rows={data.devices} />
-        </section>
-
-        <section className={card}>
-          <Title hint="Replies received out of times opened">Which forms get answered</Title>
-          {data.forms.length === 0 && <Empty />}
-          <ol className="space-y-3">
-            {data.forms.map((f, i) => (
-              <li key={i} className="flex items-center gap-3">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#edf1ed] text-xs font-bold">{i + 1}</span>
-                <span className="min-w-0 flex-1 truncate text-sm">{f.title}</span>
-                <span className="text-xs text-[#676d67]">{f.sent} of {f.opened}</span>
-                <b className="w-11 text-right text-sm">{percent(f.sent, f.opened)}%</b>
-              </li>
-            ))}
-          </ol>
         </section>
       </div>
     </div>

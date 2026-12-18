@@ -34,7 +34,7 @@ Events include page path and title, referring website domain, a random first-par
 
 ## Lead capture
 
-A lead includes name, email, optional phone and message, source page, referrer and campaign attribution (`utm_source`, `utm_medium`, `utm_campaign`, `utm_content`). The public endpoint requires explicit contact permission. Voquora records that permission and the time it was recorded. Contact permission is not marketing subscription permission.
+A lead includes name, email, optional phone and message, source page, referrer and campaign attribution (`utm_source`, `utm_medium`, `utm_campaign`, `utm_content`). It also stores coarse `country`, `region` and `city` from trusted edge headers when the site runs behind Vercel, Cloudflare or CloudFront; no raw IP address is stored. The public endpoint requires explicit contact permission. Voquora records that permission and the time it was recorded. Contact permission is not marketing subscription permission. Lead locations are shown in the leads inbox, CSV export and `/insights` growth location card.
 
 Campaign landing page CTA buttons append `utm_source`, `utm_medium`, `utm_campaign` and `utm_content` (the campaign link token) to the destination URL. The browser tracker forwards `utm_content` with lead form submissions (falling back to the current page URL parameters when analytics consent is not active), so leads from a campaign link can be attributed back to that channel in the live scoreboard.
 

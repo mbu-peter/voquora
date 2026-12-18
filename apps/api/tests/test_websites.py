@@ -498,6 +498,10 @@ def test_website_analytics_includes_audience_and_lead_breakdowns(make_client):
     send_event(third, **{"X-Vercel-IP-Country": "US", "X-Vercel-IP-City": "New York"})
 
     lead_url = f"{API}/public/websites/{item['tracking_key']}/leads"
+    lead_headers = {
+        "newsletter@example.com": {"CF-IPCountry": "KE", "CF-IPCity": "Nairobi"},
+        "referral@example.com": {"X-Vercel-IP-Country": "US", "X-Vercel-IP-City": "New York"},
+    }
     for email, source in (("newsletter@example.com", "newsletter"), ("referral@example.com", "referral")):
         response = client.post(
             lead_url,
@@ -509,10 +513,20 @@ def test_website_analytics_includes_audience_and_lead_breakdowns(make_client):
                 "utm_campaign": "winter",
                 "consent_to_contact": True,
             }),
-            headers={"Origin": "https://example.com", "Content-Type": "text/plain"},
+            headers={
+                "Origin": "https://example.com",
+                "Content-Type": "text/plain",
+                **lead_headers[email],
+            },
         )
         assert response.status_code == 202, response.text
     leads = client.get(f"{API}/leads").json()
+    assert {
+        lead["email"]: (lead["city"], lead["country"]) for lead in leads
+    } == {
+        "newsletter@example.com": ("Nairobi", "KE"),
+        "referral@example.com": ("New York", "US"),
+    }
     converted = next(lead for lead in leads if lead["email"] == "referral@example.com")
     assert client.patch(
         f"{API}/leads/{converted['id']}/status", json={"status": "converted"}

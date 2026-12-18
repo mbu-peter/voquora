@@ -1,11 +1,12 @@
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from statistics import median
 from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.v1.forms import rate_limit
@@ -14,7 +15,11 @@ from app.db.database import get_db
 from app.models.campaign import Campaign, CampaignLink
 from app.models.event import Event
 from app.models.form import FeedbackForm, FeedbackSubmission
+from app.models.lead import Lead
 from app.models.membership import OrganizationMember
+from app.models.reputation import ReputationMention
+from app.models.website import WebsiteEvent
+from app.services.reputation import analyze_sentiment, extract_topics
 
 router = APIRouter(tags=["Insights"])
 
@@ -83,6 +88,149 @@ def local(value: datetime, offset: int) -> datetime:
     return value - timedelta(minutes=offset)
 
 
+def answer_rating(answer: dict) -> float | None:
+    try:
+        value = float(answer.get("answer"))
+        scale = float(answer.get("scale") or 5)
+    except (TypeError, ValueError):
+        return None
+    return value / scale if scale > 0 else None
+
+
+def answer_text(submission: FeedbackSubmission) -> str:
+    parts = []
+    for answer in submission.answers:
+        if answer.get("type") not in ("text", "long_text"):
+            continue
+        value = answer.get("answer")
+        if isinstance(value, list):
+            value = ", ".join(str(item) for item in value)
+        if isinstance(value, str) and value.strip():
+            parts.append(value.strip())
+    return " ".join(parts)
+
+
+def place_label(row: dict) -> str:
+    return ", ".join(part for part in (row.get("city"), row.get("country")) if part)
+
+
+def build_worth_looking_into(
+    *,
+    current_leads: int,
+    leads_waiting: int,
+    lead_locations: list[dict],
+    website_sessions: int,
+    scores: list[float],
+    feedback_topics: Counter[str],
+    mention_count: int,
+    negative_mentions: int,
+    new_negative_mentions: int,
+) -> list[dict]:
+    """Plain-language directions grounded only in this period's real data."""
+    items: list[tuple[int, dict]] = []
+
+    def add(priority: int, tone: str, title: str, detail: str, href: str, action_label: str):
+        items.append((
+            priority,
+            {
+                "tone": tone,
+                "title": title,
+                "detail": detail,
+                "href": href,
+                "action_label": action_label,
+            },
+        ))
+
+    if leads_waiting:
+        add(
+            1,
+            "urgent",
+            f"Follow up with {leads_waiting} new lead{'s' if leads_waiting != 1 else ''}",
+            f"{leads_waiting} enquiry{'s' if leads_waiting != 1 else ''} in this period still {'have' if leads_waiting != 1 else 'has'} no follow-up recorded. Reach out before they choose someone else.",
+            "/leads",
+            "Open leads",
+        )
+
+    if negative_mentions:
+        unreviewed = (
+            f" {new_negative_mentions} not reviewed yet."
+            if new_negative_mentions
+            else ""
+        )
+        add(
+            1 if new_negative_mentions else 2,
+            "attention",
+            f"Review {negative_mentions} negative mention{'s' if negative_mentions != 1 else ''}",
+            f"{negative_mentions} of {mention_count} social comments, reviews or mentions in this period are negative.{unreviewed} Read what customers said and decide what to fix.",
+            "/reputation?sentiment=negative",
+            "Open reputation",
+        )
+
+    if feedback_topics:
+        word, count = feedback_topics.most_common(1)[0]
+        if count >= 2:
+            add(
+                2,
+                "attention",
+                f"Customers keep mentioning “{word}”",
+                f"{count} unhappy replies mention “{word}”. Read the comments and consider what to change in that part of your product, service or communication.",
+                "/responses",
+                "Read feedback",
+            )
+
+    if scores:
+        satisfaction = round(100 * sum(scores) / len(scores))
+        low_ratings = sum(1 for score in scores if score < 0.6)
+        if low_ratings:
+            add(
+                2 if satisfaction < 60 else 3,
+                "attention",
+                f"{low_ratings} of {len(scores)} rating{'s' if len(scores) != 1 else ''} were low",
+                f"Customer satisfaction is {satisfaction}% in this period. Read the low-rated replies and look for a pattern you can fix.",
+                "/responses",
+                "Read low ratings",
+            )
+
+    if website_sessions >= 10:
+        if not current_leads:
+            add(
+                2,
+                "attention",
+                "Your website had visits but no leads",
+                f"{website_sessions} visits in this period produced no leads. Check that your enquiry button is easy to find and the form works.",
+                "/analytics",
+                "Review website",
+            )
+        else:
+            rate = round(100 * current_leads / website_sessions, 1)
+            if rate < 2:
+                add(
+                    2,
+                    "attention",
+                    "Website visits are not turning into leads",
+                    f"{website_sessions} visits produced {current_leads} lead{'s' if current_leads != 1 else ''} ({rate}%). Make the enquiry button more visible and keep the form short.",
+                    "/analytics",
+                    "Review website",
+                )
+
+    if lead_locations and current_leads >= 3:
+        top = lead_locations[0]
+        if top["leads"] >= 2:
+            label = place_label(top)
+            share = round(100 * top["leads"] / current_leads)
+            add(
+                4,
+                "opportunity",
+                f"Most leads come from {label}",
+                f"{top['leads']} of {current_leads} leads ({share}%) came from {label}. Consider focusing follow-up or local offers there.",
+                "/leads",
+                "View leads",
+            )
+
+    items.sort(key=lambda item: item[0])
+    return [item for _, item in items[:5]]
+
+
 @router.get("/insights")
 def insights(
     days: int = Query(default=30, ge=1, le=365),
@@ -95,9 +243,15 @@ def insights(
     today = local(now, offset).date()
     first = today - timedelta(days=days - 1)
     since = now - timedelta(days=days * 2 + 1)
+    start_utc = datetime.combine(first, time.min, tzinfo=timezone.utc) + timedelta(minutes=offset)
 
     events = db.query(Event).filter(Event.organization_id == org, Event.created_at >= since).all()
     replies = db.query(FeedbackSubmission).filter(FeedbackSubmission.organization_id == org, FeedbackSubmission.submitted_at >= since).all()
+    leads = db.query(Lead).filter(Lead.organization_id == org, Lead.created_at >= since).all()
+    mentions = db.query(ReputationMention).filter(
+        ReputationMention.organization_id == org,
+        ReputationMention.published_at >= since,
+    ).all()
 
     def in_period(value):
         return local(value, offset).date() >= first
@@ -107,6 +261,8 @@ def insights(
 
     current = [e for e in events if in_period(e.created_at)]
     answered = [r for r in replies if in_period(r.submitted_at)]
+    current_leads = [lead for lead in leads if in_period(lead.created_at)]
+    current_mentions = [mention for mention in mentions if in_period(mention.published_at)]
     kinds = Counter(e.kind for e in current)
     arrivals = [e for e in current if e.kind in ("form_view", "visit")]
     times = [e.seconds for e in current if e.kind == "form_submit" and e.seconds is not None]
@@ -121,11 +277,104 @@ def insights(
             series[when.date()]["replies"] += 1
         heat[when.weekday()][when.hour // 4] += 1
 
-    scores = [int(a["answer"]) / a.get("scale", 5) for r in answered for a in r.answers if a["type"] == "rating"]
+    scores: list[float] = []
+    feedback_topics: Counter[str] = Counter()
+    for reply in answered:
+        reply_scores = [
+            score for answer in reply.answers
+            if answer.get("type") == "rating"
+            and (score := answer_rating(answer)) is not None
+        ]
+        scores.extend(reply_scores)
+        text = answer_text(reply)
+        if text and (
+            any(score < 0.6 for score in reply_scores)
+            or analyze_sentiment(text)[0] == "negative"
+        ):
+            feedback_topics.update(extract_topics(text, limit=4))
     moods = Counter("Happy" if s >= 0.8 else "Okay" if s >= 0.6 else "Unhappy" for s in scores)
 
     titles = dict(db.query(FeedbackForm.id, FeedbackForm.title).filter_by(organization_id=org))
     per_form = Counter((e.form_id, e.kind) for e in current if e.form_id)
+
+    lead_location_counts: Counter[tuple[str, str]] = Counter()
+    for lead in current_leads:
+        city = (lead.city or "").strip()
+        country = (lead.country or "").strip().upper()
+        if city or country:
+            lead_location_counts[(city, country)] += 1
+    lead_locations = [
+        {"city": city, "country": country, "leads": count}
+        for (city, country), count in lead_location_counts.most_common(6)
+    ]
+    leads_with_location = sum(lead_location_counts.values())
+
+    website_base = db.query(WebsiteEvent).filter(
+        WebsiteEvent.organization_id == org,
+        WebsiteEvent.created_at >= start_utc,
+        WebsiteEvent.event_name == "page_view",
+    )
+    website_sessions = (
+        db.query(func.count(func.distinct(WebsiteEvent.session_id)))
+        .filter(
+            WebsiteEvent.organization_id == org,
+            WebsiteEvent.created_at >= start_utc,
+        )
+        .scalar()
+        or 0
+    )
+    city_rows = (
+        website_base.filter(WebsiteEvent.city.isnot(None))
+        .with_entities(
+            WebsiteEvent.city,
+            WebsiteEvent.country,
+            func.count(func.distinct(WebsiteEvent.session_id)).label("sessions"),
+        )
+        .group_by(WebsiteEvent.city, WebsiteEvent.country)
+        .order_by(func.count(func.distinct(WebsiteEvent.session_id)).desc())
+        .limit(6)
+        .all()
+    )
+    if city_rows:
+        visitor_locations = [
+            {"city": city or "", "country": country or "", "sessions": count}
+            for city, country, count in city_rows
+        ]
+    else:
+        country_rows = (
+            website_base.filter(WebsiteEvent.country.isnot(None))
+            .with_entities(
+                WebsiteEvent.country,
+                func.count(func.distinct(WebsiteEvent.session_id)).label("sessions"),
+            )
+            .group_by(WebsiteEvent.country)
+            .order_by(func.count(func.distinct(WebsiteEvent.session_id)).desc())
+            .limit(6)
+            .all()
+        )
+        visitor_locations = [
+            {"city": "", "country": country or "", "sessions": count}
+            for country, count in country_rows
+        ]
+
+    mention_counts = Counter(mention.sentiment or "neutral" for mention in current_mentions)
+    new_negative_mentions = sum(
+        1 for mention in current_mentions
+        if (mention.sentiment or "neutral") == "negative" and mention.status == "new"
+    )
+    leads_waiting = sum(1 for lead in current_leads if lead.status == "new")
+
+    worth_looking_into = build_worth_looking_into(
+        current_leads=len(current_leads),
+        leads_waiting=leads_waiting,
+        lead_locations=lead_locations,
+        website_sessions=website_sessions,
+        scores=scores,
+        feedback_topics=feedback_topics,
+        mention_count=len(current_mentions),
+        negative_mentions=mention_counts.get("negative", 0),
+        new_negative_mentions=new_negative_mentions,
+    )
 
     return {
         "opened": kinds["form_view"],
@@ -145,4 +394,15 @@ def insights(
             ({"title": title, "opened": per_form[i, "form_view"], "sent": per_form[i, "form_submit"]} for i, title in titles.items() if per_form[i, "form_view"]),
             key=lambda f: -f["sent"],
         )[:6],
+        "leads": len(current_leads),
+        "previous_leads": sum(before(lead.created_at) for lead in leads),
+        "leads_waiting": leads_waiting,
+        "ratings": len(scores),
+        "mentions": len(current_mentions),
+        "negative_mentions": mention_counts.get("negative", 0),
+        "website_sessions": website_sessions,
+        "lead_locations": lead_locations,
+        "leads_with_location": leads_with_location,
+        "visitor_locations": visitor_locations,
+        "worth_looking_into": worth_looking_into,
     }

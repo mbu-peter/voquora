@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, BarChart3, Globe2, Users, RefreshCw, UserRoundPlus, MousePointerClick, type LucideIcon } from "lucide-react";
 
 import ProtectedRoute from "@/components/auth/protected-route";
@@ -43,18 +43,24 @@ function Analytics() {
   const [data, setData] = useState<WebsiteAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const requestId = useRef(0);
 
-  const load = useCallback(async (nextPeriod = period) => {
+  const load = useCallback(async (nextPeriod: Period) => {
+    const currentRequest = ++requestId.current;
     setLoading(true);
     setError("");
+    setData(null);
     try {
-      setData(await getWebsiteAnalytics(nextPeriod));
+      const result = await getWebsiteAnalytics(nextPeriod);
+      if (currentRequest !== requestId.current) return;
+      setData(result);
     } catch (e) {
+      if (currentRequest !== requestId.current) return;
       setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) setLoading(false);
     }
-  }, [period]);
+  }, []);
 
   useEffect(() => { void Promise.resolve().then(() => load(period)); }, [load, period]);
 
@@ -74,7 +80,7 @@ function Analytics() {
           <div className="flex rounded-xl border border-[#e3e5de] bg-white p-1" aria-label="Reporting period">
             {periods.map((item) => <button key={item} type="button" onClick={() => setPeriod(item)} aria-pressed={period === item} className={`rounded-lg px-3 py-2 text-xs transition-colors ${period === item ? "bg-[#29483d] text-white" : "text-[#687168] hover:bg-[#f4f5f1]"}`}>{item} days</button>)}
           </div>
-          <button type="button" onClick={() => void load()} aria-label="Refresh analytics" className="rounded-xl border border-[#e3e5de] bg-white p-2.5 text-[#667168] transition hover:bg-[#f5f6f2]"><RefreshCw size={15} className={loading ? "animate-spin" : ""} /></button>
+          <button type="button" onClick={() => void load(period)} aria-label="Refresh analytics" className="rounded-xl border border-[#e3e5de] bg-white p-2.5 text-[#667168] transition hover:bg-[#f5f6f2]"><RefreshCw size={15} className={loading ? "animate-spin" : ""} /></button>
         </div>
       </div>
 

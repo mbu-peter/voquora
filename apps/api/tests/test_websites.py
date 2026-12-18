@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timedelta
 
 API = "/api/v1"
 
@@ -278,3 +279,171 @@ def test_website_edit_is_workspace_scoped_and_rejects_duplicate_domain(make_clie
 
     unchanged = owner.get(f"{API}/websites").json()
     assert next(row for row in unchanged if row["id"] == item["id"])["domain"] == "example.com"
+
+
+def test_malformed_utm_source_does_not_break_analytics(make_client):
+    client = make_client("utm-robust@example.com")
+    item = website(client)
+    payload = event_payload()
+    payload["utm_source"] = "https://["
+    response = client.post(
+        f"{API}/public/website-events/{item['tracking_key']}",
+        content=json.dumps(payload),
+        headers={"Origin": "https://example.com", "Content-Type": "text/plain"},
+    )
+    assert response.status_code == 204, response.text
+
+    analytics = client.get(f"{API}/website-analytics?days=30")
+    assert analytics.status_code == 200, analytics.text
+    assert analytics.json()["sources"] == [{"source": "https://[", "visits": 1}]
+
+
+def test_lead_does_not_create_analytics_session_without_analytics_consent(make_client):
+    client = make_client("lead-no-analytics@example.com")
+    item = website(client)
+    payload = {
+        "name": "Jane Customer",
+        "email": "jane@example.com",
+        "page_url": "https://example.com/contact",
+        "utm_source": "linkedin",
+        "consent_to_contact": True,
+    }
+    response = client.post(
+        f"{API}/public/websites/{item['tracking_key']}/leads",
+        content=json.dumps(payload),
+        headers={"Origin": "https://example.com", "Content-Type": "text/plain"},
+    )
+    assert response.status_code == 202, response.text
+
+    analytics = client.get(f"{API}/website-analytics?days=30").json()
+    assert analytics["leads"] == 1
+    assert analytics["events"] == 0
+    assert analytics["sessions"] == 0
+    assert analytics["page_views"] == 0
+    assert analytics["widget_interactions"] == 0
+
+
+def test_widget_update_rejects_explicit_null_values(make_client):
+    client = make_client("widget-null@example.com")
+    item = website(client)
+    created = client.post(
+        f"{API}/websites/{item['id']}/widgets",
+        json={"property_id": item["id"], "name": "Contact us", "settings": {}},
+    )
+    widget = created.json()
+
+    for body in ({"name": None}, {"is_active": None}, {"settings": None}):
+        response = client.patch(f"{API}/website-widgets/{widget['id']}", json=body)
+        assert response.status_code == 422, (body, response.text)
+
+    unchanged = client.get(f"{API}/websites/{item['id']}/widgets").json()[0]
+    assert unchanged["name"] == "Contact us"
+    assert unchanged["is_active"] is False
+
+
+def test_public_lead_responses_are_cross_origin_readable_including_errors(make_client):
+    client = make_client("lead-cors@example.com")
+    item = website(client)
+    url = f"{API}/public/websites/{item['tracking_key']}/leads"
+    headers = {"Origin": "https://example.com", "Content-Type": "text/plain"}
+    payload = {
+        "name": "Jane Customer",
+        "email": "jane@example.com",
+        "page_url": "https://example.com/contact",
+        "consent_to_contact": False,
+    }
+
+    invalid = client.post(url, content=json.dumps(payload), headers=headers)
+    assert invalid.status_code == 422
+    assert invalid.headers["access-control-allow-origin"] == "*"
+
+    payload["consent_to_contact"] = True
+    payload["website"] = "filled-by-a-bot"
+    honeypot = client.post(url, content=json.dumps(payload), headers=headers)
+    assert honeypot.status_code == 202
+    assert honeypot.headers["access-control-allow-origin"] == "*"
+    assert client.get(f"{API}/leads").json() == []
+
+
+def test_lead_timestamps_are_returned_as_utc(make_client):
+    client = make_client("lead-time@example.com")
+    item = website(client)
+    payload = {
+        "name": "Jane Customer",
+        "email": "jane@example.com",
+        "page_url": "https://example.com/contact",
+        "consent_to_contact": True,
+    }
+    created = client.post(
+        f"{API}/public/websites/{item['tracking_key']}/leads",
+        content=json.dumps(payload),
+        headers={"Origin": "https://example.com", "Content-Type": "text/plain"},
+    )
+    assert created.status_code == 202, created.text
+
+    lead = client.get(f"{API}/leads").json()[0]
+    parsed = datetime.fromisoformat(lead["created_at"].replace("Z", "+00:00"))
+    assert parsed.tzinfo is not None
+    assert parsed.utcoffset() == timedelta(0)
+
+
+def test_widget_cannot_submit_through_another_website_property(make_client):
+    client = make_client("widget-cross-property@example.com")
+    first = website(client, "first-example.com")
+    second = website(client, "second-example.com")
+    created = client.post(
+        f"{API}/websites/{first['id']}/widgets",
+        json={"property_id": first["id"], "name": "Contact us", "settings": {}},
+    )
+    widget = created.json()
+    client.patch(f"{API}/website-widgets/{widget['id']}", json={"is_active": True})
+
+    payload = {
+        "name": "Alex Visitor",
+        "email": "alex@example.com",
+        "page_url": "https://second-example.com/contact",
+        "consent_to_contact": True,
+        "widget_id": widget["id"],
+    }
+    response = client.post(
+        f"{API}/public/websites/{second['tracking_key']}/leads",
+        content=json.dumps(payload),
+        headers={"Origin": "https://second-example.com", "Content-Type": "text/plain"},
+    )
+    assert response.status_code == 422, response.text
+    assert client.get(f"{API}/leads").json() == []
+
+
+def test_pausing_a_website_stops_public_tracking_and_widgets(make_client):
+    client = make_client("website-paused@example.com")
+    item = website(client)
+    created = client.post(
+        f"{API}/websites/{item['id']}/widgets",
+        json={"property_id": item["id"], "name": "Contact us", "settings": {}},
+    )
+    client.patch(f"{API}/website-widgets/{created.json()['id']}", json={"is_active": True})
+
+    paused = client.patch(f"{API}/websites/{item['id']}/status", params={"is_active": False})
+    assert paused.status_code == 200
+    assert paused.json()["is_active"] is False
+
+    headers = {"Origin": "https://example.com", "Content-Type": "text/plain"}
+    assert client.get(
+        f"{API}/public/websites/{item['tracking_key']}/widgets",
+        headers={"Origin": "https://example.com"},
+    ).status_code == 404
+    assert client.post(
+        f"{API}/public/website-events/{item['tracking_key']}",
+        content=json.dumps(event_payload()),
+        headers=headers,
+    ).status_code == 404
+    assert client.post(
+        f"{API}/public/websites/{item['tracking_key']}/leads",
+        content=json.dumps({
+            "name": "Jane Customer",
+            "email": "jane@example.com",
+            "page_url": "https://example.com/contact",
+            "consent_to_contact": True,
+        }),
+        headers=headers,
+    ).status_code == 404

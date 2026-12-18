@@ -5,15 +5,25 @@
   var key = script && script.getAttribute("data-key");
   var apiBase = script && script.getAttribute("data-api");
   if (!key) return;
+  window.__voquoraLoadedKeys = window.__voquoraLoadedKeys || {};
+  var loadedFlag = "k:" + key;
+  if (window.__voquoraLoadedKeys[loadedFlag]) return;
+  window.__voquoraLoadedKeys[loadedFlag] = true;
 
   apiBase = apiBase || "https://YOUR-VOQUORA-API-DOMAIN/api/v1";
   var storageKey = "voquora_session_" + key;
   var attributionKey = storageKey + "_attribution";
+  var UTM_FIELDS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"];
   var analyticsActive = window.voquoraConsent === true;
   var active = true;
   var sessionId = null;
   var params = new URLSearchParams(window.location.search);
   var attribution = {};
+
+  function attributionValue(name) {
+    var value = attribution[name];
+    return value ? String(value).slice(0, 150) : null;
+  }
 
   function createSession() {
     try {
@@ -34,16 +44,18 @@
   function captureFirstTouch() {
     try {
       attribution = JSON.parse(sessionStorage.getItem(attributionKey) || "{}");
-      if (!attribution.utm_source && ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"].some(function (name) { return params.has(name); })) {
-        ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"].forEach(function (name) {
-          attribution[name] = params.get(name);
+      if (!attribution.utm_source && UTM_FIELDS.some(function (name) { return params.has(name); })) {
+        UTM_FIELDS.forEach(function (name) {
+          var value = params.get(name);
+          attribution[name] = value ? value.slice(0, 150) : null;
         });
         sessionStorage.setItem(attributionKey, JSON.stringify(attribution));
       }
     } catch (_) {
       attribution = {};
-      ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"].forEach(function (name) {
-        attribution[name] = params.get(name);
+      UTM_FIELDS.forEach(function (name) {
+        var value = params.get(name);
+        attribution[name] = value ? value.slice(0, 150) : null;
       });
     }
     window.voquoraAttribution = attribution;
@@ -86,11 +98,11 @@
       referrer: cleanReferrer(document.referrer),
       session_id: sessionId,
       device: device,
-      utm_source: attribution.utm_source || null,
-      utm_medium: attribution.utm_medium || null,
-      utm_campaign: attribution.utm_campaign || null,
-      utm_term: attribution.utm_term || null,
-      utm_content: attribution.utm_content || null
+      utm_source: attributionValue("utm_source"),
+      utm_medium: attributionValue("utm_medium"),
+      utm_campaign: attributionValue("utm_campaign"),
+      utm_term: attributionValue("utm_term"),
+      utm_content: attributionValue("utm_content")
     };
 
     var body = JSON.stringify(payload);
@@ -150,18 +162,33 @@
       return response.json();
     }).then(function (data) {
       if (!active || !data || !Array.isArray(data.widgets)) return;
-      data.widgets.forEach(function (widget, index) { mountLeadWidget(widget, index); });
+      function mountAll() {
+        if (!active) return;
+        data.widgets.forEach(function (widget) { mountLeadWidget(widget); });
+      }
+      if (document.body) mountAll();
+      else document.addEventListener("DOMContentLoaded", mountAll, { once: true });
     }).catch(function () {});
   }
 
-  function mountLeadWidget(widget, index) {
+  function mountLeadWidget(widget) {
     if (!widget || !widget.settings || document.getElementById("voquora-widget-host-" + widget.id)) return;
     var settings = widget.settings;
+    var position = settings.position === "bottom-left" ? "bottom-left" : "bottom-right";
+    var container = document.getElementById("voquora-widget-root-" + position);
+    if (!container) {
+      container = document.createElement("div");
+      container.id = "voquora-widget-root-" + position;
+      container.style.cssText = "position:fixed;z-index:2147483000;bottom:20px;" +
+        (position === "bottom-left" ? "left:20px;align-items:flex-start;" : "right:20px;align-items:flex-end;") +
+        "display:flex;flex-direction:column;gap:12px;pointer-events:none;";
+      document.body.appendChild(container);
+    }
     var host = document.createElement("div");
     host.id = "voquora-widget-host-" + widget.id;
-    host.style.cssText = "position:fixed;z-index:2147483000;bottom:" + (20 + index * 72) + "px;" +
-      (settings.position === "bottom-left" ? "left:20px;" : "right:20px;");
-    document.body.appendChild(host);
+    host.style.cssText = "display:flex;flex-direction:column;align-items:" +
+      (position === "bottom-left" ? "flex-start;" : "flex-end;") + "pointer-events:auto;";
+    container.appendChild(host);
     var root = host.attachShadow ? host.attachShadow({mode:"open"}) : host;
     var style = document.createElement("style");
     style.textContent = [
@@ -202,20 +229,22 @@
     header.append(title, intro, close);
 
     var form = document.createElement("form");
-    function addField(labelText, type, name, required) {
+    function addField(labelText, type, name, required, maxLength, minLength) {
       var label = document.createElement("label");
       label.appendChild(document.createTextNode(labelText));
       var input = document.createElement("input");
       input.type = type;
       input.name = name;
       input.required = !!required;
+      if (maxLength) input.maxLength = maxLength;
+      if (minLength) input.minLength = minLength;
       input.autocomplete = name === "name" ? "name" : name === "email" ? "email" : name === "phone" ? "tel" : "off";
       label.appendChild(input);
       form.appendChild(label);
     }
-    addField("Your name", "text", "name", true);
-    addField("Email address", "email", "email", true);
-    addField("Phone (optional)", "tel", "phone", false);
+    addField("Your name", "text", "name", true, 160, 2);
+    addField("Email address", "email", "email", true, 254);
+    addField("Phone (optional)", "tel", "phone", false, 40);
 
     var messageLabel = document.createElement("label");
     messageLabel.appendChild(document.createTextNode("How can we help? (optional)"));
@@ -296,9 +325,9 @@
         message: form.querySelector("textarea[name=message]").value.trim() || null,
         page_url: cleanUrl(window.location.href),
         referrer: cleanReferrer(document.referrer),
-        utm_source: attribution.utm_source || null,
-        utm_medium: attribution.utm_medium || null,
-        utm_campaign: attribution.utm_campaign || null,
+        utm_source: attributionValue("utm_source"),
+        utm_medium: attributionValue("utm_medium"),
+        utm_campaign: attributionValue("utm_campaign"),
         consent_to_contact: consent.checked,
         widget_id: widget.id,
         website: trap.value
@@ -315,8 +344,12 @@
         form.replaceChildren();
         var success = document.createElement("div");
         success.className = "success";
+        success.setAttribute("role", "status");
+        success.tabIndex = -1;
         success.textContent = result.message || "Thank you. Your enquiry has been sent.";
         form.appendChild(success);
+        success.focus();
+        send("lead_submitted");
       } catch (_) {
         status.textContent = "We couldn't send your enquiry. Please try again in a moment.";
         submit.disabled = false;

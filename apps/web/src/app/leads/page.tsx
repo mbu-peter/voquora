@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Mail, Phone, RefreshCw, Search, UserRoundPlus } from "lucide-react";
 
 import ProtectedRoute from "@/components/auth/protected-route";
@@ -24,13 +24,23 @@ function Leads() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState<number | null>(null);
+  const requestId = useRef(0);
 
   const load = useCallback(async () => {
+    const currentRequest = ++requestId.current;
     setLoading(true);
     setError("");
-    try { setLeads(await getLeads(filter === "all" ? undefined : filter)); }
-    catch (e) { setError((e as Error).message); }
-    finally { setLoading(false); }
+    setLeads([]);
+    try {
+      const rows = await getLeads(filter === "all" ? undefined : filter);
+      if (currentRequest !== requestId.current) return;
+      setLeads(rows);
+    } catch (e) {
+      if (currentRequest !== requestId.current) return;
+      setError((e as Error).message);
+    } finally {
+      if (currentRequest === requestId.current) setLoading(false);
+    }
   }, [filter]);
 
   useEffect(() => { void Promise.resolve().then(() => load()); }, [load]);
@@ -55,7 +65,9 @@ function Leads() {
     const rows = visible.map((lead) => [lead.name, lead.email, lead.phone ?? "", lead.message ?? "", lead.status, lead.source_page ?? "", lead.utm_source ?? "", lead.utm_campaign ?? "", lead.created_at]);
     const csvCell = (value: unknown) => {
       let text = String(value ?? "");
-      if (/^[=+@-]/.test(text)) text = "'" + text;
+      // Spreadsheet apps can still evaluate formulas after leading whitespace
+      // or control characters, not only when the first character is "=".
+      if (/^\s*[=+\-@]/.test(text) || /^[\t\r]/.test(text)) text = "'" + text;
       return `"${text.replace(/"/g, '""')}"`;
     };
     const csv = [columns, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");

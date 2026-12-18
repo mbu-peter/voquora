@@ -223,7 +223,6 @@ function Websites() {
                   >
                     <Pencil size={14} />
                   </button>
-                  \n{" "}
                   <button
                     type="button"
                     title={
@@ -450,10 +449,14 @@ function Websites() {
         </div>
       </section>
       <p className="text-xs leading-5 text-[#8a8f89]">
-        Privacy note: the tracker should only load after the visitor&apos;s
-        analytics consent has been granted. It does not collect names, email
-        addresses, raw IP addresses or form contents. Configure retention and
-        consent requirements for the jurisdictions where your website operates.
+        Privacy note: the tracker loads on every page so lead forms keep
+        working, but it does not start analytics (no session ID or page views)
+        until the visitor grants analytics consent. Analytics events do not
+        include names, email addresses or raw IP addresses. If someone submits
+        a lead form, the details they enter are stored as a lead with separate
+        permission to be contacted. Avoid putting personal data in page paths
+        or UTM tags, and configure retention and consent requirements for the
+        jurisdictions where your website operates.
       </p>
     </div>
   );

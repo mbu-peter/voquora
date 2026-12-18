@@ -4,30 +4,32 @@
   var script = document.currentScript;
   var key = script && script.getAttribute("data-key");
   var apiBase = script && script.getAttribute("data-api");
-  if (!key || window.voquoraConsent !== true) return;
+  if (!key) return;
 
   apiBase = apiBase || "https://YOUR-VOQUORA-API-DOMAIN/api/v1";
   var storageKey = "voquora_session_" + key;
-  var sessionId;
+  var attributionKey = storageKey + "_attribution";
+  var analyticsActive = window.voquoraConsent === true;
+  var active = true;
+  var sessionId = null;
+  var params = new URLSearchParams(window.location.search);
+  var attribution = {};
 
-  try {
-    sessionId = sessionStorage.getItem(storageKey);
-    if (!sessionId) {
+  function createSession() {
+    try {
+      sessionId = sessionStorage.getItem(storageKey);
+      if (!sessionId) {
+        sessionId = (window.crypto && crypto.randomUUID)
+          ? crypto.randomUUID()
+          : String(Date.now()) + Math.random().toString(36).slice(2);
+        sessionStorage.setItem(storageKey, sessionId);
+      }
+    } catch (_) {
       sessionId = (window.crypto && crypto.randomUUID)
         ? crypto.randomUUID()
         : String(Date.now()) + Math.random().toString(36).slice(2);
-      sessionStorage.setItem(storageKey, sessionId);
     }
-  } catch (_) {
-    sessionId = (window.crypto && crypto.randomUUID)
-      ? crypto.randomUUID()
-      : String(Date.now()) + Math.random().toString(36).slice(2);
   }
-
-  var active = true;
-  var params = new URLSearchParams(window.location.search);
-  var attributionKey = storageKey + "_attribution";
-  var attribution = {};
 
   function captureFirstTouch() {
     try {
@@ -47,7 +49,10 @@
     window.voquoraAttribution = attribution;
   }
 
-  captureFirstTouch();
+  if (analyticsActive) {
+    createSession();
+    captureFirstTouch();
+  }
 
   var ua = navigator.userAgent || "";
   var device = /tablet|ipad/i.test(ua) ? "tablet"
@@ -73,7 +78,7 @@
   }
 
   function send(eventName) {
-    if (!active) return;
+    if (!active || !analyticsActive || !sessionId) return;
     var payload = {
       event_name: eventName,
       page_url: cleanUrl(window.location.href),
@@ -104,7 +109,7 @@
     }
   }
 
-  send("page_view");
+  if (analyticsActive) send("page_view");
 
   window.voquoraTrack = function (eventName) {
     var allowed = [
@@ -322,16 +327,25 @@
 
   loadLeadWidgets();
 
+  window.voquoraEnable = function () {
+    if (analyticsActive) return;
+    analyticsActive = true;
+    createSession();
+    captureFirstTouch();
+    send("page_view");
+  };
+
   window.voquoraDisable = function () {
-    active = false;
+    analyticsActive = false;
+    sessionId = null;
+    attribution = {};
     try {
       sessionStorage.removeItem(storageKey);
       sessionStorage.removeItem(attributionKey);
     } catch (_) {}
-    document.querySelectorAll("div[id^=voquora-widget-host-]").forEach(function (node) { node.remove(); });
-    delete window.voquoraTrack;
     delete window.voquoraAttribution;
   };
 
+  window.addEventListener("voquora:consent-granted", window.voquoraEnable);
   window.addEventListener("voquora:consent-revoked", window.voquoraDisable);
 })();

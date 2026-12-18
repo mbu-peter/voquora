@@ -24,6 +24,9 @@ class Lead(Base):
         nullable=True,
         index=True,
     )
+    widget_id: Mapped[int | None] = mapped_column(
+        ForeignKey("website_widgets.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     email: Mapped[str] = mapped_column(String(254), nullable=False, index=True)
     phone: Mapped[str | None] = mapped_column(String(40))

@@ -11,6 +11,7 @@ from sqlalchemy import case, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.api.v1.responses import as_utc
 from app.core.dependencies import get_current_membership, require_roles
 from app.db.database import get_db
 from app.models.lead import Lead
@@ -32,6 +33,35 @@ ALLOWED_EVENTS = {
     "conversion",
 }
 LEAD_STATUSES = {"new", "contacted", "qualified", "converted", "archived"}
+
+
+def readable_source(source: str) -> str:
+    """Turn a stored referrer or UTM source into a display label.
+
+    UTM values are visitor-controlled text. A malformed value such as
+    ``https://[`` must never be able to break the workspace analytics report.
+    """
+    if source.startswith(("http://", "https://")):
+        try:
+            return urlsplit(source).hostname or source
+        except ValueError:
+            return source
+    return source
+
+
+async def read_limited_body(request: Request, limit: int) -> bytes:
+    """Read a public request body without buffering an unbounded upload."""
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > limit:
+        raise HTTPException(status_code=413, detail="Payload is too large.")
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            raise HTTPException(status_code=413, detail="Payload is too large.")
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 class WebsitePropertyCreate(BaseModel):
@@ -144,7 +174,7 @@ def property_data(item: WebsiteProperty) -> dict:
         "domain": item.domain,
         "tracking_key": item.tracking_key,
         "is_active": item.is_active,
-        "created_at": item.created_at,
+        "created_at": as_utc(item.created_at),
     }
 
 
@@ -162,7 +192,7 @@ def lead_data(item: Lead) -> dict:
         "utm_medium": item.utm_medium,
         "utm_campaign": item.utm_campaign,
         "status": item.status,
-        "created_at": item.created_at,
+        "created_at": as_utc(item.created_at),
     }
 
 
@@ -365,7 +395,7 @@ def website_analytics(
         "widget_interactions": widget_interactions,
         "lead_conversion_percent": round(100 * lead_count / sessions, 1) if sessions else 0,
         "top_pages": [{"page": page, "views": views} for page, views in top_pages],
-        "sources": [{"source": urlsplit(source).hostname or source if source.startswith(("http://", "https://")) else source, "visits": visits} for source, visits in sources],
+        "sources": [{"source": readable_source(source), "visits": visits} for source, visits in sources],
         "daily": [{"date": str(day), "views": views} for day, views in daily],
         "recent_leads": [lead_data(lead) for lead in recent_leads],
     }
@@ -411,9 +441,7 @@ async def collect_website_event(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    raw_body = await request.body()
-    if len(raw_body) > 16_384:
-        raise HTTPException(status_code=413, detail="Event payload is too large.")
+    raw_body = await read_limited_body(request, 16_384)
 
     item = get_public_property(tracking_key, request, db)
     try:
@@ -441,9 +469,7 @@ async def collect_public_lead(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    raw_body = await request.body()
-    if len(raw_body) > 8_192:
-        raise HTTPException(status_code=413, detail="Lead submission is too large.")
+    raw_body = await read_limited_body(request, 8_192)
 
     item = get_public_property(tracking_key, request, db)
     try:
@@ -485,21 +511,6 @@ async def collect_public_lead(
         consent_to_contact=payload.consent_to_contact,
     )
     db.add(lead)
-    db.add(WebsiteEvent(
-        organization_id=item.organization_id,
-        property_id=item.id,
-        event_name="lead_submitted",
-        page_url=payload.page_url,
-        page_title=None,
-        referrer=payload.referrer,
-        session_id=secrets.token_urlsafe(24),
-        device="unknown",
-        utm_source=payload.utm_source,
-        utm_medium=payload.utm_medium,
-        utm_campaign=payload.utm_campaign,
-        utm_term=None,
-        utm_content=None,
-    ))
     db.commit()
     response = JSONResponse({"received": True, "message": "Thank you. Your enquiry has been sent."}, status_code=202)
     response.headers["Access-Control-Allow-Origin"] = "*"
@@ -539,8 +550,8 @@ def widget_data(item: WebsiteWidget) -> dict:
         "widget_type": item.widget_type,
         "settings": item.settings,
         "is_active": item.is_active,
-        "created_at": item.created_at,
-        "updated_at": item.updated_at,
+        "created_at": as_utc(item.created_at),
+        "updated_at": as_utc(item.updated_at),
     }
 
 
@@ -607,6 +618,10 @@ def update_website_widget(
     changes = data.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=422, detail="No widget changes were provided.")
+    if "name" in changes and changes["name"] is None:
+        raise HTTPException(status_code=422, detail="Widget name cannot be empty.")
+    if "is_active" in changes and changes["is_active"] is None:
+        raise HTTPException(status_code=422, detail="Widget status cannot be empty.")
     if "settings" in changes:
         if data.settings is None:
             raise HTTPException(status_code=422, detail="Widget settings cannot be empty.")

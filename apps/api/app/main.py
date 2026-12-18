@@ -26,6 +26,26 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def allow_public_embed_responses(request, call_next):
+    """Let a registered website read public widget responses, including errors.
+
+    The dashboard CORS policy above is intentionally origin-specific. Embedded
+    widgets use credential-free simple requests from customer domains, so every
+    response on the public routes (including validation errors and honeypot
+    acknowledgements) must carry a readable Access-Control-Allow-Origin header.
+    """
+    response = await call_next(request)
+    if (
+        request.url.path.startswith("/api/v1/public/")
+        and "access-control-allow-origin" not in response.headers
+    ):
+        response.headers["Access-Control-Allow-Origin"] = "*"
+        response.headers["Vary"] = "Origin"
+    return response
+
+
 for router in (
     auth_router,
     workspace_router,

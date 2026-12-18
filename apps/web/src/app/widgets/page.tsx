@@ -23,6 +23,8 @@ function WidgetBuilder() {
   const [name, setName] = useState("Website enquiry");
   const [settings, setSettings] = useState<LeadWidgetSettings>(defaultLeadWidgetSettings);
   const [loading, setLoading] = useState(true);
+  const [widgetsLoading, setWidgetsLoading] = useState(false);
+  const [widgetsReady, setWidgetsReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -32,17 +34,47 @@ function WidgetBuilder() {
   useEffect(() => {
     listWebsites().then((rows) => {
       setWebsites(rows);
-      setWebsiteId(rows[0]?.id ?? null);
+      const first = rows[0]?.id ?? null;
+      setWebsiteId(first);
+      if (first) {
+        setWidgetsLoading(true);
+        setWidgetsReady(false);
+      }
     }).catch((e) => setError((e as Error).message)).finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
     if (!websiteId) return;
+    let cancelled = false;
     listWebsiteWidgets(websiteId).then((rows) => {
+      if (cancelled) return;
       setWidgets(rows);
       setSelectedId((current) => rows.some((row) => row.id === current) ? current : null);
-    }).catch((e) => setError((e as Error).message));
+      setWidgetsReady(true);
+    }).catch((e) => {
+      if (cancelled) return;
+      setError((e as Error).message);
+      setWidgetsReady(false);
+    }).finally(() => {
+      if (!cancelled) setWidgetsLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [websiteId]);
+
+  function chooseWebsite(nextWebsiteId: number) {
+    if (nextWebsiteId === websiteId) return;
+    setWebsiteId(nextWebsiteId);
+    setWidgets([]);
+    setSelectedId(null);
+    setWidgetsLoading(true);
+    setWidgetsReady(false);
+    setName("Website enquiry");
+    setSettings(defaultLeadWidgetSettings);
+    setError("");
+    setNotice("");
+  }
 
   function chooseWidget(widget: WebsiteWidget) {
     setSelectedId(widget.id);
@@ -61,7 +93,7 @@ function WidgetBuilder() {
   }
 
   async function save(publish: boolean) {
-    if (!websiteId) return;
+    if (!websiteId || !widgetsReady || saving) return;
     setSaving(true);
     setError("");
     setNotice("");
@@ -69,9 +101,17 @@ function WidgetBuilder() {
       let saved: WebsiteWidget;
       if (selectedWidget) saved = await updateWebsiteWidget(selectedWidget.id, { name, settings });
       else saved = await createWebsiteWidget(websiteId, name, settings);
-      if (publish && !saved.is_active) saved = await updateWebsiteWidget(saved.id, { is_active: true });
       setWidgets((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
       setSelectedId(saved.id);
+      if (publish && !saved.is_active) {
+        try {
+          saved = await updateWebsiteWidget(saved.id, { is_active: true });
+        } catch (e) {
+          setError("Your form was saved, but it could not be published. " + (e as Error).message);
+          return;
+        }
+        setWidgets((current) => current.map((item) => item.id === saved.id ? saved : item));
+      }
       setNotice(publish ? "Your lead form is published. It will appear on your connected website." : "Your changes have been saved.");
     } catch (e) {
       setError((e as Error).message);
@@ -120,7 +160,7 @@ function WidgetBuilder() {
         <>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e7e9e2] bg-white p-4">
             <div><p className="text-xs font-semibold text-[#435047]">Website</p><p className="mt-1 text-xs text-[#899087]">Choose where this form should appear.</p></div>
-            <select value={websiteId ?? ""} onChange={(event) => { setWebsiteId(Number(event.target.value)); newWidget(); }} className="min-w-[220px] rounded-xl border border-[#e3e6df] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#789284]">
+            <select value={websiteId ?? ""} onChange={(event) => chooseWebsite(Number(event.target.value))} className="min-w-[220px] rounded-xl border border-[#e3e6df] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#789284]">
               {websites.map((website) => <option key={website.id} value={website.id}>{website.name} · {website.domain}</option>)}
             </select>
           </div>
@@ -131,6 +171,8 @@ function WidgetBuilder() {
                 <div><h2 className="text-sm font-semibold text-[#2d392f]">Form settings</h2><p className="mt-1 text-xs text-[#899087]">Change the text and colour to match your website.</p></div>
                 <button type="button" onClick={newWidget} className={secondaryClass}><Plus size={14} /> New form</button>
               </div>
+              {widgetsLoading && <p className="flex items-center gap-2 border-b border-[#eff0eb] pb-4 text-xs text-[#899087]"><LoaderCircle className="animate-spin" size={14} />Loading this website&apos;s forms...</p>}
+              {!widgetsLoading && !widgetsReady && <p className="border-b border-[#eff0eb] pb-4 text-xs text-[#a34a3d]">Existing forms could not be loaded. Refresh the page before saving to avoid creating a duplicate.</p>}
               {widgets.length > 0 && <div className="flex flex-wrap gap-2 border-b border-[#eff0eb] pb-4">{widgets.map((widget) => <button key={widget.id} type="button" onClick={() => chooseWidget(widget)} className={"rounded-full border px-3 py-1.5 text-xs transition " + (selectedId === widget.id ? "border-[#29483d] bg-[#eef2ed] text-[#29483d]" : "border-[#e5e7e0] text-[#68736a] hover:bg-[#f8f9f6]")}>{widget.name} · {widget.is_active ? "Live" : "Paused"}</button>)}</div>}
 
               <div className="space-y-4">
@@ -144,8 +186,8 @@ function WidgetBuilder() {
                 </div>
               </div>
               <div className="flex flex-wrap gap-2 border-t border-[#eff0eb] pt-5">
-                <button type="button" disabled={saving || !name.trim() || !settings.headline.trim() || !settings.button_text.trim()} onClick={() => void save(false)} className={secondaryClass}><Save size={14} />{saving ? "Saving..." : "Save changes"}</button>
-                <button type="button" disabled={saving || !name.trim() || !settings.headline.trim() || !settings.button_text.trim()} onClick={() => void save(true)} className={primaryClass}><Send size={14} />{saving ? "Publishing..." : selectedWidget?.is_active ? "Save & keep live" : "Save & publish"}</button>
+                <button type="button" disabled={saving || !widgetsReady || !name.trim() || !settings.headline.trim() || !settings.button_text.trim()} onClick={() => void save(false)} className={secondaryClass}><Save size={14} />{saving ? "Saving..." : "Save changes"}</button>
+                <button type="button" disabled={saving || !widgetsReady || !name.trim() || !settings.headline.trim() || !settings.button_text.trim()} onClick={() => void save(true)} className={primaryClass}><Send size={14} />{saving ? "Publishing..." : selectedWidget?.is_active ? "Save & keep live" : "Save & publish"}</button>
                 {selectedWidget && <button type="button" onClick={() => void toggle(selectedWidget)} className="rounded-xl px-3 py-2 text-xs font-semibold text-[#7b6650] hover:bg-[#faf6ef]">{selectedWidget.is_active ? "Pause widget" : "Resume widget"}</button>}
               </div>
             </section>

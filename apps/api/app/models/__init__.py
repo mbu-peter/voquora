@@ -1,10 +1,15 @@
-
 from app.models.organization import Organization
 from app.models.user import User
 from app.models.membership import OrganizationMember
 from app.models.settings import WorkspaceSettings
 from app.models.project import Project
 from app.models.user_identity import UserIdentity
+from app.models.form import FeedbackForm, FeedbackSubmission
+from app.models.campaign import Campaign, CampaignLink
+from app.models.event import Event
+from app.models.studio import ContentAsset
+from app.models.website import WebsiteProperty, WebsiteEvent
+from app.models.lead import Lead
 
 __all__ = [
     "Organization",
@@ -13,4 +18,13 @@ __all__ = [
     "WorkspaceSettings",
     "Project",
     "UserIdentity",
+    "FeedbackForm",
+    "FeedbackSubmission",
+    "Campaign",
+    "CampaignLink",
+    "Event",
+    "ContentAsset",
+    "WebsiteProperty",
+    "WebsiteEvent",
+    "Lead",
 ]

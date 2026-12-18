@@ -1,0 +1,460 @@
+import json
+import re
+import secrets
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit, urlunsplit
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from sqlalchemy import case, func
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.dependencies import get_current_membership, require_roles
+from app.db.database import get_db
+from app.models.lead import Lead
+from app.models.membership import OrganizationMember
+from app.models.website import WebsiteEvent, WebsiteProperty
+
+router = APIRouter(tags=["Website analytics"])
+can_write = require_roles("owner", "admin", "manager")
+
+ALLOWED_EVENTS = {
+    "page_view",
+    "widget_impression",
+    "widget_interaction",
+    "feedback_started",
+    "feedback_submitted",
+    "testimonial_clicked",
+    "lead_submitted",
+    "conversion",
+}
+LEAD_STATUSES = {"new", "contacted", "qualified", "converted", "archived"}
+
+
+class WebsitePropertyCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=2, max_length=120)
+    domain: str = Field(min_length=3, max_length=253)
+
+    @field_validator("domain")
+    @classmethod
+    def normalize_domain(cls, value: str) -> str:
+        value = value.lower().strip().rstrip(".")
+        if "://" in value or "/" in value or ":" in value or " " in value:
+            raise ValueError("Enter a domain only, without a protocol or path.")
+        if value not in {"localhost", "127.0.0.1"}:
+            parts = value.split(".")
+            if len(parts) < 2 or any(
+                not part or len(part) > 63
+                or not part[0].isalnum() or not part[-1].isalnum()
+                or any(not (char.isalnum() or char == "-") for char in part)
+                for part in parts
+            ):
+                raise ValueError("Enter a valid website domain.")
+        return value
+
+
+class WebsiteEventIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    event_name: str = Field(min_length=1, max_length=40)
+    page_url: str = Field(min_length=1, max_length=2048)
+    page_title: str | None = Field(default=None, max_length=300)
+    referrer: str | None = Field(default=None, max_length=2048)
+    session_id: str = Field(min_length=8, max_length=64)
+    device: str = Field(default="unknown", pattern=r"^(desktop|mobile|tablet|unknown)$")
+    utm_source: str | None = Field(default=None, max_length=150)
+    utm_medium: str | None = Field(default=None, max_length=150)
+    utm_campaign: str | None = Field(default=None, max_length=150)
+    utm_term: str | None = Field(default=None, max_length=150)
+    utm_content: str | None = Field(default=None, max_length=150)
+
+    @field_validator("event_name")
+    @classmethod
+    def validate_event_name(cls, value: str) -> str:
+        if value not in ALLOWED_EVENTS:
+            raise ValueError("Unsupported website event.")
+        return value
+
+    @field_validator("page_url", "referrer")
+    @classmethod
+    def validate_http_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        parsed = urlsplit(value)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("URLs must use HTTP or HTTPS.")
+        return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+
+
+class PublicLeadIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    name: str = Field(min_length=2, max_length=160)
+    email: str = Field(min_length=5, max_length=254)
+    phone: str | None = Field(default=None, max_length=40)
+    message: str | None = Field(default=None, max_length=3000)
+    page_url: str = Field(min_length=1, max_length=2048)
+    referrer: str | None = Field(default=None, max_length=2048)
+    utm_source: str | None = Field(default=None, max_length=150)
+    utm_medium: str | None = Field(default=None, max_length=150)
+    utm_campaign: str | None = Field(default=None, max_length=150)
+    consent_to_contact: bool
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        value = value.lower().strip()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
+            raise ValueError("Enter a valid email address.")
+        return value
+
+    @field_validator("page_url", "referrer")
+    @classmethod
+    def validate_http_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        parsed = urlsplit(value)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("URLs must use HTTP or HTTPS.")
+        return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+
+
+class LeadStatusUpdate(BaseModel):
+    status: str
+
+    @field_validator("status")
+    @classmethod
+    def validate_status(cls, value: str) -> str:
+        if value not in LEAD_STATUSES:
+            raise ValueError("Choose a valid lead status.")
+        return value
+
+
+def property_data(item: WebsiteProperty) -> dict:
+    return {
+        "id": item.id,
+        "name": item.name,
+        "domain": item.domain,
+        "tracking_key": item.tracking_key,
+        "is_active": item.is_active,
+        "created_at": item.created_at,
+    }
+
+
+def lead_data(item: Lead) -> dict:
+    return {
+        "id": item.id,
+        "name": item.name,
+        "email": item.email,
+        "phone": item.phone,
+        "message": item.message,
+        "source_page": item.source_page,
+        "referrer": item.referrer,
+        "utm_source": item.utm_source,
+        "utm_medium": item.utm_medium,
+        "utm_campaign": item.utm_campaign,
+        "status": item.status,
+        "created_at": item.created_at,
+    }
+
+
+def get_public_property(tracking_key: str, request: Request, db: Session) -> WebsiteProperty:
+    origin = request.headers.get("origin")
+    parsed_origin = urlsplit(origin) if origin else None
+    host = (
+        parsed_origin.hostname.lower()
+        if parsed_origin and parsed_origin.scheme in {"http", "https"} and parsed_origin.hostname
+        else None
+    )
+    if not host:
+        raise HTTPException(status_code=403, detail="A valid website origin is required.")
+
+    item = db.query(WebsiteProperty).filter_by(
+        tracking_key=tracking_key,
+        is_active=True,
+    ).first()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Website connection is unavailable.")
+
+    if host != item.domain and not host.endswith("." + item.domain):
+        raise HTTPException(status_code=403, detail="Origin is not registered for this website.")
+    return item
+
+
+@router.get("/websites")
+def list_websites(
+    membership: OrganizationMember = Depends(get_current_membership),
+    db: Session = Depends(get_db),
+):
+    properties = (
+        db.query(WebsiteProperty)
+        .filter_by(organization_id=membership.organization_id)
+        .order_by(WebsiteProperty.id.desc())
+        .all()
+    )
+    return [property_data(item) for item in properties]
+
+
+@router.post("/websites", status_code=status.HTTP_201_CREATED)
+def create_website(
+    data: WebsitePropertyCreate,
+    membership: OrganizationMember = Depends(can_write),
+    db: Session = Depends(get_db),
+):
+    item = WebsiteProperty(
+        organization_id=membership.organization_id,
+        name=data.name,
+        domain=data.domain,
+        tracking_key=secrets.token_urlsafe(32),
+    )
+    db.add(item)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="This domain is already registered in the workspace.",
+        )
+    db.refresh(item)
+    return property_data(item)
+
+
+@router.patch("/websites/{website_id}/status")
+def update_website_status(
+    website_id: int,
+    is_active: bool,
+    membership: OrganizationMember = Depends(can_write),
+    db: Session = Depends(get_db),
+):
+    item = db.query(WebsiteProperty).filter_by(
+        id=website_id,
+        organization_id=membership.organization_id,
+    ).first()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Website not found.")
+    item.is_active = is_active
+    db.commit()
+    db.refresh(item)
+    return property_data(item)
+
+
+@router.get("/website-analytics")
+def website_analytics(
+    days: int = Query(default=30, ge=7, le=90),
+    membership: OrganizationMember = Depends(get_current_membership),
+    db: Session = Depends(get_db),
+):
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    base = db.query(WebsiteEvent).filter(
+        WebsiteEvent.organization_id == membership.organization_id,
+        WebsiteEvent.created_at >= cutoff,
+    )
+    event_count = base.count()
+    sessions = (
+        db.query(func.count(func.distinct(WebsiteEvent.session_id)))
+        .filter(
+            WebsiteEvent.organization_id == membership.organization_id,
+            WebsiteEvent.created_at >= cutoff,
+        )
+        .scalar() or 0
+    )
+    page_views = base.filter(WebsiteEvent.event_name == "page_view").count()
+    conversions = base.filter(WebsiteEvent.event_name == "conversion").count()
+    widget_interactions = base.filter(
+        WebsiteEvent.event_name.in_(["widget_interaction", "feedback_started", "feedback_submitted", "testimonial_clicked", "lead_submitted"])
+    ).count()
+    leads_query = db.query(Lead).filter(
+        Lead.organization_id == membership.organization_id,
+        Lead.created_at >= cutoff,
+    )
+    lead_count = leads_query.count()
+
+    top_pages = (
+        db.query(WebsiteEvent.page_url, func.count(WebsiteEvent.id).label("views"))
+        .filter(
+            WebsiteEvent.organization_id == membership.organization_id,
+            WebsiteEvent.created_at >= cutoff,
+            WebsiteEvent.event_name == "page_view",
+        )
+        .group_by(WebsiteEvent.page_url)
+        .order_by(func.count(WebsiteEvent.id).desc())
+        .limit(6)
+        .all()
+    )
+    source_label = case(
+        (WebsiteEvent.utm_source.isnot(None), WebsiteEvent.utm_source),
+        (WebsiteEvent.referrer.isnot(None), WebsiteEvent.referrer),
+        else_="Direct / untagged",
+    )
+    sources = (
+        db.query(source_label.label("source"), func.count(WebsiteEvent.id).label("visits"))
+        .filter(
+            WebsiteEvent.organization_id == membership.organization_id,
+            WebsiteEvent.created_at >= cutoff,
+            WebsiteEvent.event_name == "page_view",
+        )
+        .group_by(source_label)
+        .order_by(func.count(WebsiteEvent.id).desc())
+        .limit(6)
+        .all()
+    )
+    daily = (
+        db.query(func.date(WebsiteEvent.created_at).label("day"), func.count(WebsiteEvent.id).label("views"))
+        .filter(
+            WebsiteEvent.organization_id == membership.organization_id,
+            WebsiteEvent.created_at >= cutoff,
+            WebsiteEvent.event_name == "page_view",
+        )
+        .group_by(func.date(WebsiteEvent.created_at))
+        .order_by(func.date(WebsiteEvent.created_at))
+        .all()
+    )
+    recent_leads = (
+        leads_query.order_by(Lead.created_at.desc()).limit(5).all()
+    )
+
+    website_count = db.query(WebsiteProperty).filter_by(
+        organization_id=membership.organization_id
+    ).count()
+
+    return {
+        "websites": website_count,
+        "period_days": days,
+        "events": event_count,
+        "sessions": sessions,
+        "page_views": page_views,
+        "leads": lead_count,
+        "conversions": conversions,
+        "widget_interactions": widget_interactions,
+        "lead_conversion_percent": round(100 * lead_count / sessions, 1) if sessions else 0,
+        "top_pages": [{"page": page, "views": views} for page, views in top_pages],
+        "sources": [{"source": urlsplit(source).hostname or source if source.startswith(("http://", "https://")) else source, "visits": visits} for source, visits in sources],
+        "daily": [{"date": str(day), "views": views} for day, views in daily],
+        "recent_leads": [lead_data(lead) for lead in recent_leads],
+    }
+
+
+@router.get("/leads")
+def list_leads(
+    status_filter: str | None = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=100),
+    membership: OrganizationMember = Depends(get_current_membership),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Lead).filter_by(organization_id=membership.organization_id)
+    if status_filter:
+        if status_filter not in LEAD_STATUSES:
+            raise HTTPException(status_code=422, detail="Invalid lead status.")
+        query = query.filter(Lead.status == status_filter)
+    return [lead_data(item) for item in query.order_by(Lead.created_at.desc()).limit(limit).all()]
+
+
+@router.patch("/leads/{lead_id}/status")
+def update_lead_status(
+    lead_id: int,
+    data: LeadStatusUpdate,
+    membership: OrganizationMember = Depends(can_write),
+    db: Session = Depends(get_db),
+):
+    item = db.query(Lead).filter_by(
+        id=lead_id,
+        organization_id=membership.organization_id,
+    ).first()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Lead not found.")
+    item.status = data.status
+    db.commit()
+    db.refresh(item)
+    return lead_data(item)
+
+
+@router.post("/public/website-events/{tracking_key}", status_code=204)
+async def collect_website_event(
+    tracking_key: str,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    raw_body = await request.body()
+    if len(raw_body) > 16_384:
+        raise HTTPException(status_code=413, detail="Event payload is too large.")
+
+    item = get_public_property(tracking_key, request, db)
+    try:
+        payload = WebsiteEventIn.model_validate(json.loads(raw_body))
+    except (json.JSONDecodeError, UnicodeDecodeError, ValidationError):
+        raise HTTPException(status_code=422, detail="Invalid website event payload.")
+
+    page_host = urlsplit(payload.page_url).hostname
+    origin_host = urlsplit(request.headers["origin"]).hostname
+    if page_host != origin_host:
+        raise HTTPException(status_code=422, detail="Page URL must belong to the sending website.")
+
+    db.add(WebsiteEvent(
+        organization_id=item.organization_id,
+        property_id=item.id,
+        **payload.model_dump(),
+    ))
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/public/websites/{tracking_key}/leads", status_code=202)
+async def collect_public_lead(
+    tracking_key: str,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    raw_body = await request.body()
+    if len(raw_body) > 8_192:
+        raise HTTPException(status_code=413, detail="Lead submission is too large.")
+
+    item = get_public_property(tracking_key, request, db)
+    try:
+        payload = PublicLeadIn.model_validate(json.loads(raw_body))
+    except (json.JSONDecodeError, UnicodeDecodeError, ValidationError):
+        raise HTTPException(status_code=422, detail="Please check the details and try again.")
+
+    if not payload.consent_to_contact:
+        raise HTTPException(status_code=422, detail="Contact permission is required to submit this enquiry.")
+
+    page_host = urlsplit(payload.page_url).hostname
+    origin_host = urlsplit(request.headers["origin"]).hostname
+    if page_host != origin_host:
+        raise HTTPException(status_code=422, detail="Page URL must belong to the sending website.")
+
+    lead = Lead(
+        organization_id=item.organization_id,
+        property_id=item.id,
+        name=payload.name,
+        email=payload.email,
+        phone=payload.phone,
+        message=payload.message,
+        source_page=payload.page_url,
+        referrer=payload.referrer,
+        utm_source=payload.utm_source,
+        utm_medium=payload.utm_medium,
+        utm_campaign=payload.utm_campaign,
+        consent_to_contact=payload.consent_to_contact,
+    )
+    db.add(lead)
+    db.add(WebsiteEvent(
+        organization_id=item.organization_id,
+        property_id=item.id,
+        event_name="lead_submitted",
+        page_url=payload.page_url,
+        page_title=None,
+        referrer=payload.referrer,
+        session_id=secrets.token_urlsafe(24),
+        device="unknown",
+        utm_source=payload.utm_source,
+        utm_medium=payload.utm_medium,
+        utm_campaign=payload.utm_campaign,
+        utm_term=None,
+        utm_content=None,
+    ))
+    db.commit()
+    return {"received": True, "message": "Thank you. Your enquiry has been sent."}

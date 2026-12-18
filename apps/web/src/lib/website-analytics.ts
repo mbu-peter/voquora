@@ -1,0 +1,48 @@
+import { request } from "@/lib/auth";
+
+export interface WebsiteAnalytics {
+  websites: number;
+  period_days: number;
+  events: number;
+  sessions: number;
+  page_views: number;
+  leads: number;
+  conversions: number;
+  widget_interactions: number;
+  lead_conversion_percent: number;
+  top_pages: { page: string; views: number }[];
+  sources: { source: string; visits: number }[];
+  daily: { date: string; views: number }[];
+  recent_leads: Lead[];
+}
+
+export interface Lead {
+  id: number;
+  name: string;
+  email: string;
+  phone: string | null;
+  message: string | null;
+  source_page: string | null;
+  referrer: string | null;
+  utm_source: string | null;
+  utm_medium: string | null;
+  utm_campaign: string | null;
+  status: "new" | "contacted" | "qualified" | "converted" | "archived";
+  created_at: string;
+}
+
+export function getWebsiteAnalytics(days = 30) {
+  return request<WebsiteAnalytics>(`/website-analytics?days=${days}`);
+}
+
+export function getLeads(status?: string) {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  return request<Lead[]>(`/leads${query}`);
+}
+
+export function updateLeadStatus(id: number, status: Lead["status"]) {
+  return request<Lead>(`/leads/${id}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+  });
+}

@@ -1,0 +1,59 @@
+# Voquora website analytics and lead capture
+
+Voquora's first-party website analytics is the shared measurement layer for the website widgets, campaign attribution and business reporting. Website visits and leads are stored separately from the existing internal activity log.
+
+## Workspace API
+
+- `GET /api/v1/websites` — list websites registered to the active workspace.
+- `POST /api/v1/websites` — register a website and issue its public tracking key.
+- `PATCH /api/v1/websites/{website_id}/status?is_active=false` — pause or resume collection.
+- `GET /api/v1/website-analytics?days=30` — aggregated activity for 7, 30 or 90 days.
+- `GET /api/v1/leads` — list recent leads; optionally filter with `?status=new`.
+- `PATCH /api/v1/leads/{lead_id}/status` — update a lead to new, contacted, qualified, converted or archived.
+- `POST /api/v1/public/website-events/{tracking_key}` — receive a browser event.
+- `POST /api/v1/public/websites/{tracking_key}/leads` — receive an enquiry from a website lead form.
+
+Website management and lead management endpoints require an authenticated workspace. Creating websites and changing lead status requires an owner, admin or manager role.
+
+## Event contract
+
+Accepted event names:
+
+- `page_view`
+- `widget_impression`
+- `widget_interaction`
+- `feedback_started`
+- `feedback_submitted`
+- `testimonial_clicked`
+- `lead_submitted`
+- `conversion`
+
+Events include page path and title, referring website domain, a random first-party session identifier, device class and first-touch UTM campaign fields. The tracker preserves first-touch campaign attribution for the tab session as visitors move between pages. Query strings and fragments are stripped from page and referrer URLs before storage. SPA history navigation is tracked as page views too.
+
+## Lead capture
+
+A lead includes name, email, optional phone and message, source page, referrer and campaign attribution. The public endpoint requires explicit contact permission. Voquora records that permission and the time it was recorded. Contact permission is not marketing subscription permission.
+
+Lead status is managed separately from the original enquiry. The lead inbox supports searching, filtering, direct email/phone follow-up and CSV export.
+
+## Browser tracker
+
+The browser tracker is served from `apps/web/public/voquora.js`. The website setup page creates a consent-callback snippet for each registered website. The tracker must only be loaded after the website's consent manager grants analytics consent.
+
+The tracker sends small `text/plain` JSON beacons so cross-origin browser requests do not require a CORS preflight. The public tracking key identifies a website property; it is not an account credential.
+
+## Privacy and operational safeguards
+
+- Do not collect raw IP addresses, fingerprinting signals, form field contents or names/emails through the analytics event endpoint.
+- Use a random first-party session identifier, not a cross-site identity.
+- Store page paths without query strings or fragments; do not put personal data into page paths or UTM tags.
+- Keep lead contact details in the dedicated lead record, not analytics event metadata.
+- Respect consent before loading analytics or creating a session identifier.
+- Domain ownership verification, ingestion rate limiting, spam protection and configurable retention must be completed before public production rollout.
+
+## Next steps
+
+1. Build the visual widget builder and installable feedback, testimonial, satisfaction and lead widgets.
+2. Connect widget submissions to feedback records, leads and campaign attribution.
+3. Add domain verification, rate limiting, spam protection and retention controls.
+4. Add social account connections and provider-specific analytics/reputation ingestion using official APIs and granted scopes.

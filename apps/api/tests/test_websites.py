@@ -1,0 +1,133 @@
+import json
+
+API = "/api/v1"
+
+
+def website(client, domain="example.com"):
+    response = client.post(
+        f"{API}/websites",
+        json={"name": "Main website", "domain": domain},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def event_payload(session_id="session-123456"):
+    return {
+        "event_name": "page_view",
+        "page_url": "https://example.com/pricing?email=private@example.com",
+        "page_title": "Pricing",
+        "referrer": "https://search.example/search?q=private",
+        "session_id": session_id,
+        "device": "desktop",
+        "utm_source": "newsletter",
+        "utm_medium": "email",
+        "utm_campaign": "december",
+    }
+
+
+def test_website_registration_and_event_analytics(make_client):
+    owner = make_client("website-owner@example.com")
+    other = make_client("website-other@example.com")
+    item = website(owner)
+
+    assert other.get(f"{API}/websites").json() == []
+    assert other.patch(
+        f"{API}/websites/{item['id']}/status",
+        params={"is_active": False},
+    ).status_code == 404
+
+    headers = {"Origin": "https://example.com", "Content-Type": "text/plain"}
+    response = owner.post(
+        f"{API}/public/website-events/{item['tracking_key']}",
+        content=json.dumps(event_payload()),
+        headers=headers,
+    )
+    assert response.status_code == 204
+
+    analytics = owner.get(f"{API}/website-analytics?days=30").json()
+    assert analytics["sessions"] == 1
+    assert analytics["page_views"] == 1
+    assert analytics["sources"][0] == {"source": "newsletter", "visits": 1}
+    assert analytics["top_pages"][0]["page"] == "https://example.com/pricing"
+
+    assert other.get(f"{API}/website-analytics").json()["page_views"] == 0
+
+
+def test_website_event_rejects_unregistered_origin(make_client):
+    client = make_client("origin-owner@example.com")
+    item = website(client)
+    response = client.post(
+        f"{API}/public/website-events/{item['tracking_key']}",
+        content=json.dumps(event_payload()),
+        headers={"Origin": "https://not-example.com", "Content-Type": "text/plain"},
+    )
+    assert response.status_code == 403
+
+
+def test_public_lead_capture_and_follow_up(make_client):
+    owner = make_client("lead-owner@example.com")
+    other = make_client("lead-other@example.com")
+    item = website(owner)
+
+    payload = {
+        "name": "Jane Customer",
+        "email": "JANE@example.com",
+        "phone": "+254700000000",
+        "message": "I would like to know more about your services.",
+        "page_url": "https://example.com/contact?email=private@example.com",
+        "referrer": "https://search.example/",
+        "utm_source": "linkedin",
+        "utm_medium": "social",
+        "utm_campaign": "company-page",
+        "consent_to_contact": True,
+    }
+    headers = {"Origin": "https://example.com", "Content-Type": "text/plain"}
+    response = owner.post(
+        f"{API}/public/websites/{item['tracking_key']}/leads",
+        content=json.dumps(payload),
+        headers=headers,
+    )
+    assert response.status_code == 202, response.text
+    assert response.json()["received"] is True
+
+    rows = owner.get(f"{API}/leads").json()
+    assert len(rows) == 1
+    lead = rows[0]
+    assert lead["email"] == "jane@example.com"
+    assert lead["source_page"] == "https://example.com/contact"
+    assert lead["utm_source"] == "linkedin"
+    assert lead["status"] == "new"
+
+    assert other.get(f"{API}/leads").json() == []
+    assert other.patch(
+        f"{API}/leads/{lead['id']}/status",
+        json={"status": "converted"},
+    ).status_code == 404
+
+    updated = owner.patch(
+        f"{API}/leads/{lead['id']}/status",
+        json={"status": "qualified"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["status"] == "qualified"
+
+    analytics = owner.get(f"{API}/website-analytics").json()
+    assert analytics["leads"] == 1
+
+
+def test_public_lead_requires_contact_permission(make_client):
+    client = make_client("lead-consent@example.com")
+    item = website(client)
+    payload = {
+        "name": "Jane Customer",
+        "email": "jane@example.com",
+        "page_url": "https://example.com/contact",
+        "consent_to_contact": False,
+    }
+    response = client.post(
+        f"{API}/public/websites/{item['tracking_key']}/leads",
+        content=json.dumps(payload),
+        headers={"Origin": "https://example.com", "Content-Type": "text/plain"},
+    )
+    assert response.status_code == 422

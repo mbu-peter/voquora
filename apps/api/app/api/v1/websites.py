@@ -473,7 +473,11 @@ async def collect_public_lead(
         utm_content=None,
     ))
     db.commit()
-    return {"received": True, "message": "Thank you. Your enquiry has been sent."}
+    response = JSONResponse({"received": True, "message": "Thank you. Your enquiry has been sent."}, status_code=202)
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Vary"] = "Origin"
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 class LeadWidgetSettings(BaseModel):

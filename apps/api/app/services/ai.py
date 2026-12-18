@@ -7,6 +7,7 @@ and reputation signals are sent, never raw respondent names or emails.
 
 import json
 import re
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -14,12 +15,11 @@ import requests
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models.campaign import Campaign, CampaignLink, CampaignSocialAccount
+from app.models.campaign import Campaign, CampaignLink
 from app.models.form import FeedbackForm, FeedbackSubmission
 from app.models.reputation import ReputationMention
 from app.services.business_profile import load_profile
-from app.services.campaign_metrics import campaign_status, live_link_stats
-from app.services.reputation import analyze_sentiment
+from app.services.reputation import analyze_sentiment, extract_topics
 
 PROVIDER_BASE_URLS = {
     "groq": "https://api.groq.com/openai/v1",
@@ -108,65 +108,47 @@ def collect_signals(db: Session, organization_id: int, days: int = 30, limit: in
     return signals[:limit]
 
 
-def collect_campaign_context(db: Session, organization_id: int) -> list[dict]:
-    """Aggregate live first-party campaign performance as context, not customer evidence."""
-    campaigns = (
-        db.query(Campaign)
-        .filter_by(organization_id=organization_id)
-        .order_by(Campaign.id.desc())
-        .limit(12)
-        .all()
-    )
-    links = [link for campaign in campaigns for link in campaign.links]
-    stats = live_link_stats(db, organization_id, links)
-    result = []
-    social_rows = (
-        db.query(CampaignSocialAccount)
-        .filter(CampaignSocialAccount.campaign_id.in_([item.id for item in campaigns]))
-        .all()
-        if campaigns
-        else []
-    )
-    by_campaign: dict[int, list[CampaignSocialAccount]] = {}
-    for row in social_rows:
-        by_campaign.setdefault(row.campaign_id, []).append(row)
-    for campaign in campaigns:
-        totals = {
-            "visits": 0,
-            "cta_clicks": 0,
-            "form_views": 0,
-            "form_starts": 0,
-            "responses": 0,
-            "leads": 0,
-        }
-        for link in campaign.links:
-            for key in totals:
-                totals[key] += stats[link.id][key]
-        brief = campaign.brief or {}
-        post_metrics = {"likes": 0, "comments": 0, "shares": 0, "impressions": 0}
-        publications = []
-        for post in by_campaign.get(campaign.id, []):
-            metrics = post.metrics or {}
-            for key in post_metrics:
-                try:
-                    post_metrics[key] += int(metrics.get(key) or 0)
-                except (TypeError, ValueError):
-                    continue
-            publications.append({
-                "status": post.status,
-                "post_url": post.post_url,
-                "metrics": metrics,
-            })
-        result.append({
-            "name": brief.get("name") or f"Campaign {campaign.id}",
-            "goal": brief.get("goal"),
-            "status": campaign_status(brief),
-            "channels": [link.channel for link in campaign.links],
-            "social_engagement": post_metrics,
-            "social_publications": publications,
-            **totals,
-        })
-    return result
+def signal_statistics(signals: list[dict[str, Any]]) -> dict[str, Any]:
+    """Deterministic statistics supplied to the model and shown in the UI."""
+    total = len(signals)
+    sentiments = {"positive": 0, "neutral": 0, "negative": 0}
+    sources: Counter[str] = Counter()
+    positive_topics: Counter[str] = Counter()
+    negative_topics: Counter[str] = Counter()
+    for item in signals:
+        label = item.get("sentiment")
+        if label not in sentiments:
+            label = "neutral"
+        sentiments[label] += 1
+        sources[str(item.get("source") or "Unknown")] += 1
+        topics = extract_topics(str(item.get("text") or ""), limit=4)
+        if label == "negative":
+            negative_topics.update(topics)
+        elif label == "positive":
+            positive_topics.update(topics)
+
+    def percent(count: int) -> int:
+        return round(100 * count / total) if total else 0
+
+    return {
+        "total_signals": total,
+        "sentiment": sentiments,
+        "sentiment_percentages": {
+            key: percent(value) for key, value in sentiments.items()
+        },
+        "sources": [
+            {"source": source, "count": count, "percentage": percent(count)}
+            for source, count in sources.most_common(6)
+        ],
+        "negative_themes": [
+            {"theme": theme, "mentions": count}
+            for theme, count in negative_topics.most_common(8)
+        ],
+        "positive_themes": [
+            {"theme": theme, "mentions": count}
+            for theme, count in positive_topics.most_common(8)
+        ],
+    }
 
 
 def provider_request(messages: list[dict[str, str]]) -> str:
@@ -225,31 +207,38 @@ def generate_insights(db: Session, organization_id: int, days: int = 30) -> dict
     if not signals:
         raise LLMError("There is no written feedback or reputation content in this period to analyze.")
     valid_ids = {item["id"] for item in signals}
+    statistics = signal_statistics(signals)
     prompt_signals = [
         {"id": item["id"], "source": item["source"], "sentiment_hint": item["sentiment"], "text": item["text"]}
         for item in signals
     ]
-    campaign_context = collect_campaign_context(db, organization_id)
     profile = {
         key: redact(value)
         for key, value in load_profile(db, organization_id).items()
         if key != "complete" and value
     }
     system = (
-        "You are Voquora's customer insight analyst. Use ONLY the supplied customer signals. "
-        "Never invent numbers, quotes, causes or facts. If evidence is thin, say so. "
-        "Every insight and recommendation must cite one or more signal ids from the supplied list. "
-        "Campaign performance and the business profile are context for recommendations only and must not be cited as customer evidence. "
-        "Use the business profile and brand voice (tone, keywords and phrases to avoid) to tailor how recommendations are worded, but never treat them as customer evidence. "
-        "Return JSON only: {\"summary\": string, "
+        "You are Voquora's customer feedback and business improvement analyst. "
+        "Your job is to help the owner understand what customers actually like and dislike, then decide what to fix or improve in the business itself: product, service, staff, pricing, communication or operations. "
+        "Do not write marketing copy, campaign ideas, social posts or promotional suggestions. "
+        "Use ONLY the supplied customer signals and statistics. Never invent numbers, quotes, causes or facts. "
+        "If evidence is thin or a sample is small, say so explicitly. "
+        "Where possible, ground every insight in the supplied statistics (for example counts and percentages of positive, neutral and negative signals, common themes and source counts). "
+        "Every insight and recommendation must cite one or more valid signal ids from the supplied list and must not invent any other source. "
+        "The business profile and brand voice may shape how you word the advice, but must NOT be cited as customer evidence. "
+        "Write like a practical consultant: name the specific pattern, explain what customers appear to be experiencing and why it matters, and say what to consider changing. "
+        "For example: 'Most negative feedback mentions delivery delays (4 of 7 negative signals). Customers say orders arrive late. Consider reviewing courier handover times and adding proactive delay messages.' "
+        "Return JSON only: {\"summary\": string (2-3 sentences with the overall picture and key numbers), "
         "\"insights\": [{\"title\": string, \"detail\": string, \"evidence_ids\": [string]}], "
         "\"recommendations\": [{\"title\": string, \"detail\": string, "
         "\"priority\": \"high\"|\"medium\"|\"low\", \"evidence_ids\": [string]}]}. "
-        "Limit each list to five items. Be specific, practical and concise."
+        "Each insight should state a clear finding (e.g. 'Most negative feedback is about X') and include the relevant statistic. "
+        "Each recommendation should give a concrete direction for the business, starting with an action verb and explaining what to consider changing; never suggest creating a campaign. "
+        "Limit each list to five items. Keep titles short and details specific and concise."
     )
     user = f"Analyze these customer signals from the last {days} days:\n" + json.dumps({
+        "statistics": statistics,
         "signals": prompt_signals,
-        "campaign_performance": campaign_context,
         "business_profile": profile,
     }, ensure_ascii=False)
     raw = parse_json_reply(provider_request([
@@ -269,6 +258,8 @@ def generate_insights(db: Session, organization_id: int, days: int = 30) -> dict
                 str(value) for value in item.get("evidence_ids", [])
                 if isinstance(value, str) and value in valid_ids
             ][:5]
+            if not evidence:
+                continue
             entry: dict[str, Any] = {"title": title[:160], "detail": detail[:600], "evidence_ids": evidence}
             if recommendations:
                 priority = item.get("priority")
@@ -293,6 +284,7 @@ def generate_insights(db: Session, organization_id: int, days: int = 30) -> dict
         "summary": summary[:800] if isinstance(summary, str) else "",
         "insights": insights,
         "recommendations": recommendations,
+        "statistics": statistics,
         "evidence": evidence,
         "signal_count": len(signals),
         "period_days": days,

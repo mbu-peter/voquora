@@ -69,7 +69,10 @@ Not built yet (some are marked "Soon" in the navigation):
   negative mentions, with a header bell, unread count and mark-all-read.
 - Added a provider-agnostic AI insights slice: xAI Grok now and OpenAI later via
   one OpenAI-compatible adapter, `POST /api/v1/ai/insights`, evidence-id
-  validation, PII redaction and an analytics dashboard panel.
+  validation, PII redaction and an analytics dashboard panel. Insights now focus
+  on customer sentiment statistics and concrete business-improvement directions
+  rather than campaign ideas, with deterministic sentiment/theme stats shown in
+  the panel and invalid/uncited findings dropped.
 - Replaced hand-typed channel metrics with a live first-party scoreboard computed
   from tracked visits, CTA clicks, form activity, submissions and UTM-tagged
   website leads; added deterministic next-best-actions, a workspace business

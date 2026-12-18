@@ -13,10 +13,20 @@ export interface AiInsightItem {
   priority?: "high" | "medium" | "low";
 }
 
+export interface AiSignalStatistics {
+  total_signals: number;
+  sentiment: { positive: number; neutral: number; negative: number };
+  sentiment_percentages: { positive: number; neutral: number; negative: number };
+  sources: { source: string; count: number; percentage: number }[];
+  negative_themes: { theme: string; mentions: number }[];
+  positive_themes: { theme: string; mentions: number }[];
+}
+
 export interface AiInsights {
   summary: string;
   insights: AiInsightItem[];
   recommendations: AiInsightItem[];
+  statistics: AiSignalStatistics;
   evidence: Record<string, { source: string; text: string }>;
   signal_count: number;
   period_days: number;

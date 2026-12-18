@@ -74,14 +74,21 @@ def test_ai_insights_only_sends_redacted_workspace_signals_and_keeps_valid_citat
         captured["messages"] = messages
         return json.dumps({
             "summary": "Customers report reliability and support problems.",
-            "insights": [{
-                "title": "Reliability",
-                "detail": "The app is crashing for at least one customer.",
-                "evidence_ids": [f"F{submission_id}", "INVALID"],
-            }],
+            "insights": [
+                {
+                    "title": "Reliability",
+                    "detail": "The app is crashing for at least one customer.",
+                    "evidence_ids": [f"F{submission_id}", "INVALID"],
+                },
+                {
+                    "title": "Unsupported claim",
+                    "detail": "This has no valid customer evidence and must be dropped.",
+                    "evidence_ids": ["INVALID"],
+                },
+            ],
             "recommendations": [{
                 "title": "Fix stability",
-                "detail": "Investigate crashes and follow up with support complaints.",
+                "detail": "Review the crash reports and test the failing flow before release.",
                 "priority": "high",
                 "evidence_ids": [f"F{submission_id}", f"M{mention['id']}"],
             }],
@@ -95,11 +102,27 @@ def test_ai_insights_only_sends_redacted_workspace_signals_and_keeps_valid_citat
     assert result["model"] == "test-model"
     assert result["signal_count"] == 2
     assert result["summary"].startswith("Customers report")
+    assert len(result["insights"]) == 1
     assert result["insights"][0]["evidence_ids"] == [f"F{submission_id}"]
     assert result["recommendations"][0]["priority"] == "high"
     assert set(result["evidence"]) == {f"F{submission_id}", f"M{mention['id']}"}
+    assert result["statistics"]["total_signals"] == 2
+    assert result["statistics"]["sentiment"] == {"positive": 0, "neutral": 1, "negative": 1}
+    assert result["statistics"]["sentiment_percentages"] == {
+        "positive": 0,
+        "neutral": 50,
+        "negative": 50,
+    }
+    assert result["statistics"]["sources"][0]["count"] == 1
 
+    system = captured["messages"][0]["content"]
     prompt = captured["messages"][1]["content"]
+    assert "business improvement analyst" in system
+    assert "Do not write marketing copy" in system
+    assert "never suggest creating a campaign" in system
+    assert '"statistics"' in prompt
+    assert '"sentiment_percentages"' in prompt
+    assert "campaign_performance" not in prompt
     assert "jane@example.com" not in prompt
     assert "+254 700 123 456" not in prompt
     assert "[email]" in prompt and "[phone]" in prompt

@@ -65,7 +65,8 @@ blocked, while the preview endpoint returns a clear error.
 
 **AI insights on the overview.** The same `AiInsightsPanel` used on `/analytics`
 now also appears on the overview, so written feedback and reputation mentions can
-be turned into cited recommendations from the home dashboard.
+be turned into cited customer findings and practical business-improvement
+directions from the home dashboard — not campaign ideas.
 
 ## Expanded analytics
 
@@ -153,9 +154,15 @@ Changing provider is an environment change; no application code changes.
 - `GET /api/v1/ai/status` — `{configured, provider, model}`.
 - `POST /api/v1/ai/insights?days=30` — gathers up to 60 recent written feedback
   answers, survey answers and reputation mentions; redacts emails and phone
-  numbers; asks the model for a summary, insights and prioritised
-  recommendations with evidence ids; returns the validated result plus the
-  evidence excerpts. Every cited id must be one of the supplied signals.
+  numbers; computes deterministic statistics (total signals, positive/neutral/
+  negative counts and percentages, source counts, and recurring words in negative
+  and positive feedback); asks the model for a summary, customer findings and
+  prioritised business-improvement recommendations with evidence ids. It returns
+  the validated result, the statistics and evidence excerpts. Every insight and
+  recommendation must cite a supplied signal id or it is dropped. Campaign
+  performance is deliberately not included as context: the model is instructed
+  to advise on product, service, staff, pricing, communication or operations and
+  not to write marketing copy or campaign ideas.
 - `POST /api/v1/campaigns/generate-copy` — generates per-channel campaign copy
   from a brief + the workspace business profile/brand voice; returns `materials`,
   `provider`, `model` and `source`. Returns 503 when AI is not configured and 502
@@ -164,14 +171,15 @@ Changing provider is an environment change; no application code changes.
   at render/publish time.
 
 The analytics and overview dashboards have an **AI insights & recommendations**
-panel that shows the provider state, supports generation, and displays evidence
-chips for each insight/recommendation. It only sends customer content when a
-workspace member presses the button. Campaign performance context now comes from
-the live tracked metrics above, and the redacted business profile is included as
-context to tailor recommendations. The panel is shown even before the first
-website visit, so a workspace that only has form responses or reputation mentions
-can still generate insights; with no signals in the period it returns a clear
-"nothing to analyze yet" message instead of calling the provider.
+panel that shows the provider state, supports generation, displays sentiment
+statistics and theme chips, and shows evidence chips for each insight and
+recommendation. It only sends customer content when a workspace member presses
+the button. The redacted business profile and brand voice shape how the advice is
+worded, but are never cited as customer evidence. The panel is shown even before
+the first website visit, so a workspace that only has form responses or
+reputation mentions can still generate insights; with no signals in the period
+it returns a clear "nothing to analyze yet" message instead of calling the
+provider.
 
 ### Current limits
 

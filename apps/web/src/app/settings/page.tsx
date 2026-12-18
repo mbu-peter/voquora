@@ -141,7 +141,7 @@ function Settings() {
               <Building2 size={17} /> Business profile
             </h2>
             <p className="mt-1 max-w-2xl text-xs leading-5 text-[#7b857c]">
-              Used to suggest your campaign audience, tailor content, and give AI insights context about what you sell and who you serve.
+              Used to suggest your campaign audience, tailor AI copy, and help AI insights give relevant business-improvement advice.
             </p>
           </div>
           {profile && (

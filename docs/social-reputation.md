@@ -32,7 +32,8 @@ workspace activity.
    status, link to the published post, provider engagement metrics and the
    sentiment-classified comments/mentions/reviews collected from those
    channels. Published post metrics and mentions refresh automatically in the
-   background. AI insights receive the campaign's social engagement as context.
+   background. AI insights analyse the collected comments, mentions and reviews
+   as customer feedback signals; campaign engagement metrics are not sent.
 
 ## What works now
 

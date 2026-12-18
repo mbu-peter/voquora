@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
 import ProtectedRoute from "@/components/auth/protected-route";
+import { AppHeader } from "@/components/layout/app-header";
+import { AppSidebar } from "@/components/layout/app-sidebar";
 import { Editor } from "@/components/studio/editor";
 import { Library } from "@/components/studio/library";
 import { copyDesign } from "@/components/studio/quote-art";
@@ -134,7 +136,7 @@ function Studio() {
   const actions = (
     <>
       <Link href="/" className={btn}>Back</Link>
-      <button className={btn} onClick={() => setLibrary(true)}>Library ({assets.length})</button>
+      <button className={btn} onClick={() => { setNotice(""); setLibrary(true); }}>Library ({assets.length})</button>
       <button className={btn} onClick={() => fresh(blank)}>New</button>
       <button disabled={!ready} className={btn} onClick={() => save(draft.status)}>Save</button>
       <button disabled={!ready} className={btn} onClick={() => save("approved")}>Approve</button>
@@ -143,13 +145,19 @@ function Studio() {
   );
 
   if (library) return (
-    <main className="min-h-screen space-y-4 bg-[#faf9f6] p-6">
-      <button className="rounded-md border px-3 py-1.5 text-sm" onClick={() => setLibrary(false)}>Back to editor</button>
-      {notice && <p role="status">{notice}</p>}
-      <Library assets={assets} brand={brand}
-        onOpen={(a) => fresh({ ...a.config, id: a.id, title: a.title, responseId: a.response_id, status: a.status })}
-        onStatus={(a) => setAssetStatus(a.id, a.status === "approved" ? "draft" : "approved").then((n) => setAssets((all) => all.map((x) => (x.id === n.id ? n : x)))).catch(fail)}
-        onDelete={(a) => deleteAsset(a.id).then(() => { setAssets((all) => all.filter((x) => x.id !== a.id)); if (draft.id === a.id) set({ id: null }); }).catch(fail)} />
+    <main className="flex min-h-screen bg-[#faf9f6]">
+      <div className="hidden lg:block"><AppSidebar /></div>
+      <div className="min-w-0 flex-1">
+        <AppHeader title="Content studio / Library" />
+        <div className="mx-auto max-w-[1280px] space-y-4 px-5 py-8">
+          <button className="rounded-md border px-3 py-1.5 text-sm" onClick={() => setLibrary(false)}>Back to editor</button>
+          {notice && <p role="status">{notice}</p>}
+          <Library assets={assets} brand={brand}
+            onOpen={(a) => fresh({ ...a.config, id: a.id, title: a.title, responseId: a.response_id, status: a.status })}
+            onStatus={(a) => setAssetStatus(a.id, a.status === "approved" ? "draft" : "approved").then((n) => setAssets((all) => all.map((x) => (x.id === n.id ? n : x)))).catch(fail)}
+            onDelete={(a) => deleteAsset(a.id).then(() => { setAssets((all) => all.filter((x) => x.id !== a.id)); if (draft.id === a.id) set({ id: null }); }).catch(fail)} />
+        </div>
+      </div>
     </main>
   );
 

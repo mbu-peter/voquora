@@ -245,7 +245,7 @@ export function Editor({ design, brand, title, onChange, onFormat, tabs, actions
 
       <div className="flex min-h-0 flex-1">
         <aside className="w-72 shrink-0 space-y-3 overflow-y-auto border-r border-[#e5e6df] bg-white p-3 text-xs">
-          <div className="flex gap-1 border-b border-[#e5e6df] pb-2">
+          <div role="group" aria-label="Studio panels" className="flex flex-wrap gap-1 border-b border-[#e5e6df] pb-2">
             {[...Object.keys(tabs), "Templates", "Styles", "Elements", "Layers"].map((t) => <button key={t} aria-pressed={tab === t} className={`${btn} aria-pressed:bg-[#edf1ed] aria-pressed:text-[#29483d]`} onClick={() => setTab(t)}>{t}</button>)}
           </div>
           {tabs[tab] ?? panel}

@@ -35,9 +35,15 @@ def upgrade() -> None:
     )
     op.create_index("ix_website_widgets_property_active", "website_widgets", ["property_id", "is_active"])
     op.create_index("ix_website_widgets_organization", "website_widgets", ["organization_id"])
+    op.add_column("leads", sa.Column("widget_id", sa.Integer(), nullable=True))
+    op.create_foreign_key("fk_leads_widget_id_website_widgets", "leads", "website_widgets", ["widget_id"], ["id"], ondelete="SET NULL")
+    op.create_index("ix_leads_widget_id", "leads", ["widget_id"])
 
 
 def downgrade() -> None:
+    op.drop_index("ix_leads_widget_id", table_name="leads")
+    op.drop_constraint("fk_leads_widget_id_website_widgets", "leads", type_="foreignkey")
+    op.drop_column("leads", "widget_id")
     op.drop_index("ix_website_widgets_organization", table_name="website_widgets")
     op.drop_index("ix_website_widgets_property_active", table_name="website_widgets")
     op.drop_table("website_widgets")

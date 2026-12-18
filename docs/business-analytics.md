@@ -1,5 +1,57 @@
 # Business analytics, AI insights and notifications
 
+## Live scoreboard, next actions and business profile
+
+The overview dashboard (`GET /api/v1/overview` and `/`) is computed only from
+stored workspace activity — there are no hand-typed platform numbers and no seeded
+demo data.
+
+**Live channel scoreboard.** Every campaign share link gets first-party results
+computed by `app/services/campaign_metrics.py`:
+
+- `visits` — real landing page visits on the tracked `/c/{token}` link
+- `cta_clicks`, `form_views`, `form_starts` — tracked `Event` records for the link
+- `responses` — form submissions attributed to the link (`FeedbackSubmission.link_id`)
+- `leads` — website leads whose `utm_content` matches the link token
+
+The campaign landing page appends `utm_source` (channel), `utm_medium=campaign`,
+`utm_campaign` (campaign name) and `utm_content` (link token) to its CTA
+destination URL. The browser tracker forwards `utm_content` with lead widget
+submissions, and the public lead endpoint stores it on `leads.utm_content`. Form
+links pass `?ref={token}` so form submissions stay attributed to the link.
+
+`GET /api/v1/overview` returns per-channel aggregates (`visits`, `cta_clicks`,
+`form_views`, `form_starts`, `responses`, `leads`, `response_rate`, `campaigns`),
+campaign totals, lead pipeline counts and recent leads, reputation sentiment and
+latest mention, website traffic summary, audience sources/devices/countries, the
+business profile and prioritised `actions`. Campaign detail responses
+(`GET /api/v1/campaigns`) also return the live per-link stats, the selected
+connected accounts with their publication status and post link, per-post
+engagement metrics, and the comments/mentions/reviews collected from those
+selected channels.
+
+The old manual `PUT /api/v1/campaigns/{id}/channels/{channel}/metrics` endpoint
+was removed. The legacy `campaign_links.metrics` column remains in the schema but
+is ignored and no longer returned.
+
+**Next best actions.** `actions` is deterministic and explainable: each item is
+computed from real workspace data (new leads waiting for follow-up, unreviewed
+negative mentions, recurring complaint words, weak campaign click-through, survey
+drop-off, high website bounce rate, strongest channel, top traffic source, and
+setup steps that are still missing). No action is generated without matching
+workspace evidence.
+
+**Business profile.** `GET/PUT /api/v1/workspace/profile` reads and updates the
+workspace's `business_description`, `industry`, `target_audience`, `offerings`
+and `website` on `workspace_settings`. Owners, admins and managers can edit it at
+`/settings`; any member can read it. The overview shows profile completeness, new
+campaigns default their `audience` from `target_audience` when left blank, and AI
+insights include the redacted profile as context (never as customer evidence).
+
+**AI insights on the overview.** The same `AiInsightsPanel` used on `/analytics`
+now also appears on the overview, so written feedback and reputation mentions can
+be turned into cited recommendations from the home dashboard.
+
 ## Expanded analytics
 
 `GET /api/v1/website-analytics?days=30` now returns, in addition to visits,
@@ -42,8 +94,8 @@ Triggers added in this slice:
 - **New lead** — created from the public website lead endpoint; links to `/leads`.
 - **New response** — created from a public form/survey submission when it is
   stored; links to `/responses`. Spam/honeypot submissions do not notify.
-- **New negative mention** — one summary notification per Bluesky sync that adds
-  one or more negative mentions, plus one for a negative manual mention.
+- **New negative mention** — one summary notification per connected-account sync
+  that adds one or more negative mentions, linking to the negative mentions view.
 
 API:
 
@@ -56,19 +108,26 @@ This is in-app only. Email, push and digests are not built yet; nor are
 per-user preferences. Every workspace member sees the same workspace
 notifications.
 
-## AI insights (Grok now, OpenAI later)
+## AI insights (Groq, xAI Grok or OpenAI)
 
 Configure the server environment (never put keys in the frontend):
 
 ```dotenv
-LLM_PROVIDER=grok          # grok/xai or openai
+LLM_PROVIDER=groq          # groq, grok/xai or openai
 LLM_API_KEY=...
 LLM_MODEL=...              # choose a current model available to your account
 LLM_BASE_URL=              # optional override
 ```
 
+For a free-tier start, create a key at `https://console.groq.com/keys` and set
+`LLM_PROVIDER=groq` with a current model from the Groq model list (for example
+`llama-3.3-70b-versatile`). Groq's free tier has requests-per-minute and
+tokens-per-minute limits; a rate-limited request returns a clear "wait a moment"
+message so users can retry.
+
 The adapter is OpenAI-compatible `POST {base}/chat/completions`:
 
+- Groq default base: `https://api.groq.com/openai/v1`
 - Grok/xAI default base: `https://api.x.ai/v1`
 - OpenAI default base: `https://api.openai.com/v1`
 
@@ -83,10 +142,15 @@ Changing provider is an environment change; no application code changes.
   recommendations with evidence ids; returns the validated result plus the
   evidence excerpts. Every cited id must be one of the supplied signals.
 
-The analytics dashboard has an **AI insights & recommendations** panel that
-shows the provider state, supports generation, and displays evidence chips for
-each insight/recommendation. It only sends customer content when a workspace
-member presses the button.
+The analytics and overview dashboards have an **AI insights & recommendations**
+panel that shows the provider state, supports generation, and displays evidence
+chips for each insight/recommendation. It only sends customer content when a
+workspace member presses the button. Campaign performance context now comes from
+the live tracked metrics above, and the redacted business profile is included as
+context to tailor recommendations. The panel is shown even before the first
+website visit, so a workspace that only has form responses or reputation mentions
+can still generate insights; with no signals in the period it returns a clear
+"nothing to analyze yet" message instead of calling the provider.
 
 ### Current limits
 

@@ -169,6 +169,7 @@ class PublicLeadIn(BaseModel):
     utm_source: str | None = Field(default=None, max_length=150)
     utm_medium: str | None = Field(default=None, max_length=150)
     utm_campaign: str | None = Field(default=None, max_length=150)
+    utm_content: str | None = Field(default=None, max_length=150)
     consent_to_contact: bool
     widget_id: int | None = Field(default=None, ge=1)
     website: str = Field(default="", max_length=120)
@@ -203,7 +204,11 @@ class LeadStatusUpdate(BaseModel):
         return value
 
 
-def property_data(item: WebsiteProperty) -> dict:
+def property_data(
+    item: WebsiteProperty,
+    events_count: int = 0,
+    last_event_at: datetime | None = None,
+) -> dict:
     return {
         "id": item.id,
         "name": item.name,
@@ -211,6 +216,8 @@ def property_data(item: WebsiteProperty) -> dict:
         "tracking_key": item.tracking_key,
         "is_active": item.is_active,
         "created_at": as_utc(item.created_at),
+        "events_count": events_count,
+        "last_event_at": as_utc(last_event_at) if last_event_at else None,
     }
 
 
@@ -227,6 +234,7 @@ def lead_data(item: Lead) -> dict:
         "utm_source": item.utm_source,
         "utm_medium": item.utm_medium,
         "utm_campaign": item.utm_campaign,
+        "utm_content": item.utm_content,
         "status": item.status,
         "created_at": as_utc(item.created_at),
     }
@@ -266,7 +274,21 @@ def list_websites(
         .order_by(WebsiteProperty.id.desc())
         .all()
     )
-    return [property_data(item) for item in properties]
+    activity = {
+        property_id: (count, last_event)
+        for property_id, count, last_event in db.query(
+            WebsiteEvent.property_id,
+            func.count(WebsiteEvent.id),
+            func.max(WebsiteEvent.created_at),
+        )
+        .filter(WebsiteEvent.organization_id == membership.organization_id)
+        .group_by(WebsiteEvent.property_id)
+        .all()
+    }
+    return [
+        property_data(item, *activity.get(item.id, (0, None)))
+        for item in properties
+    ]
 
 
 @router.post("/websites", status_code=status.HTTP_201_CREATED)
@@ -608,6 +630,7 @@ async def collect_public_lead(
         utm_source=payload.utm_source,
         utm_medium=payload.utm_medium,
         utm_campaign=payload.utm_campaign,
+        utm_content=payload.utm_content,
         consent_to_contact=payload.consent_to_contact,
     )
     db.add(lead)

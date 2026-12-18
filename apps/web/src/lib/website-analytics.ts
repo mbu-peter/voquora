@@ -36,6 +36,7 @@ export interface Lead {
   utm_source: string | null;
   utm_medium: string | null;
   utm_campaign: string | null;
+  utm_content: string | null;
   status: "new" | "contacted" | "qualified" | "converted" | "archived";
   created_at: string;
 }

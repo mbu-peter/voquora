@@ -1,6 +1,6 @@
 """Grounded customer-insight generation through an OpenAI-compatible provider.
 
-Both xAI Grok and OpenAI expose the same ``/chat/completions`` shape, so the
+Groq, xAI Grok and OpenAI expose the same ``/chat/completions`` shape, so the
 provider choice is configuration only. Only the supplied workspace's feedback
 and reputation signals are sent, never raw respondent names or emails.
 """
@@ -14,11 +14,15 @@ import requests
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.models.campaign import Campaign, CampaignLink, CampaignSocialAccount
 from app.models.form import FeedbackForm, FeedbackSubmission
 from app.models.reputation import ReputationMention
+from app.services.business_profile import load_profile
+from app.services.campaign_metrics import campaign_status, live_link_stats
 from app.services.reputation import analyze_sentiment
 
 PROVIDER_BASE_URLS = {
+    "groq": "https://api.groq.com/openai/v1",
     "grok": "https://api.x.ai/v1",
     "xai": "https://api.x.ai/v1",
     "openai": "https://api.openai.com/v1",
@@ -51,6 +55,15 @@ def collect_signals(db: Session, organization_id: int, days: int = 30, limit: in
     forms = dict(
         db.query(FeedbackForm.id, FeedbackForm.kind).filter_by(organization_id=organization_id).all()
     )
+    campaigns = db.query(Campaign).filter_by(organization_id=organization_id).all()
+    campaign_names = {item.id: item.brief.get("name") or f"Campaign {item.id}" for item in campaigns}
+    link_campaigns = {
+        link_id: campaign_id
+        for link_id, campaign_id in db.query(CampaignLink.id, CampaignLink.campaign_id)
+        .join(Campaign, Campaign.id == CampaignLink.campaign_id)
+        .filter(Campaign.organization_id == organization_id)
+        .all()
+    }
     signals: list[dict[str, Any]] = []
     for submission in db.query(FeedbackSubmission).filter(
         FeedbackSubmission.organization_id == organization_id,
@@ -70,9 +83,11 @@ def collect_signals(db: Session, organization_id: int, days: int = 30, limit: in
             continue
         text = redact(text)[:1200]
         sentiment, _ = analyze_sentiment(text)
+        campaign_name = campaign_names.get(link_campaigns.get(submission.link_id))
+        base_source = forms.get(submission.form_id) or "Feedback"
         signals.append({
             "id": f"F{submission.id}",
-            "source": forms.get(submission.form_id) or "Feedback",
+            "source": f"{base_source} · {campaign_name}" if campaign_name else base_source,
             "text": text,
             "sentiment": sentiment,
             "published_at": submission.submitted_at,
@@ -81,15 +96,77 @@ def collect_signals(db: Session, organization_id: int, days: int = 30, limit: in
         ReputationMention.organization_id == organization_id,
         ReputationMention.published_at >= cutoff,
     ).order_by(ReputationMention.published_at.desc()).limit(40).all():
+        campaign_name = campaign_names.get(mention.campaign_id)
         signals.append({
             "id": f"M{mention.id}",
-            "source": mention.provider,
+            "source": f"{mention.provider} · {campaign_name}" if campaign_name else mention.provider,
             "text": redact(mention.content)[:1200],
             "sentiment": mention.sentiment,
             "published_at": mention.published_at,
         })
     signals.sort(key=lambda item: item["published_at"], reverse=True)
     return signals[:limit]
+
+
+def collect_campaign_context(db: Session, organization_id: int) -> list[dict]:
+    """Aggregate live first-party campaign performance as context, not customer evidence."""
+    campaigns = (
+        db.query(Campaign)
+        .filter_by(organization_id=organization_id)
+        .order_by(Campaign.id.desc())
+        .limit(12)
+        .all()
+    )
+    links = [link for campaign in campaigns for link in campaign.links]
+    stats = live_link_stats(db, organization_id, links)
+    result = []
+    social_rows = (
+        db.query(CampaignSocialAccount)
+        .filter(CampaignSocialAccount.campaign_id.in_([item.id for item in campaigns]))
+        .all()
+        if campaigns
+        else []
+    )
+    by_campaign: dict[int, list[CampaignSocialAccount]] = {}
+    for row in social_rows:
+        by_campaign.setdefault(row.campaign_id, []).append(row)
+    for campaign in campaigns:
+        totals = {
+            "visits": 0,
+            "cta_clicks": 0,
+            "form_views": 0,
+            "form_starts": 0,
+            "responses": 0,
+            "leads": 0,
+        }
+        for link in campaign.links:
+            for key in totals:
+                totals[key] += stats[link.id][key]
+        brief = campaign.brief or {}
+        post_metrics = {"likes": 0, "comments": 0, "shares": 0, "impressions": 0}
+        publications = []
+        for post in by_campaign.get(campaign.id, []):
+            metrics = post.metrics or {}
+            for key in post_metrics:
+                try:
+                    post_metrics[key] += int(metrics.get(key) or 0)
+                except (TypeError, ValueError):
+                    continue
+            publications.append({
+                "status": post.status,
+                "post_url": post.post_url,
+                "metrics": metrics,
+            })
+        result.append({
+            "name": brief.get("name") or f"Campaign {campaign.id}",
+            "goal": brief.get("goal"),
+            "status": campaign_status(brief),
+            "channels": [link.channel for link in campaign.links],
+            "social_engagement": post_metrics,
+            "social_publications": publications,
+            **totals,
+        })
+    return result
 
 
 def provider_request(messages: list[dict[str, str]]) -> str:
@@ -109,6 +186,12 @@ def provider_request(messages: list[dict[str, str]]) -> str:
             },
             timeout=45,
         )
+        if response.status_code == 429:
+            raise LLMError("The AI provider is rate limiting requests. Wait a moment and try again.")
+        if response.status_code in (401, 403):
+            raise LLMError("The AI provider rejected the API key. Check LLM_API_KEY on the server.")
+        if response.status_code == 404:
+            raise LLMError("The AI provider could not find that model or endpoint. Check LLM_MODEL and LLM_PROVIDER.")
         response.raise_for_status()
         content = response.json()["choices"][0]["message"]["content"]
         if not isinstance(content, str) or not content.strip():
@@ -146,17 +229,28 @@ def generate_insights(db: Session, organization_id: int, days: int = 30) -> dict
         {"id": item["id"], "source": item["source"], "sentiment_hint": item["sentiment"], "text": item["text"]}
         for item in signals
     ]
+    campaign_context = collect_campaign_context(db, organization_id)
+    profile = {
+        key: redact(value)
+        for key, value in load_profile(db, organization_id).items()
+        if key != "complete" and value
+    }
     system = (
         "You are Voquora's customer insight analyst. Use ONLY the supplied customer signals. "
         "Never invent numbers, quotes, causes or facts. If evidence is thin, say so. "
         "Every insight and recommendation must cite one or more signal ids from the supplied list. "
+        "Campaign performance and the business profile are context for recommendations only and must not be cited as customer evidence. "
         "Return JSON only: {\"summary\": string, "
         "\"insights\": [{\"title\": string, \"detail\": string, \"evidence_ids\": [string]}], "
         "\"recommendations\": [{\"title\": string, \"detail\": string, "
         "\"priority\": \"high\"|\"medium\"|\"low\", \"evidence_ids\": [string]}]}. "
         "Limit each list to five items. Be specific, practical and concise."
     )
-    user = f"Analyze these customer signals from the last {days} days:\n" + json.dumps(prompt_signals, ensure_ascii=False)
+    user = f"Analyze these customer signals from the last {days} days:\n" + json.dumps({
+        "signals": prompt_signals,
+        "campaign_performance": campaign_context,
+        "business_profile": profile,
+    }, ensure_ascii=False)
     raw = parse_json_reply(provider_request([
         {"role": "system", "content": system},
         {"role": "user", "content": user},

@@ -1,7 +1,11 @@
 import json
 
+import pytest
+
 from app.core.config import settings
+from app.models.reputation import ReputationMention
 from app.services import ai
+from app.services.reputation import analyze_sentiment, extract_topics
 
 API = "/api/v1/ai"
 
@@ -37,11 +41,27 @@ def test_ai_insights_only_sends_redacted_workspace_signals_and_keeps_valid_citat
             "consent_internal": True,
         },
     )
-    mention = client.post("/api/v1/reputation/mentions", json={
-        "content": "Terrible support and rude staff.",
-        "kind": "review",
-        "rating": 1,
-    }).json()
+    org_id = client.get("/api/v1/workspace").json()["id"]
+    content = "Terrible support and rude staff."
+    sentiment, score = analyze_sentiment(content)
+    with client.test_session() as db:
+        mention_row = ReputationMention(
+            organization_id=org_id,
+            provider="google",
+            external_id="google:test-review",
+            kind="review",
+            author_name="Test Customer",
+            content=content,
+            rating=1,
+            sentiment=sentiment,
+            sentiment_score=score,
+            topics=extract_topics(content),
+            status="new",
+        )
+        db.add(mention_row)
+        db.commit()
+        db.refresh(mention_row)
+        mention = {"id": mention_row.id}
     submission_id = client.get("/api/v1/responses").json()["items"][0]["id"]
 
     monkeypatch.setattr(settings, "LLM_PROVIDER", "grok")
@@ -86,13 +106,95 @@ def test_ai_insights_only_sends_redacted_workspace_signals_and_keeps_valid_citat
     assert "Terrible support" in prompt
 
 
+def test_ai_groq_provider_uses_openai_compatible_endpoint(monkeypatch):
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "groq")
+    monkeypatch.setattr(settings, "LLM_API_KEY", "groq-key")
+    monkeypatch.setattr(settings, "LLM_MODEL", "llama-3.3-70b-versatile")
+    monkeypatch.setattr(settings, "LLM_BASE_URL", None)
+    assert ai.llm_status() == {
+        "configured": True,
+        "provider": "groq",
+        "model": "llama-3.3-70b-versatile",
+    }
+    captured = {}
+
+    class FakeResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": "{\"summary\": \"ok\"}"}}]}
+
+    def fake_post(url, headers, json, timeout):
+        captured.update(url=url, headers=headers, json=json, timeout=timeout)
+        return FakeResponse()
+
+    monkeypatch.setattr(ai.requests, "post", fake_post)
+    result = ai.provider_request([{"role": "user", "content": "Return JSON"}])
+    assert result == "{\"summary\": \"ok\"}"
+    assert captured["url"] == "https://api.groq.com/openai/v1/chat/completions"
+    assert captured["headers"]["Authorization"] == "Bearer groq-key"
+    assert captured["json"]["model"] == "llama-3.3-70b-versatile"
+
+
+def test_ai_groq_rate_limit_and_bad_key_return_clear_errors(monkeypatch):
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "groq")
+    monkeypatch.setattr(settings, "LLM_API_KEY", "groq-key")
+    monkeypatch.setattr(settings, "LLM_MODEL", "llama-3.3-70b-versatile")
+    monkeypatch.setattr(settings, "LLM_BASE_URL", None)
+
+    class FakeResponse:
+        def __init__(self, status_code):
+            self.status_code = status_code
+
+    for code, expected in ((429, "rate limiting"), (401, "API key")):
+        monkeypatch.setattr(ai.requests, "post", lambda *a, _code=code, **k: FakeResponse(_code))
+        with pytest.raises(ai.LLMError) as exc:
+            ai.provider_request([{"role": "user", "content": "Return JSON"}])
+        assert expected in str(exc.value)
+
+
+def test_ai_insights_with_no_signals_does_not_call_the_provider(make_client, monkeypatch):
+    client = make_client("ai-empty@example.com")
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "groq")
+    monkeypatch.setattr(settings, "LLM_API_KEY", "groq-key")
+    monkeypatch.setattr(settings, "LLM_MODEL", "llama-3.3-70b-versatile")
+    monkeypatch.setattr(settings, "LLM_BASE_URL", None)
+
+    def fail(messages):
+        raise AssertionError("provider should not be called without signals")
+
+    monkeypatch.setattr(ai, "provider_request", fail)
+    response = client.post(f"{API}/insights")
+    assert response.status_code == 422
+    assert "no written feedback" in response.json()["detail"]
+
+
 def test_ai_provider_failure_returns_a_safe_error(make_client, monkeypatch):
     client = make_client("ai-provider-error@example.com")
     monkeypatch.setattr(settings, "LLM_PROVIDER", "openai")
     monkeypatch.setattr(settings, "LLM_API_KEY", "test-key")
     monkeypatch.setattr(settings, "LLM_MODEL", "test-model")
     monkeypatch.setattr(settings, "LLM_BASE_URL", None)
-    client.post("/api/v1/reputation/mentions", json={"content": "Great service, friendly staff."})
+    org_id = client.get("/api/v1/workspace").json()["id"]
+    content = "Great service, friendly staff."
+    sentiment, score = analyze_sentiment(content)
+    with client.test_session() as db:
+        db.add(ReputationMention(
+            organization_id=org_id,
+            provider="x",
+            external_id="x:test-mention",
+            kind="mention",
+            author_name="Test Customer",
+            content=content,
+            sentiment=sentiment,
+            sentiment_score=score,
+            topics=extract_topics(content),
+            status="new",
+        ))
+        db.commit()
 
     def fail(messages):
         raise ai.LLMError("The AI provider could not complete this request.")

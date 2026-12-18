@@ -16,6 +16,7 @@ def write_copy(brief: dict, channel: str) -> str:
         "x": f"{name}: {message[:200]} {{link}}",
         "linkedin": f"We are pleased to share {name}.\n\n{message}{when}\n\n{action}: {{link}}",
         "instagram": f"{name} ✨\n\n{message}{when}\n\n{action}: link in bio",
+        "google": f"{name}\n\n{message}{when}\n\n{action}: {{link}}",
         "poster": message[:160],
     }
     return templates[channel]

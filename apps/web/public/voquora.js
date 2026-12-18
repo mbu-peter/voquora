@@ -22,6 +22,7 @@
 
   function attributionValue(name) {
     var value = attribution[name];
+    if (!value && UTM_FIELDS.indexOf(name) !== -1) value = params.get(name);
     return value ? String(value).slice(0, 150) : null;
   }
 
@@ -328,6 +329,7 @@
         utm_source: attributionValue("utm_source"),
         utm_medium: attributionValue("utm_medium"),
         utm_campaign: attributionValue("utm_campaign"),
+        utm_content: attributionValue("utm_content"),
         consent_to_contact: consent.checked,
         widget_id: widget.id,
         website: trap.value

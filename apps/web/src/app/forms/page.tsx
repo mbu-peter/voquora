@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Copy, ExternalLink, Pencil, Sparkles } from "lucide-react";
+import { Copy, ExternalLink, Pencil, Share2, Sparkles } from "lucide-react";
 
 import ProtectedRoute from "@/components/auth/protected-route";
+import { ShareFormDialog } from "@/components/forms/share-dialog";
 import { Studio } from "@/components/forms/studio";
 import { TemplateGallery } from "@/components/forms/template-gallery";
 import { AppHeader } from "@/components/layout/app-header";
@@ -11,6 +12,7 @@ import { AppSidebar } from "@/components/layout/app-sidebar";
 import { Template } from "@/lib/form-templates";
 import { Form, listForms, setFormStatus } from "@/lib/forms";
 import { listProjects, Project } from "@/lib/projects";
+import { listConnections, type SocialConnection } from "@/lib/reputation";
 
 const badge = { draft: "bg-amber-100 text-amber-900", published: "bg-emerald-100 text-emerald-900", closed: "bg-stone-200 text-stone-700" };
 const action = "inline-flex items-center gap-1.5 rounded-full border border-[#d9dbd3] px-3 py-1.5 text-xs font-medium hover:bg-[#f4f5f1]";
@@ -18,20 +20,27 @@ const action = "inline-flex items-center gap-1.5 rounded-full border border-[#d9
 function Forms() {
   const [forms, setForms] = useState<Form[] | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [connections, setConnections] = useState<SocialConnection[]>([]);
   const [gallery, setGallery] = useState(() => typeof window !== "undefined" && window.location.search.includes("project="));
   const [studio, setStudio] = useState<{ form?: Form; template?: Template } | null>(null);
+  const [shareId, setShareId] = useState<number | null>(null);
   const [filter, setFilter] = useState("All");
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
     listForms().then(setForms).catch((e) => setNotice(e.message));
     listProjects().then(setProjects).catch((e) => setNotice(e.message));
+    listConnections().then((result) => setConnections(result.items)).catch(() => setConnections([]));
   }, []);
 
   function saved(form: Form) {
     setForms((all) => [form, ...(all ?? []).filter((f) => f.id !== form.id)].sort((a, b) => b.id - a.id));
     setStudio(null);
     setNotice("Draft saved. Publish it when you are ready.");
+  }
+
+  function updated(form: Form) {
+    setForms((all) => (all ?? []).map((f) => (f.id === form.id ? { ...f, ...form, responses: f.responses } : f)));
   }
 
   async function update(form: Form, status: "published" | "closed") {
@@ -54,6 +63,7 @@ function Forms() {
   }
 
   const shown = forms?.filter((f) => filter === "All" || f.status === filter.toLowerCase());
+  const sharing = forms?.find((f) => f.id === shareId) ?? null;
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-6 px-5 py-9">
@@ -91,17 +101,29 @@ function Forms() {
               <p className="text-[11px] font-semibold text-[#8a8f89] uppercase">{form.kind}</p>
               <h2 className="truncate font-serif text-xl">{form.title}</h2>
               <p className="truncate text-xs text-[#8a8f89]">{projects.find((p) => p.id === form.project_id)?.name}</p>
+              {form.status === "published" && (form.shares?.some((share) => share.status === "published")) && (
+                <p className="mt-1 truncate text-[11px] text-[#676d67]">
+                  Shared on {form.shares.filter((share) => share.status === "published").map((share) => share.connection_name).join(", ")}
+                </p>
+              )}
               <div className="mt-4 flex flex-wrap gap-2">
-                {form.status === "published" ? (
+                {form.status === "published" || form.status === "closed" ? (
                   <>
+                    {form.status === "published" && (
+                      <button onClick={() => setShareId(form.id)} className={`${action} !border-[#29483d] !bg-[#29483d] text-white`}><Share2 size={13} /> Share</button>
+                    )}
                     <button onClick={() => copy(form)} className={action}><Copy size={13} /> Copy link</button>
                     <a href={`/f/${form.public_token}`} target="_blank" rel="noreferrer" className={action}><ExternalLink size={13} /> Open</a>
-                    <button onClick={() => update(form, "closed")} className={action}>Close</button>
+                    {form.status === "published" ? (
+                      <button onClick={() => update(form, "closed")} className={action}>Close</button>
+                    ) : (
+                      <button onClick={() => update(form, "published")} className={action}>Reopen</button>
+                    )}
                   </>
                 ) : (
                   <>
-                    {form.status === "draft" && <button onClick={() => setStudio({ form })} className={action}><Pencil size={13} /> Edit</button>}
-                    <button onClick={() => update(form, "published")} className={`${action} !border-[#29483d] !bg-[#29483d] text-white`}>{form.status === "closed" ? "Reopen" : "Publish"}</button>
+                    <button onClick={() => setStudio({ form })} className={action}><Pencil size={13} /> Edit</button>
+                    <button onClick={() => update(form, "published")} className={`${action} !border-[#29483d] !bg-[#29483d] text-white`}>Publish</button>
                   </>
                 )}
               </div>
@@ -120,6 +142,14 @@ function Forms() {
         />
       )}
       {studio && <Studio form={studio.form} template={studio.template} projects={projects} onSaved={saved} onCancel={() => setStudio(null)} />}
+      {sharing && (
+        <ShareFormDialog
+          form={sharing}
+          connections={connections}
+          onClose={() => setShareId(null)}
+          onUpdated={updated}
+        />
+      )}
     </div>
   );
 }

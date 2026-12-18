@@ -6,6 +6,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     String,
+    Text,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -30,6 +31,18 @@ class WorkspaceSettings(Base):
 
     industry: Mapped[str | None] = mapped_column(
         String(100), nullable=True
+    )
+
+    business_description: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )
+
+    target_audience: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )
+
+    offerings: Mapped[str | None] = mapped_column(
+        Text, nullable=True
     )
 
     timezone: Mapped[str] = mapped_column(

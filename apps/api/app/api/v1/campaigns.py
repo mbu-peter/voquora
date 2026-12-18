@@ -1,22 +1,51 @@
 import secrets
-from datetime import date
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.api.v1.projects import can_write
+from app.api.v1.responses import as_utc
 from app.core.dependencies import get_current_membership
 from app.db.database import get_db
-from app.models.campaign import Campaign, CampaignLink
-from app.models.form import FeedbackForm, FeedbackSubmission
+from app.models.campaign import Campaign, CampaignLink, CampaignSocialAccount
+from app.models.form import FeedbackForm
 from app.models.membership import OrganizationMember
+from app.models.reputation import ReputationMention, SocialConnection
+from app.services.business_profile import load_profile
+from app.services.campaign_metrics import (
+    campaign_status as status_of,
+    live_link_stats,
+)
+from app.services.campaign_publishing import (
+    publication_data,
+    publish_campaign,
+)
 from app.services.copywriter import write_copy
+from app.services.social_connections import connection_data
 
 router = APIRouter(tags=["Campaigns"])
-Channel = Literal["whatsapp", "email", "sms", "facebook", "x", "linkedin", "instagram", "poster"]
+Channel = Literal[
+    "whatsapp",
+    "email",
+    "sms",
+    "facebook",
+    "x",
+    "linkedin",
+    "instagram",
+    "google",
+    "poster",
+]
+PROVIDER_CHANNELS = {
+    "facebook": "facebook",
+    "instagram": "instagram",
+    "x": "x",
+    "linkedin": "linkedin",
+    "google": "google",
+}
 
 
 class Brief(BaseModel):
@@ -32,6 +61,7 @@ class Brief(BaseModel):
     style: Literal["editorial", "bold", "quote"] = "editorial"
     cta_label: str = Field(default="Learn more", min_length=2, max_length=40)
     cta_url: str = Field(default="", max_length=500, pattern=r"^(https?://\S+)?$")
+    media_url: str = Field(default="", max_length=500, pattern=r"^(https?://\S+)?$")
     form_id: int | None = None
 
     @model_validator(mode="after")
@@ -42,32 +72,173 @@ class Brief(BaseModel):
 
 
 class CampaignCreate(Brief):
-    channels: list[Channel] = Field(min_length=1)
+    channels: list[Channel] = Field(default_factory=list)
+    connection_ids: list[int] = Field(default_factory=list, max_length=30)
 
 
-def status_of(brief: dict) -> str:
-    today = date.today().isoformat()
-    if brief["ends"] and brief["ends"] < today:
-        return "ended"
-    return "scheduled" if brief["starts"] and brief["starts"] > today else "live"
+def campaign_connections(db: Session, campaign: Campaign) -> list[SocialConnection]:
+    """Connected social accounts selected as channels for this campaign."""
+    linked = (
+        db.query(SocialConnection)
+        .join(
+            CampaignSocialAccount,
+            CampaignSocialAccount.connection_id == SocialConnection.id,
+        )
+        .filter(
+            CampaignSocialAccount.campaign_id == campaign.id,
+            SocialConnection.organization_id == campaign.organization_id,
+        )
+        .order_by(SocialConnection.id)
+        .all()
+    )
+    # Include connections linked by the legacy single-campaign column.
+    direct = (
+        db.query(SocialConnection)
+        .filter(
+            SocialConnection.organization_id == campaign.organization_id,
+            SocialConnection.campaign_id == campaign.id,
+        )
+        .order_by(SocialConnection.id)
+        .all()
+    )
+    merged = {item.id: item for item in [*linked, *direct]}
+    return sorted(merged.values(), key=lambda item: item.id)
+
+
+def campaign_social_metrics(
+    db: Session, campaign: Campaign, connections: list[SocialConnection]
+) -> dict:
+    """Summarize real mentions/comments/reviews from the campaign's channels."""
+    query = db.query(ReputationMention).filter(
+        ReputationMention.organization_id == campaign.organization_id
+    )
+    connection_ids = [item.id for item in connections]
+    if connection_ids:
+        query = query.filter(
+            or_(
+                ReputationMention.connection_id.in_(connection_ids),
+                ReputationMention.campaign_id == campaign.id,
+            )
+        )
+    else:
+        query = query.filter(ReputationMention.campaign_id == campaign.id)
+
+    brief = campaign.brief or {}
+    try:
+        starts = date.fromisoformat(brief["starts"]) if brief.get("starts") else None
+    except (TypeError, ValueError):
+        starts = None
+    try:
+        ends = date.fromisoformat(brief["ends"]) if brief.get("ends") else None
+    except (TypeError, ValueError):
+        ends = None
+    if starts is not None:
+        query = query.filter(
+            ReputationMention.published_at
+            >= datetime.combine(starts, time.min, tzinfo=timezone.utc)
+        )
+    elif campaign.created_at is not None:
+        created = campaign.created_at
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        query = query.filter(ReputationMention.published_at >= created)
+    if ends is not None:
+        query = query.filter(
+            ReputationMention.published_at
+            < datetime.combine(
+                ends + timedelta(days=1), time.min, tzinfo=timezone.utc
+            )
+        )
+
+    sentiment_rows = (
+        query.with_entities(ReputationMention.sentiment, func.count(ReputationMention.id))
+        .group_by(ReputationMention.sentiment)
+        .all()
+    )
+    sentiment = {name: int(count) for name, count in sentiment_rows}
+    provider_rows = (
+        query.with_entities(ReputationMention.provider, func.count(ReputationMention.id))
+        .group_by(ReputationMention.provider)
+        .all()
+    )
+    total = sum(sentiment.values())
+    new_count = query.filter(ReputationMention.status == "new").count()
+    latest = (
+        query.order_by(ReputationMention.published_at.desc(), ReputationMention.id.desc())
+        .limit(5)
+        .all()
+    )
+    return {
+        "total": total,
+        "new": new_count,
+        "positive": sentiment.get("positive", 0),
+        "neutral": sentiment.get("neutral", 0),
+        "negative": sentiment.get("negative", 0),
+        "by_provider": [
+            {"provider": provider, "count": int(count)}
+            for provider, count in provider_rows
+        ],
+        "latest": [
+            {
+                "id": row.id,
+                "provider": row.provider,
+                "kind": row.kind,
+                "author_name": row.author_name,
+                "author_handle": row.author_handle,
+                "content": row.content,
+                "url": row.url,
+                "rating": row.rating,
+                "sentiment": row.sentiment,
+                "status": row.status,
+                "published_at": as_utc(row.published_at),
+            }
+            for row in latest
+        ],
+    }
 
 
 def campaign_data(campaign: Campaign, db: Session) -> dict:
-    counts = dict(
-        db.query(FeedbackSubmission.link_id, func.count())
-        .filter(FeedbackSubmission.link_id.in_([link.id for link in campaign.links]))
-        .group_by(FeedbackSubmission.link_id)
+    stats = live_link_stats(db, campaign.organization_id, campaign.links)
+    connections = campaign_connections(db, campaign)
+    publication_rows = {
+        row.connection_id: row
+        for row in db.query(CampaignSocialAccount)
+        .filter_by(campaign_id=campaign.id)
         .all()
-    )
+    }
+    social_accounts = [
+        {
+            **connection_data(item),
+            "publication": publication_data(publication_rows.get(item.id)),
+        }
+        for item in connections
+    ]
+    engagement = {"likes": 0, "comments": 0, "shares": 0, "impressions": 0}
+    for item in social_accounts:
+        metrics = item["publication"]["metrics"] or {}
+        for key in engagement:
+            try:
+                engagement[key] += int(metrics.get(key) or 0)
+            except (TypeError, ValueError):
+                continue
     return {
         "id": campaign.id,
         "brief": campaign.brief,
         "materials": campaign.materials,
         "status": status_of(campaign.brief),
         "links": [
-            {"channel": l.channel, "metrics": l.metrics or {}, "token": l.token, "visits": l.visits, "responses": counts.get(l.id, 0)}
-            for l in campaign.links
+            {
+                "channel": link.channel,
+                "token": link.token,
+                **stats[link.id],
+            }
+            for link in campaign.links
         ],
+        "social_accounts": social_accounts,
+        "social": {
+            **campaign_social_metrics(db, campaign, connections),
+            "engagement": engagement,
+        },
     }
 
 
@@ -98,8 +269,35 @@ def create_campaign(
     ).first():
         raise HTTPException(404, "Form not found.")
 
-    brief = data.model_dump(mode="json", exclude={"channels"})
+    brief = data.model_dump(mode="json", exclude={"channels", "connection_ids"})
+    if not brief.get("audience"):
+        profile = load_profile(db, membership.organization_id)
+        if profile["audience"]:
+            brief["audience"] = profile["audience"][:100]
+
+    connection_ids = list(dict.fromkeys(data.connection_ids))
+    connections: list[SocialConnection] = []
+    if connection_ids:
+        connections = (
+            db.query(SocialConnection)
+            .filter(
+                SocialConnection.organization_id == membership.organization_id,
+                SocialConnection.id.in_(connection_ids),
+            )
+            .order_by(SocialConnection.id)
+            .all()
+        )
+        if len(connections) != len(connection_ids):
+            raise HTTPException(404, "Connected account not found.")
+
     channels = list(dict.fromkeys(data.channels))
+    for connection in connections:
+        channel = PROVIDER_CHANNELS.get(connection.provider)
+        if channel and channel not in channels:
+            channels.append(channel)
+    if not channels:
+        raise HTTPException(422, "Choose at least one channel or connected account.")
+
     campaign = Campaign(
         organization_id=membership.organization_id,
         brief=brief,
@@ -107,7 +305,37 @@ def create_campaign(
         links=[CampaignLink(channel=c, token=secrets.token_urlsafe(12)) for c in channels],
     )
     db.add(campaign)
+    db.flush()
+    for connection in connections:
+        db.add(
+            CampaignSocialAccount(
+                campaign_id=campaign.id,
+                connection_id=connection.id,
+                status="pending",
+            )
+        )
     db.commit()
+    if connections and status_of(brief) == "live":
+        publish_campaign(db, campaign, connections)
+    db.refresh(campaign)
+    return campaign_data(campaign, db)
+
+
+@router.post("/campaigns/{campaign_id}/publish")
+def publish_campaign_now(
+    campaign_id: int,
+    force: bool = Query(default=False),
+    membership: OrganizationMember = Depends(can_write),
+    db: Session = Depends(get_db),
+):
+    campaign = find(campaign_id, membership.organization_id, db)
+    connections = campaign_connections(db, campaign)
+    if not connections:
+        raise HTTPException(
+            422, "Choose at least one connected social account for this campaign."
+        )
+    publish_campaign(db, campaign, connections, force=force)
+    db.refresh(campaign)
     return campaign_data(campaign, db)
 
 
@@ -126,38 +354,22 @@ def save_materials(
     return campaign_data(campaign, db)
 
 
-class Metrics(BaseModel):
-    reach: int = Field(default=0, ge=0, le=1_000_000_000)
-    likes: int = Field(default=0, ge=0, le=1_000_000_000)
-    comments: int = Field(default=0, ge=0, le=1_000_000_000)
-    shares: int = Field(default=0, ge=0, le=1_000_000_000)
-    negative: int = Field(default=0, ge=0, le=1_000_000_000)
-
-
-@router.put("/campaigns/{campaign_id}/channels/{channel}/metrics")
-def save_metrics(
-    campaign_id: int,
-    channel: Channel,
-    data: Metrics,
-    membership: OrganizationMember = Depends(can_write),
-    db: Session = Depends(get_db),
-):
-    campaign = find(campaign_id, membership.organization_id, db)
-    link = next((l for l in campaign.links if l.channel == channel), None)
-    if link is None:
-        raise HTTPException(404, "Channel not found.")
-    link.metrics = data.model_dump()
-    db.commit()
-    return campaign_data(campaign, db)
-
-
 @router.delete("/campaigns/{campaign_id}", status_code=204)
 def delete_campaign(
     campaign_id: int,
     membership: OrganizationMember = Depends(can_write),
     db: Session = Depends(get_db),
 ):
-    db.delete(find(campaign_id, membership.organization_id, db))
+    campaign = find(campaign_id, membership.organization_id, db)
+    db.query(CampaignSocialAccount).filter_by(campaign_id=campaign.id).delete()
+    db.query(ReputationMention).filter_by(campaign_id=campaign.id).update(
+        {"campaign_id": None}, synchronize_session=False
+    )
+    db.query(SocialConnection).filter(
+        SocialConnection.organization_id == membership.organization_id,
+        SocialConnection.campaign_id == campaign.id,
+    ).update({"campaign_id": None}, synchronize_session=False)
+    db.delete(campaign)
     db.commit()
 
 
@@ -177,5 +389,6 @@ def visit(token: str, db: Session = Depends(get_db)):
     return {
         "brief": campaign.brief,
         "status": status,
+        "channel": link.channel,
         "form_token": form.public_token if form and form.status == "published" else None,
     }

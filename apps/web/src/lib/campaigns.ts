@@ -1,16 +1,76 @@
 import { request } from "@/lib/auth";
+import type { SocialConnection } from "@/lib/reputation";
 
 export const goals = ["Product launch", "Event", "Offer", "Occasion", "Feedback drive"];
 export const channels: Record<string, string> = {
   whatsapp: "WhatsApp", email: "Email", sms: "SMS", facebook: "Facebook",
-  x: "X", linkedin: "LinkedIn", instagram: "Instagram", poster: "Poster & QR",
+  x: "X", linkedin: "LinkedIn", instagram: "Instagram",
+  google: "Google Business Profile", poster: "Poster & QR",
 };
+export const socialChannelKeys = ["facebook", "instagram", "x", "linkedin", "google"];
 
 export interface Brief {
   name: string; goal: string; message: string; audience: string;
   starts: string | null; ends: string | null; color: string;
   style?: "editorial" | "bold" | "quote";
-  cta_label: string; cta_url: string; form_id: number | null;
+  cta_label: string; cta_url: string; media_url?: string; form_id: number | null;
+}
+
+export interface CampaignLinkStats {
+  channel: string;
+  token: string;
+  visits: number;
+  cta_clicks: number;
+  form_views: number;
+  form_starts: number;
+  responses: number;
+  leads: number;
+}
+
+export interface CampaignSocialMention {
+  id: number;
+  provider: string;
+  kind: string;
+  author_name: string | null;
+  author_handle: string | null;
+  content: string;
+  url: string | null;
+  rating: number | null;
+  sentiment: string;
+  status: string;
+  published_at: string;
+}
+
+export interface CampaignSocialMetrics {
+  likes: number;
+  comments: number;
+  shares: number;
+  impressions: number;
+}
+
+export interface CampaignPublication {
+  status: "pending" | "published" | "failed" | string;
+  external_post_id: string | null;
+  post_url: string | null;
+  published_at: string | null;
+  last_synced_at: string | null;
+  last_error: string | null;
+  metrics: Partial<CampaignSocialMetrics> & Record<string, number | undefined>;
+}
+
+export interface CampaignSocialAccount extends SocialConnection {
+  publication: CampaignPublication;
+}
+
+export interface CampaignSocialResults {
+  total: number;
+  new: number;
+  positive: number;
+  neutral: number;
+  negative: number;
+  by_provider: { provider: string; count: number }[];
+  latest: CampaignSocialMention[];
+  engagement: CampaignSocialMetrics;
 }
 
 export interface Campaign {
@@ -18,16 +78,21 @@ export interface Campaign {
   brief: Brief;
   status: "scheduled" | "live" | "ended";
   materials: Record<string, string>;
-  links: { metrics: Record<string, number>; channel: string; token: string; visits: number; responses: number }[];
+  links: CampaignLinkStats[];
+  social_accounts: CampaignSocialAccount[];
+  social: CampaignSocialResults;
 }
-
-export const saveMetrics = (id: number, channel: string, data: Record<string, number>) =>
-  request<Campaign>(`/campaigns/${id}/channels/${channel}/metrics`, { method: "PUT", body: JSON.stringify(data) });
 
 export const listCampaigns = () => request<Campaign[]>("/campaigns");
 
-export const createCampaign = (data: Brief & { channels: string[] }) =>
-  request<Campaign>("/campaigns", { method: "POST", body: JSON.stringify(data) });
+export const createCampaign = (
+  data: Brief & { channels: string[]; connection_ids?: number[] },
+) => request<Campaign>("/campaigns", { method: "POST", body: JSON.stringify(data) });
+
+export const publishCampaign = (id: number, force = false) =>
+  request<Campaign>(`/campaigns/${id}/publish${force ? "?force=true" : ""}`, {
+    method: "POST",
+  });
 
 export const saveMaterial = (id: number, channel: string, text: string) =>
   request<Campaign>(`/campaigns/${id}/materials`, { method: "PUT", body: JSON.stringify({ [channel]: text }) });

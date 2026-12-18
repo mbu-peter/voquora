@@ -3,21 +3,69 @@ import { request } from "@/lib/auth";
 export type MentionSentiment = "positive" | "neutral" | "negative";
 export type MentionStatus = "new" | "reviewed" | "actioned" | "archived";
 export type MentionKind = "mention" | "review" | "comment";
+export type ConnectionStatus = "active" | "paused" | "error" | "reconnect";
 
-export interface ReputationSource {
+export interface SocialConnection {
   id: number;
-  provider: "bluesky" | string;
+  provider: string;
   name: string;
-  query: string;
+  handle: string | null;
+  external_account_id: string;
+  campaign_id: number | null;
   is_active: boolean;
+  needs_reconnect: boolean;
+  status: ConnectionStatus | string;
   last_synced_at: string | null;
   last_error: string | null;
+  scopes: string | null;
+  provider_metadata: Record<string, unknown>;
   created_at: string;
+}
+
+export interface AutomationInfo {
+  enabled: boolean;
+  interval_minutes: number;
+  last_synced_at: string | null;
+}
+
+export interface OAuthProviderInfo {
+  key: "meta" | "x" | "linkedin" | "google";
+  label: string;
+}
+
+export interface ConnectionsResponse {
+  items: SocialConnection[];
+  automation: AutomationInfo;
+}
+
+export interface ProvidersResponse {
+  providers: OAuthProviderInfo[];
+  automation: AutomationInfo;
+}
+
+export interface ConnectionSyncResult {
+  fetched: number;
+  added: number;
+  updated: number;
+  skipped?: boolean;
+  connection: SocialConnection;
+}
+
+export interface SyncAllResult {
+  connections: number;
+  synced: number;
+  failed: number;
+  fetched: number;
+  added: number;
+  updated: number;
+  errors: { connection_id: number; name: string; detail: string }[];
 }
 
 export interface ReputationMention {
   id: number;
   source_id: number | null;
+  connection_id: number | null;
+  campaign_id: number | null;
   provider: string;
   external_id: string;
   kind: MentionKind | string;
@@ -48,49 +96,53 @@ export interface ReputationSummary {
   positive: number;
   neutral: number;
   sources: number;
+  connections: number;
+  active_connections: number;
+  needs_reconnect: number;
   by_provider: { provider: string; count: number }[];
   last_synced_at: string | null;
 }
 
-export interface ManualMentionInput {
-  content: string;
-  author_name?: string | null;
-  author_handle?: string | null;
-  kind?: MentionKind;
-  rating?: number | null;
-  url?: string | null;
+const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
+export function oauthStartUrl(provider: string) {
+  return `${API_URL}/reputation/oauth/${provider}/start`;
 }
 
-export interface SyncResult {
-  fetched: number;
-  added: number;
-  updated: number;
-  source: ReputationSource;
+export function listConnectionProviders() {
+  return request<ProvidersResponse>("/reputation/providers");
 }
 
-export function listReputationSources() {
-  return request<ReputationSource[]>("/reputation/sources");
+export function listConnections() {
+  return request<ConnectionsResponse>("/reputation/connections");
 }
 
-export function createReputationSource(input: { provider: "bluesky"; name: string; query: string }) {
-  return request<ReputationSource>("/reputation/sources", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
-}
-
-export function updateReputationSource(
+export function updateConnection(
   id: number,
-  changes: Partial<Pick<ReputationSource, "name" | "query" | "is_active">>,
+  changes: { campaign_id?: number | null; is_active?: boolean },
 ) {
-  return request<ReputationSource>(`/reputation/sources/${id}`, {
+  return request<SocialConnection>(`/reputation/connections/${id}`, {
     method: "PATCH",
     body: JSON.stringify(changes),
   });
 }
 
-export function syncReputationSource(id: number) {
-  return request<SyncResult>(`/reputation/sources/${id}/sync`, { method: "POST" });
+export function syncConnection(id: number) {
+  return request<ConnectionSyncResult>(`/reputation/connections/${id}/sync`, {
+    method: "POST",
+  });
+}
+
+export function syncAllConnections() {
+  return request<SyncAllResult>("/reputation/connections/sync", {
+    method: "POST",
+  });
+}
+
+export function disconnectConnection(id: number) {
+  return request<{ disconnected: boolean }>(`/reputation/connections/${id}`, {
+    method: "DELETE",
+  });
 }
 
 export function getReputationSummary() {
@@ -100,24 +152,21 @@ export function getReputationSummary() {
 export function listReputationMentions(filters: {
   sentiment?: MentionSentiment;
   status?: MentionStatus;
+  provider?: string;
   q?: string;
+  campaign_id?: number;
   limit?: number;
   offset?: number;
 }) {
   const params = new URLSearchParams();
   if (filters.sentiment) params.set("sentiment", filters.sentiment);
   if (filters.status) params.set("status", filters.status);
+  if (filters.provider) params.set("provider", filters.provider);
   if (filters.q?.trim()) params.set("q", filters.q.trim());
+  if (filters.campaign_id) params.set("campaign_id", String(filters.campaign_id));
   params.set("limit", String(filters.limit ?? 50));
   params.set("offset", String(filters.offset ?? 0));
   return request<MentionList>(`/reputation/mentions?${params.toString()}`);
-}
-
-export function createManualMention(input: ManualMentionInput) {
-  return request<ReputationMention>("/reputation/mentions", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
 }
 
 export function updateMentionStatus(id: number, status: MentionStatus) {

@@ -7,6 +7,8 @@ export interface WebsiteProperty {
   tracking_key: string;
   is_active: boolean;
   created_at: string;
+  events_count: number;
+  last_event_at: string | null;
 }
 
 export function listWebsites() {

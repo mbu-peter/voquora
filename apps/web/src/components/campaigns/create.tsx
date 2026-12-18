@@ -1,11 +1,13 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import Link from "next/link";
 import { CalendarDays, Gift, MessageSquareHeart, Rocket, Tag } from "lucide-react";
 
 import { Artwork } from "@/components/campaigns/artwork";
-import { Brief, Campaign, channels, createCampaign, goals } from "@/lib/campaigns";
+import { Brief, Campaign, channels, createCampaign, goals, socialChannelKeys } from "@/lib/campaigns";
 import { Form } from "@/lib/forms";
+import type { SocialConnection } from "@/lib/reputation";
 
 const input = "w-full rounded-lg border border-[#d9dbd3] bg-white px-3 py-3 text-sm outline-none focus:border-[#29483d] focus:ring-2 focus:ring-[#29483d]/15";
 const tile = "cursor-pointer rounded-xl border border-[#d9dbd3] p-4 text-xs font-medium transition hover:border-[#29483d] has-checked:border-[#29483d] has-checked:bg-[#edf1ed] has-focus-visible:ring-2 has-focus-visible:ring-[#29483d]/40";
@@ -13,23 +15,70 @@ const icons = [Rocket, CalendarDays, Tag, Gift, MessageSquareHeart];
 const palette = ["#29483d", "#1d4ed8", "#6d28d9", "#be123c", "#b45309", "#1f2937"];
 const styles = ["editorial", "bold", "quote"] as const;
 const steps = ["The idea", "The look", "Channels"];
-const blank: Brief = { name: "", goal: goals[0], message: "", audience: "", starts: null, ends: null, color: palette[0], style: "editorial", cta_label: "Learn more", cta_url: "", form_id: null };
+const blank: Brief = { name: "", goal: goals[0], message: "", audience: "", starts: null, ends: null, color: palette[0], style: "editorial", cta_label: "Learn more", cta_url: "", media_url: "", form_id: null };
 
-export function CreateCampaign({ forms, by, onDone }: { forms: Form[]; by: string; onDone: (campaign?: Campaign) => void }) {
+export function CreateCampaign({
+  forms,
+  by,
+  connections,
+  onDone,
+}: {
+  forms: Form[];
+  by: string;
+  connections: SocialConnection[];
+  onDone: (campaign?: Campaign) => void;
+}) {
   const [brief, setBrief] = useState(blank);
   const [step, setStep] = useState(0);
-  const [selected, setSelected] = useState(["whatsapp", "instagram", "facebook", "poster"]);
+  const [selected, setSelected] = useState(["whatsapp", "poster"]);
+  const [selectedConnections, setSelectedConnections] = useState<number[]>([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const set = (patch: Partial<Brief>) => setBrief({ ...brief, ...patch });
 
+  const connectedProviders = new Set(connections.map((item) => item.provider));
+  const otherChannels = Object.entries(channels).filter(
+    ([key]) => !socialChannelKeys.includes(key) || !connectedProviders.has(key),
+  );
+  const includesInstagram = selectedConnections.some(
+    (id) => connections.find((item) => item.id === id)?.provider === "instagram",
+  );
+
+  function toggleConnection(connection: SocialConnection) {
+    const wasSelected = selectedConnections.includes(connection.id);
+    const nextConnections = wasSelected
+      ? selectedConnections.filter((id) => id !== connection.id)
+      : [...selectedConnections, connection.id];
+    setSelectedConnections(nextConnections);
+    const channel = connection.provider;
+    if (!wasSelected) {
+      if (!selected.includes(channel)) setSelected([...selected, channel]);
+      return;
+    }
+    const stillUsed = nextConnections.some(
+      (id) => connections.find((item) => item.id === id)?.provider === channel,
+    );
+    if (!stillUsed) setSelected(selected.filter((key) => key !== channel));
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (step < 2) return setStep(step + 1);
+    if (!selected.length && !selectedConnections.length) {
+      setError("Choose at least one channel or connected account.");
+      return;
+    }
     setSaving(true);
     setError("");
     try {
-      onDone(await createCampaign({ ...brief, channels: selected }));
+      const chosenChannels = Array.from(new Set(selected));
+      onDone(
+        await createCampaign({
+          ...brief,
+          channels: chosenChannels,
+          connection_ids: selectedConnections,
+        }),
+      );
     } catch (e) {
       setError((e as Error).message);
       setSaving(false);
@@ -92,18 +141,70 @@ export function CreateCampaign({ forms, by, onDone }: { forms: Form[]; by: strin
 
         {step === 2 && (
           <>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {Object.entries(channels).map(([key, label]) => (
-                <label key={key} className={tile}>
-                  <input type="checkbox" className="sr-only" checked={selected.includes(key)} onChange={() => setSelected(selected.includes(key) ? selected.filter((c) => c !== key) : [...selected, key])} />
-                  {label}
-                </label>
-              ))}
+            <div>
+              <p className="text-sm font-semibold text-[#202923]">Where do you want to send this promotion?</p>
+              <p className="mt-1 text-xs leading-5 text-[#676d67]">
+                Pick the connected accounts and channels for this campaign. Voquora sends it through the accounts you choose, then collects the resulting comments, mentions, reviews and engagement automatically.
+              </p>
+            </div>
+            {connections.length > 0 ? (
+              <div>
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#8a8f89]">Your connected accounts</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {connections.map((connection) => {
+                    const available = connection.is_active && !connection.needs_reconnect;
+                    return (
+                      <label key={connection.id} className={`${tile} flex items-start gap-3 ${available ? "" : "cursor-not-allowed opacity-60"}`}>
+                        <input
+                          type="checkbox"
+                          className="sr-only"
+                          disabled={!available}
+                          checked={selectedConnections.includes(connection.id)}
+                          onChange={() => toggleConnection(connection)}
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-semibold text-[#202923]">{connection.name}</span>
+                          <span className="mt-0.5 block text-[11px] font-normal text-[#7a817a]">
+                            {channels[connection.provider] ?? connection.provider}
+                            {connection.handle ? ` · ${connection.handle}` : ""}
+                            {available ? "" : " · reconnect needed"}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-[#d9dbd3] bg-[#fafbf8] p-4 text-xs leading-5 text-[#676d67]">
+                No social accounts connected yet.{" "}
+                <Link href="/reputation" className="font-semibold text-[#29483d] underline">
+                  Connect your socials
+                </Link>{" "}
+                once and they will appear here so you can send campaigns through them and see their results automatically.
+              </div>
+            )}
+            <div>
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#8a8f89]">Other channels</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {otherChannels.map(([key, label]) => (
+                  <label key={key} className={tile}>
+                    <input type="checkbox" className="sr-only" checked={selected.includes(key)} onChange={() => setSelected(selected.includes(key) ? selected.filter((c) => c !== key) : [...selected, key])} />
+                    {label}
+                  </label>
+                ))}
+              </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <input required minLength={2} maxLength={40} aria-label="Button text" placeholder="Button text" value={brief.cta_label} onChange={(e) => set({ cta_label: e.target.value })} className={input} />
               <input type="url" maxLength={500} placeholder="Button link (https://…)" value={brief.cta_url} onChange={(e) => set({ cta_url: e.target.value })} className={input} />
             </div>
+            {includesInstagram && (
+              <label className="block text-xs text-[#5f675f]">
+                Public image URL (optional — required to publish an Instagram post)
+                <input type="url" maxLength={500} placeholder="https://example.com/poster.png" value={brief.media_url ?? ""} onChange={(e) => set({ media_url: e.target.value })} className={`${input} mt-1`} />
+              </label>
+            )}
             <select aria-label="Feedback form" value={brief.form_id ?? ""} onChange={(e) => set({ form_id: Number(e.target.value) || null })} className={input}>
               <option value="">No feedback form</option>
               {forms.map((f) => <option key={f.id} value={f.id}>Attach form: {f.title} ({f.status})</option>)}
@@ -117,7 +218,7 @@ export function CreateCampaign({ forms, by, onDone }: { forms: Form[]; by: strin
           <button type="button" onClick={() => (step ? setStep(step - 1) : onDone())} className="rounded-lg border border-[#d9dbd3] px-4 py-2.5 text-xs font-medium">
             {step ? "Back" : "Cancel"}
           </button>
-          <button disabled={saving || (step === 2 && !selected.length)} className="ml-auto rounded-lg bg-[#29483d] px-5 py-2.5 text-[13px] font-medium text-white hover:bg-[#203a31] disabled:opacity-50">
+          <button disabled={saving || (step === 2 && !selected.length && !selectedConnections.length)} className="ml-auto rounded-lg bg-[#29483d] px-5 py-2.5 text-[13px] font-medium text-white hover:bg-[#203a31] disabled:opacity-50">
             {step < 2 ? "Continue" : saving ? "Creating..." : "Create campaign"}
           </button>
         </div>

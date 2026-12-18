@@ -55,6 +55,34 @@ def test_website_registration_and_event_analytics(make_client):
     assert other.get(f"{API}/website-analytics").json()["page_views"] == 0
 
 
+def test_website_list_reports_real_event_activity_per_workspace(make_client):
+    owner = make_client("website-activity-owner@example.com")
+    other = make_client("website-activity-other@example.com")
+    item = website(owner)
+    other_item = website(other, "other-example.com")
+
+    before = owner.get(f"{API}/websites").json()[0]
+    assert before["events_count"] == 0
+    assert before["last_event_at"] is None
+
+    response = owner.post(
+        f"{API}/public/website-events/{item['tracking_key']}",
+        content=json.dumps(event_payload()),
+        headers={"Origin": "https://example.com", "Content-Type": "text/plain"},
+    )
+    assert response.status_code == 204
+
+    after = owner.get(f"{API}/websites").json()[0]
+    assert after["events_count"] == 1
+    assert after["last_event_at"] is not None
+    assert after["last_event_at"].endswith(("Z", "+00:00"))
+
+    untouched = other.get(f"{API}/websites").json()
+    assert [row["id"] for row in untouched] == [other_item["id"]]
+    assert untouched[0]["events_count"] == 0
+    assert untouched[0]["last_event_at"] is None
+
+
 def test_website_event_rejects_unregistered_origin(make_client):
     client = make_client("origin-owner@example.com")
     item = website(client)

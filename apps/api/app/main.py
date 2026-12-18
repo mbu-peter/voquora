@@ -1,3 +1,6 @@
+import asyncio
+from contextlib import asynccontextmanager, suppress
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -14,11 +17,29 @@ from app.api.v1.websites import router as websites_router
 from app.api.v1.reputation import router as reputation_router
 from app.api.v1.notifications import router as notifications_router
 from app.api.v1.ai import router as ai_router
+from app.core.config import settings
+from app.services.social_scheduler import social_sync_loop
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    task = None
+    if settings.SOCIAL_SYNC_INTERVAL_MINUTES > 0:
+        task = asyncio.create_task(social_sync_loop())
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
 
 app = FastAPI(
     title="Voquora API",
     description="Business Intelligence for Customer Experience and Growth",
-    version="1.1.0",
+    version="1.2.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(

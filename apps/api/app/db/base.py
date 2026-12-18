@@ -6,14 +6,19 @@ from app.models.membership import OrganizationMember
 from app.models.settings import WorkspaceSettings
 from app.models.project import Project
 from app.models.user_identity import UserIdentity
-from app.models.form import FeedbackForm, FeedbackSubmission
-from app.models.campaign import Campaign, CampaignLink
+from app.models.form import FeedbackForm, FeedbackSubmission, FormShare
+from app.models.campaign import Campaign, CampaignLink, CampaignSocialAccount
 from app.models.event import Event
 from app.models.studio import ContentAsset
 from app.models.website import WebsiteProperty, WebsiteEvent
 from app.models.lead import Lead
 from app.models.website_widget import WebsiteWidget
-from app.models.reputation import ReputationMention, ReputationSource
+from app.models.reputation import (
+    OAuthState,
+    ReputationMention,
+    ReputationSource,
+    SocialConnection,
+)
 from app.models.notification import Notification
 
 __all__ = [
@@ -26,8 +31,10 @@ __all__ = [
     "UserIdentity",
     "FeedbackForm",
     "FeedbackSubmission",
+    "FormShare",
     "Campaign",
     "CampaignLink",
+    "CampaignSocialAccount",
     "Event",
     "ContentAsset",
     "WebsiteProperty",
@@ -36,5 +43,7 @@ __all__ = [
     "WebsiteWidget",
     "ReputationSource",
     "ReputationMention",
+    "SocialConnection",
+    "OAuthState",
     "Notification",
 ]

@@ -61,3 +61,51 @@ def test_project_details_and_team(make_client):
     url = f"{API}/projects/{project['id']}"
     assert client.patch(url, json={"details": {**details, "ends": "2026-01-01"}}).status_code == 422
     assert client.patch(url, json={"status": "archived"}).json()["details"]["client"] == "Acme"
+
+
+def test_business_profile_drives_overview_actions_and_campaign_audience(make_client):
+    owner, other = make_client("profile-owner@example.com"), make_client("profile-other@example.com")
+    empty = owner.get(f"{API}/workspace/profile").json()
+    assert empty["complete"] is False
+    assert empty["description"] == ""
+
+    overview = owner.get(f"{API}/overview").json()
+    assert overview["business"]["complete"] is False
+    assert any(action["title"] == "Describe your business" for action in overview["actions"])
+
+    profile = owner.put(
+        f"{API}/workspace/profile",
+        json={
+            "description": "  A neighbourhood coffee roastery and cafe. ",
+            "industry": "Hospitality",
+            "audience": "Remote workers and local coffee lovers",
+            "offerings": "Espresso, pour-over and wholesale beans",
+            "website": "https://example.com",
+        },
+    )
+    assert profile.status_code == 200, profile.text
+    saved = profile.json()
+    assert saved["complete"] is True
+    assert saved["description"] == "A neighbourhood coffee roastery and cafe."
+    assert saved["audience"] == "Remote workers and local coffee lovers"
+    assert owner.get(f"{API}/workspace/profile").json() == saved
+    assert other.get(f"{API}/workspace/profile").json()["description"] == ""
+
+    overview = owner.get(f"{API}/overview").json()
+    assert overview["business"]["industry"] == "Hospitality"
+    assert not any(action["title"] == "Describe your business" for action in overview["actions"])
+
+    campaign = owner.post(
+        f"{API}/campaigns",
+        json={
+            "name": "Bean launch",
+            "goal": "Product launch",
+            "message": "Try our new single-origin roast this week.",
+            "channels": ["facebook"],
+        },
+    )
+    assert campaign.status_code == 201, campaign.text
+    assert campaign.json()["brief"]["audience"] == "Remote workers and local coffee lovers"
+
+    too_long = owner.put(f"{API}/workspace/profile", json={"description": "x" * 2001})
+    assert too_long.status_code == 422

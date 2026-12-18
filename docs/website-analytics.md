@@ -15,6 +15,8 @@ Voquora's first-party website analytics is the shared measurement layer for the 
 
 Website management and lead management endpoints require an authenticated workspace. Creating websites and changing lead status requires an owner, admin or manager role.
 
+`GET /api/v1/websites` also returns workspace-scoped `events_count` and `last_event_at` for each website (all-time stored analytics events). The website setup page shows "receiving real data" only when events have actually arrived, and otherwise shows "no events received yet" with checks for installation and analytics consent. Events are only sent after analytics consent, so this status is not a fake test ping and never creates synthetic events.
+
 ## Event contract
 
 Accepted event names:
@@ -32,7 +34,9 @@ Events include page path and title, referring website domain, a random first-par
 
 ## Lead capture
 
-A lead includes name, email, optional phone and message, source page, referrer and campaign attribution. The public endpoint requires explicit contact permission. Voquora records that permission and the time it was recorded. Contact permission is not marketing subscription permission.
+A lead includes name, email, optional phone and message, source page, referrer and campaign attribution (`utm_source`, `utm_medium`, `utm_campaign`, `utm_content`). The public endpoint requires explicit contact permission. Voquora records that permission and the time it was recorded. Contact permission is not marketing subscription permission.
+
+Campaign landing page CTA buttons append `utm_source`, `utm_medium`, `utm_campaign` and `utm_content` (the campaign link token) to the destination URL. The browser tracker forwards `utm_content` with lead form submissions (falling back to the current page URL parameters when analytics consent is not active), so leads from a campaign link can be attributed back to that channel in the live scoreboard.
 
 Lead status is managed separately from the original enquiry. The lead inbox supports searching, filtering, direct email/phone follow-up and CSV export.
 
@@ -56,7 +60,7 @@ The tracker sends small `text/plain` JSON beacons so cross-origin browser reques
 1. Build the visual widget builder and installable feedback, testimonial, satisfaction and lead widgets.
 2. Connect widget submissions to feedback records, leads and campaign attribution.
 3. Add domain verification, rate limiting, spam protection and retention controls.
-4. Add social account connections and provider-specific analytics/reputation ingestion using official APIs and granted scopes.
+4. Expand social campaign publishing and provider-specific performance analytics beyond the current Connect, publish and engagement-ingestion flow.
 
 
 ## No-code lead capture widgets

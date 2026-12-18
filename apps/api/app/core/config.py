@@ -12,8 +12,30 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     GOOGLE_CLIENT_ID: str | None = None
+    GOOGLE_CLIENT_SECRET: str | None = None
 
-    # Optional LLM provider. Grok (xAI) and OpenAI both use this
+    # Public URLs used for OAuth redirects. The provider consoles must list
+    # {API_PUBLIC_URL}/api/v1/reputation/oauth/{provider}/callback.
+    API_PUBLIC_URL: str = "http://localhost:8000"
+    FRONTEND_URL: str = "http://localhost:3000"
+
+    # Social connection OAuth apps. A provider is enabled when its id and
+    # secret are both set (X also accepts a public PKCE client with no secret).
+    META_APP_ID: str | None = None
+    META_APP_SECRET: str | None = None
+    X_CLIENT_ID: str | None = None
+    X_CLIENT_SECRET: str | None = None
+    LINKEDIN_CLIENT_ID: str | None = None
+    LINKEDIN_CLIENT_SECRET: str | None = None
+
+    # Tokens are encrypted at rest with Fernet. Set TOKEN_ENCRYPTION_KEY to a
+    # Fernet key in production; otherwise a key is derived from SECRET_KEY.
+    TOKEN_ENCRYPTION_KEY: str | None = None
+
+    # Background social sync cadence in minutes. 0 disables the scheduler.
+    SOCIAL_SYNC_INTERVAL_MINUTES: int = 15
+
+    # Optional LLM provider. Groq, Grok (xAI) and OpenAI all use this
     # OpenAI-compatible chat-completions shape.
     LLM_PROVIDER: str = ""
     LLM_API_KEY: str | None = None

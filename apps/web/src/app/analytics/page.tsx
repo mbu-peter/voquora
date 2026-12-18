@@ -238,9 +238,9 @@ function Analytics() {
                 <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-semibold text-[#28332b]">Recent enquiries</h2><p className="mt-1 text-xs text-[#899087]">People who have contacted your business through your website</p></div><Link href="/leads" className="text-xs font-semibold text-[#29483d] hover:underline">View all leads <ArrowUpRight size={13} className="inline" /></Link></div>
                 {data.recent_leads.length ? <div className="mt-4 divide-y divide-[#f0f0eb]">{data.recent_leads.map((lead) => <div key={lead.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium text-[#354139]">{lead.name}</p><p className="truncate text-xs text-[#8a9189]">{lead.email}{lead.utm_source ? ` · via ${lead.utm_source}` : ""}</p></div><span className="rounded-full bg-[#f0f3ef] px-2.5 py-1 text-[10px] capitalize text-[#506357]">{lead.status}</span></div>)}</div> : <div className="mt-4"><Empty title="No enquiries yet" body="Leads collected through your website forms and Voquora lead widget will appear here." /></div>}
               </section>
-              <AiInsightsPanel key={period} days={period} />
             </>
           )}
+          <AiInsightsPanel key={period} days={period} />
         </>
       ) : null}
     </div>

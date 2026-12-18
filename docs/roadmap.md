@@ -11,21 +11,30 @@ Already working in the product:
 - Authentication, workspaces and projects.
 - A feedback-form studio with templates, a form builder, hosted public forms, a
   responses inbox, search, consent flags and CSV export.
-- Campaign briefs and basic channel metrics.
+- Campaign briefs with tracked share links and a live first-party channel
+  scoreboard (visits, CTA clicks, form starts, responses and UTM-tagged leads).
 - An insights dashboard covering form funnel, happiness, response sources, devices
   and response-time heatmap.
-- The overview dashboard with recent responses, recurring topics, complaints and a
-  channel scoreboard.
+- The overview dashboard with prioritised next actions, lead pipeline, reputation
+  summary, audience traffic, recent responses, recurring topics, complaints and the
+  live channel scoreboard.
+- Workspace settings with a business profile (description, industry, audience,
+  offerings, website) used by campaigns and AI insights.
 - A content studio that turns consented responses into quote graphics and checks
   that quotes stay verbatim.
 - Website properties, first-party website analytics, a lead inbox with statuses and
   CSV export, and a no-code lead-capture widget.
+- Automatic reputation monitoring through OAuth-connected Facebook Pages,
+  Instagram Business accounts, X accounts, LinkedIn organization pages and
+  Google Business Profile locations, with encrypted tokens, scheduled background
+  sync, negative-mention alerts, campaign attribution and provider-agnostic AI
+  insights (Groq/xAI/OpenAI).
 
 Not built yet (some are marked "Soon" in the navigation):
 
 - On-site feedback and testimonial widgets beyond the current lead-capture widget.
-- Customers, workspace settings and team management.
-- Social media monitoring and reputation management.
+- Customers and team management.
+- Provider replies to reviews/comments and email/push alert delivery.
 - Ask Voquora, Management Actions, and AI-assisted Content Studio.
 - Commercial-launch infrastructure and controls.
 
@@ -40,10 +49,15 @@ Not built yet (some are marked "Soon" in the navigation):
 - Verified API tests (38 passed), SQLite migrations upgrade/downgrade, ESLint,
   TypeScript, embed-script syntax and the Next.js production build.
 - GitHub CI is green on `main` commit `afd3134` and on PR #2's final head `4140ca5`.
-- Started the social/reputation phase with a live Bluesky public-search adapter, a
-  unified mentions and reviews inbox, manual review capture, duplicate-safe sync,
-  sentiment/topic hints, triage statuses and dashboard filters. See
-  [social-reputation.md](social-reputation.md) for what is still required.
+- Replaced manual/imported reputation data and Bluesky search with official OAuth
+  connections for Facebook, Instagram, X, LinkedIn and Google Business Profile,
+  encrypted token storage, automatic refresh/reconnect handling, a scheduled
+  in-process sync/publish/metrics worker, immediate negative-mention alerts,
+  client-facing Connect-only account flow, campaign channel selection that
+  publishes to the chosen connected accounts, and automatic collection of the
+  resulting comments, mentions, reviews and post engagement. See
+  [social-reputation.md](social-reputation.md) for server configuration and
+  limitations.
 - Expanded website analytics with device, country/city (from edge headers),
   bounce rate, pages per session, lead status/source/campaign breakdowns and
   daily lead counts; see [business-analytics.md](business-analytics.md).
@@ -52,6 +66,10 @@ Not built yet (some are marked "Soon" in the navigation):
 - Added a provider-agnostic AI insights slice: xAI Grok now and OpenAI later via
   one OpenAI-compatible adapter, `POST /api/v1/ai/insights`, evidence-id
   validation, PII redaction and an analytics dashboard panel.
+- Replaced hand-typed channel metrics with a live first-party scoreboard computed
+  from tracked visits, CTA clicks, form activity, submissions and UTM-tagged
+  website leads; added deterministic next-best-actions, a workspace business
+  profile (`/settings`) and the AI insights panel on the overview.
 
 Still required before relying on these features with real traffic:
 
@@ -106,24 +124,26 @@ types, and every collected response has a traceable consent state.
 
 ### Phase 2 — Social media monitoring and reputation
 
-Status (18 December 2026): the foundation is in place and usable with manual sync:
-Bluesky public search, manual mention/review entry, a unified triage inbox and
-rules-based sentiment. The items below are the remaining work for a complete
-always-on reputation product.
+Status (18 December 2026): OAuth connections, encrypted token storage, background
+sync, Connect-only client flow, campaign channel selection and publishing to
+selected connected accounts, post engagement refresh, unified triage inbox,
+sentiment/topic analysis and in-app negative alerts are implemented. Manual
+entry, CSV import and Bluesky search are removed; reputation and social data
+come only from connected accounts. Remaining work for a complete always-on
+reputation product:
 
-- Build provider connections with official APIs and granted scopes. Start the app
-  review/business-verification process early; it has external lead time.
-- Store provider tokens encrypted at rest and refresh them in a background worker.
-- Add a unified mentions/reviews inbox, source labels, sentiment and topic tags,
-  alerts and a response workflow.
-- Prefer Google Business Profile and Meta (Instagram/Facebook) first; add X and
-  LinkedIn according to API access and cost.
-- Provide CSV/manual import as a stopgap so reputation reporting has value before
-  every integration is approved.
+- Complete each provider's app review/business verification and publishing/write
+  scope approval; server-side callback URLs are documented in
+  [social-reputation.md](social-reputation.md).
+- Add provider replies to comments/reviews, media upload for Instagram, and
+  email or push alert delivery.
+- Add a durable queue/worker for multi-instance deployments (the current
+  scheduler is in-process) with visible run history, retries and backoff.
+- Add owner assignment, response SLAs and an audit trail for triage.
+- Add consent/retention and delete/export controls for ingested public content.
 
-Exit criteria: an owner can connect one approved source, see new mentions/reviews
-within the polling window, and assign or reply to them with the workspace's audit
-trail.
+Exit criteria: an owner can connect an approved source, see new mentions/reviews
+within the polling window, reply from Voquora, and retain a workspace audit trail.
 
 ### Phase 3 — AI-powered insight and action
 
@@ -178,8 +198,8 @@ rejected and that tenant isolation still holds.
 
 ## Decisions needed from the product owner
 
-1. Which social sources matter first, and are the business/developer accounts
-   available for their API approval?
+1. Which social provider app reviews/developer accounts are ready first, and are
+   their production credentials available in the deployment environment?
 2. Which AI provider and monthly budget, and may customer content be processed by
    that provider?
 3. Is the first paid segment small businesses on self-serve billing, or

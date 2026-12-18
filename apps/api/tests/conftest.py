@@ -42,6 +42,8 @@ def make_client():
             },
         )
         assert response.status_code == 201, response.text
+        # Tests can seed provider-shaped rows directly when no live OAuth app exists.
+        client.test_session = Session
         return client
 
     yield make

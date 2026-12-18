@@ -2,23 +2,57 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
-  AtSign, Check, ExternalLink, LoaderCircle, MessageSquare, Plus, RefreshCw,
-  Search, Star, ThumbsDown, ThumbsUp, type LucideIcon,
+  AlertTriangle,
+  AtSign,
+  BadgeCheck,
+  Briefcase,
+  Check,
+  Clock3,
+  ExternalLink,
+  Link2,
+  LoaderCircle,
+  MapPin,
+  MessageSquare,
+  Pause,
+  Play,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  ThumbsDown,
+  ThumbsUp,
+  Unplug,
+  Users,
+  Zap,
+  type LucideIcon,
 } from "lucide-react";
 
 import ProtectedRoute from "@/components/auth/protected-route";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { listCampaigns, type Campaign } from "@/lib/campaigns";
 import {
-  createManualMention, createReputationSource, getReputationSummary,
-  listReputationMentions, listReputationSources, syncReputationSource,
-  updateMentionStatus, updateReputationSource, type MentionKind,
-  type MentionSentiment, type MentionStatus, type ReputationMention,
-  type ReputationSource, type ReputationSummary,
+  disconnectConnection,
+  getReputationSummary,
+  listConnectionProviders,
+  listConnections,
+  listReputationMentions,
+  oauthStartUrl,
+  syncAllConnections,
+  syncConnection,
+  updateConnection,
+  updateMentionStatus,
+  type AutomationInfo,
+  type MentionSentiment,
+  type MentionStatus,
+  type OAuthProviderInfo,
+  type ReputationMention,
+  type ReputationSummary,
+  type SocialConnection,
 } from "@/lib/reputation";
 
 const card = "rounded-2xl border border-[#e8e9e2] bg-white";
-const field = "w-full rounded-xl border border-[#e3e6df] bg-white px-3 py-2.5 text-sm text-[#29342d] outline-none transition focus:border-[#789284] focus:ring-2 focus:ring-[#29483d]/10";
 const secondary = "inline-flex items-center justify-center gap-2 rounded-xl border border-[#e3e5de] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#4c5a50] transition hover:bg-[#f7f8f5] disabled:opacity-50";
 const primary = "inline-flex items-center justify-center gap-2 rounded-xl bg-[#29483d] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#203a31] disabled:opacity-50";
 
@@ -39,10 +73,57 @@ const sentimentDot: Record<MentionSentiment, string> = {
   positive: "bg-emerald-500", neutral: "bg-stone-400", negative: "bg-rose-500",
 };
 
+const providerLabels: Record<string, string> = {
+  facebook: "Facebook", instagram: "Instagram", x: "X", linkedin: "LinkedIn",
+  google: "Google Business Profile", tiktok: "TikTok", youtube: "YouTube", trustpilot: "Trustpilot", other: "Other",
+};
+
+const oauthProviders: Record<string, { description: string; icon: LucideIcon; accent: string }> = {
+  meta: {
+    description: "Facebook Page comments, recommendations and Instagram comments & tagged posts.",
+    icon: Users,
+    accent: "bg-[#eaf1fb] text-[#2f5f9e]",
+  },
+  x: {
+    description: "Posts and replies from customers mentioning your X account.",
+    icon: AtSign,
+    accent: "bg-[#f1f2f4] text-[#252b31]",
+  },
+  linkedin: {
+    description: "Comments from customers on your LinkedIn organization page posts.",
+    icon: Briefcase,
+    accent: "bg-[#e9f3f7] text-[#1f6f8b]",
+  },
+  google: {
+    description: "Customer reviews and star ratings for each Google Business Profile location.",
+    icon: MapPin,
+    accent: "bg-[#fdf2e7] text-[#a45a12]",
+  },
+};
+
+const connectionStatusStyle: Record<string, string> = {
+  active: "bg-emerald-50 text-emerald-800",
+  paused: "bg-stone-100 text-stone-600",
+  error: "bg-amber-50 text-amber-800",
+  reconnect: "bg-rose-50 text-rose-800",
+};
+const connectionStatusLabel: Record<string, string> = {
+  active: "Connected", paused: "Paused", error: "Needs attention", reconnect: "Reconnect",
+};
+
 function providerLabel(provider: string) {
-  if (provider === "bluesky") return "Bluesky";
-  if (provider === "manual") return "Added manually";
+  return providerLabels[provider] ?? provider;
+}
+
+function oauthKeyForProvider(provider: string) {
+  if (provider === "facebook" || provider === "instagram") return "meta";
   return provider;
+}
+
+function ConnectionIcon({ provider, size = 16 }: { provider: string; size?: number }) {
+  const key = oauthKeyForProvider(provider);
+  const Icon = oauthProviders[key]?.icon ?? Link2;
+  return <Icon size={size} />;
 }
 
 function when(value: string | null) {
@@ -82,7 +163,10 @@ function SummaryCard({ label, value, hint, icon: Icon }: {
 }
 
 function Reputation() {
-  const [sources, setSources] = useState<ReputationSource[]>([]);
+  const [connections, setConnections] = useState<SocialConnection[]>([]);
+  const [providers, setProviders] = useState<OAuthProviderInfo[]>([]);
+  const [automation, setAutomation] = useState<AutomationInfo | null>(null);
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [summary, setSummary] = useState<ReputationSummary | null>(null);
   const [mentions, setMentions] = useState<ReputationMention[]>([]);
   const [total, setTotal] = useState(0);
@@ -93,31 +177,52 @@ function Reputation() {
 
   const [sentiment, setSentiment] = useState<"all" | MentionSentiment>("all");
   const [status, setStatus] = useState<"all" | MentionStatus>("all");
+  const [providerFilter, setProviderFilter] = useState("all");
+  const [campaignFilter, setCampaignFilter] = useState("all");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
 
-  const [sourceName, setSourceName] = useState("");
-  const [sourceQuery, setSourceQuery] = useState("");
-  const [creatingSource, setCreatingSource] = useState(false);
-  const [syncing, setSyncing] = useState<number | null>(null);
-  const [updatingSource, setUpdatingSource] = useState<number | null>(null);
-
+  const [syncingId, setSyncingId] = useState<number | null>(null);
+  const [syncingAll, setSyncingAll] = useState(false);
+  const [updatingId, setUpdatingId] = useState<number | null>(null);
+  const [disconnectingId, setDisconnectingId] = useState<number | null>(null);
   const [savingMentionId, setSavingMentionId] = useState<number | null>(null);
-  const [showManual, setShowManual] = useState(false);
-  const [manualContent, setManualContent] = useState("");
-  const [manualAuthor, setManualAuthor] = useState("");
-  const [manualKind, setManualKind] = useState<MentionKind>("mention");
-  const [manualRating, setManualRating] = useState("");
-  const [manualUrl, setManualUrl] = useState("");
-  const [addingMention, setAddingMention] = useState(false);
 
   const mentionRequestId = useRef(0);
 
+  useEffect(() => {
+    void Promise.resolve().then(() => {
+      const params = new URLSearchParams(window.location.search);
+      const connected = params.get("connected");
+      const added = params.get("added");
+      const connectError = params.get("connect_error");
+      if (connectError) {
+        setError(connectError);
+      } else if (connected) {
+        const count = Number(connected);
+        const pulled = added ? ` and pulled ${added} real mention${Number(added) === 1 ? "" : "s"}` : "";
+        setNotice(
+          `Connected ${Number.isFinite(count) && count > 0 ? count : ""} account${connected === "1" ? "" : "s"}${pulled}. Choose it in a campaign to send promotions and collect its results automatically.`.replace("Connected  account", "Connected account"),
+        );
+      }
+      if (connected || connectError) {
+        const url = new URL(window.location.href);
+        ["connected", "added", "provider", "connect_error"].forEach((key) => url.searchParams.delete(key));
+        window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+      }
+    });
+  }, []);
+
   const loadOverview = useCallback(async () => {
     try {
-      const [nextSources, nextSummary] = await Promise.all([listReputationSources(), getReputationSummary()]);
-      setSources(nextSources);
+      const [nextConnections, nextProviders, nextSummary, nextCampaigns] = await Promise.all([
+        listConnections(), listConnectionProviders(), getReputationSummary(), listCampaigns(),
+      ]);
+      setConnections(nextConnections.items);
+      setAutomation(nextConnections.automation);
+      setProviders(nextProviders.providers);
       setSummary(nextSummary);
+      setCampaigns(nextCampaigns);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -132,6 +237,8 @@ function Reputation() {
       const result = await listReputationMentions({
         sentiment: sentiment === "all" ? undefined : sentiment,
         status: status === "all" ? undefined : status,
+        provider: providerFilter === "all" ? undefined : providerFilter,
+        campaign_id: campaignFilter === "all" ? undefined : Number(campaignFilter),
         q: search || undefined,
         limit: 100,
       });
@@ -144,7 +251,7 @@ function Reputation() {
     } finally {
       if (currentRequest === mentionRequestId.current) setMentionsLoading(false);
     }
-  }, [sentiment, status, search]);
+  }, [sentiment, status, providerFilter, campaignFilter, search]);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadOverview());
@@ -159,90 +266,78 @@ function Reputation() {
     await Promise.all([loadOverview(), loadMentions()]);
   }
 
-  async function syncSource(source: ReputationSource) {
-    setSyncing(source.id);
+  async function syncEveryAccount() {
+    if (syncingAll) return;
+    setSyncingAll(true);
     setError("");
     setNotice("");
     try {
-      const result = await syncReputationSource(source.id);
-      setNotice(`Checked ${source.name}: ${result.added} new and ${result.updated} refreshed.`);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSyncing(null);
-      await Promise.all([loadOverview(), loadMentions()]);
-    }
-  }
-
-  async function addSource(event: FormEvent) {
-    event.preventDefault();
-    if (creatingSource || !sourceName.trim() || !sourceQuery.trim()) return;
-    setCreatingSource(true);
-    setError("");
-    setNotice("");
-    try {
-      const created = await createReputationSource({
-        provider: "bluesky", name: sourceName.trim(), query: sourceQuery.trim(),
-      });
-      setSourceName("");
-      setSourceQuery("");
-      setNotice(`Search saved. Checking Bluesky for “${created.query}”...`);
-      try {
-        const result = await syncReputationSource(created.id);
-        setNotice(`Listening for “${created.query}”. Found ${result.added} new mention${result.added === 1 ? "" : "s"}.`);
-      } catch (e) {
-        setNotice("");
-        setError((e as Error).message);
+      const result = await syncAllConnections();
+      if (result.failed > 0) {
+        setError(
+          `${result.failed} account${result.failed === 1 ? "" : "s"} could not be checked: ${result.errors.map((item) => `${item.name} — ${item.detail}`).join("; ")}`,
+        );
       }
+      setNotice(
+        `Checked ${result.synced} active account${result.synced === 1 ? "" : "s"}: ${result.added} new mention${result.added === 1 ? "" : "s"}, ${result.updated} refreshed.`,
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSyncingAll(false);
+      await Promise.all([loadOverview(), loadMentions()]);
+    }
+  }
+
+  async function syncOne(connection: SocialConnection) {
+    setSyncingId(connection.id);
+    setError("");
+    setNotice("");
+    try {
+      const result = await syncConnection(connection.id);
+      setNotice(`Checked ${connection.name}: ${result.added} new and ${result.updated} refreshed.`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSyncingId(null);
+      await Promise.all([loadOverview(), loadMentions()]);
+    }
+  }
+
+  async function toggleConnection(connection: SocialConnection) {
+    setUpdatingId(connection.id);
+    setError("");
+    setNotice("");
+    try {
+      const updated = await updateConnection(connection.id, { is_active: !connection.is_active });
+      setConnections((current) => current.map((item) => item.id === updated.id ? updated : item));
+      setNotice(
+        updated.is_active
+          ? `${updated.name} is monitoring again.`
+          : `${updated.name} is paused. Voquora will stop pulling mentions from it.`,
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
+  async function removeConnection(connection: SocialConnection) {
+    if (!window.confirm(`Disconnect ${connection.name}? Voquora will stop monitoring it and revoke its stored token. Existing mentions stay in your inbox.`)) {
+      return;
+    }
+    setDisconnectingId(connection.id);
+    setError("");
+    setNotice("");
+    try {
+      await disconnectConnection(connection.id);
+      setNotice(`${connection.name} disconnected.`);
       await Promise.all([loadOverview(), loadMentions()]);
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setCreatingSource(false);
-    }
-  }
-
-  async function toggleSource(source: ReputationSource) {
-    setUpdatingSource(source.id);
-    setError("");
-    setNotice("");
-    try {
-      const updated = await updateReputationSource(source.id, { is_active: !source.is_active });
-      setSources((current) => current.map((item) => item.id === updated.id ? updated : item));
-      setNotice(updated.is_active ? "Listening resumed." : "Listening paused.");
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setUpdatingSource(null);
-    }
-  }
-
-  async function addManualMention(event: FormEvent) {
-    event.preventDefault();
-    if (addingMention || !manualContent.trim()) return;
-    setAddingMention(true);
-    setError("");
-    setNotice("");
-    try {
-      await createManualMention({
-        content: manualContent.trim(),
-        author_name: manualAuthor.trim() || null,
-        kind: manualKind,
-        rating: manualRating ? Number(manualRating) : null,
-        url: manualUrl.trim() || null,
-      });
-      setManualContent("");
-      setManualAuthor("");
-      setManualKind("mention");
-      setManualRating("");
-      setManualUrl("");
-      setShowManual(false);
-      setNotice("Mention added to your reputation inbox.");
-      await Promise.all([loadOverview(), loadMentions()]);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setAddingMention(false);
+      setDisconnectingId(null);
     }
   }
 
@@ -268,25 +363,54 @@ function Reputation() {
   function clearFilters() {
     setSentiment("all");
     setStatus("all");
+    setProviderFilter("all");
+    setCampaignFilter("all");
     setSearchInput("");
     setSearch("");
     setError("");
   }
 
-  const activeSources = sources.filter((source) => source.is_active).length;
-  const hasFilters = sentiment !== "all" || status !== "all" || Boolean(search);
+  const activeConnections = connections.filter((item) => item.is_active && !item.needs_reconnect).length;
+  const hasFilters = sentiment !== "all" || status !== "all" || providerFilter !== "all" || campaignFilter !== "all" || Boolean(search);
+  const campaignName = (id: number | null) => campaigns.find((item) => item.id === id)?.brief.name ?? null;
+  const connectionName = (id: number | null) => connections.find((item) => item.id === id)?.name ?? null;
+  const connectionCampaigns = (connection: SocialConnection) => {
+    const names = campaigns
+      .filter((campaign) => campaign.social_accounts?.some((account) => account.id === connection.id))
+      .map((campaign) => campaign.brief.name);
+    const legacy = connection.campaign_id ? campaignName(connection.campaign_id) : null;
+    if (legacy && !names.includes(legacy)) names.push(legacy);
+    return names;
+  };
+  const providerOptions = Array.from(new Set([
+    ...connections.map((item) => item.provider),
+    ...(summary?.by_provider.map((item) => item.provider) ?? []),
+  ]));
+  const automationText = automation?.enabled
+    ? `Automatic sync runs every ${automation.interval_minutes} minutes`
+    : "Automatic sync is disabled on the server";
 
   return (
-    <div className="mx-auto max-w-[1220px] space-y-6 px-5 py-8">
+    <div className="mx-auto max-w-[1240px] space-y-6 px-5 py-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#829087]">Listen, understand, act</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#829087]">Always-on reputation intelligence</p>
           <h1 className="mt-1 font-serif text-[34px] tracking-[-1px] text-[#202923]">Reputation &amp; social</h1>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-[#727a72]">See what people say about your business beyond your own forms. Start with public Bluesky posts or record a review you received elsewhere. Sentiment labels are a transparent first pass, not a final verdict.</p>
+          <p className="mt-1 max-w-3xl text-sm leading-6 text-[#727a72]">
+            Connect the accounts your customers already use. Voquora pulls real comments, mentions and reviews automatically,
+            classifies sentiment, alerts you the moment negative feedback appears, and links every signal to your campaigns
+            so you can protect trust and grow revenue. Choose connected accounts when you create a campaign and their results show up here and on the campaign.
+          </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => setShowManual((open) => !open)} className={secondary} aria-expanded={showManual}>
-            <Plus size={14} /> Add mention
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void syncEveryAccount()}
+            disabled={syncingAll || activeConnections === 0}
+            className={secondary}
+          >
+            {syncingAll ? <LoaderCircle className="animate-spin" size={14} /> : <Zap size={14} />}
+            {syncingAll ? "Checking all..." : "Sync all now"}
           </button>
           <button type="button" onClick={() => void refreshAll()} aria-label="Refresh reputation data" className="rounded-xl border border-[#e3e5de] bg-white p-2.5 text-[#667168] transition hover:bg-[#f5f6f2]">
             <RefreshCw size={15} />
@@ -294,103 +418,172 @@ function Reputation() {
         </div>
       </div>
 
-      {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
-      {notice && <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"><Check size={15} />{notice}</div>}
+      <section className="overflow-hidden rounded-2xl bg-[#213a31] p-5 text-white shadow-sm sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-2xl">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#d7e8dd]">
+              <ShieldCheck size={12} /> Automation working for you
+            </div>
+            <h2 className="mt-3 font-serif text-2xl tracking-[-0.5px]">Your reputation runs on autopilot</h2>
+            <p className="mt-1.5 text-sm leading-6 text-[#c8d9cf]">
+              {automationText}. New negative feedback creates an alert immediately, and every mention becomes evidence for your
+              next-best actions and AI recommendations — so small issues are caught before they cost customers.
+            </p>
+          </div>
+          <div className="grid min-w-[240px] flex-1 grid-cols-2 gap-2.5 sm:max-w-[430px]">
+            {[
+              { icon: Clock3, title: automation?.enabled ? `Every ${automation.interval_minutes} min` : "Sync paused", note: `Last check ${when(automation?.last_synced_at ?? null)}` },
+              { icon: AlertTriangle, title: "Instant risk alerts", note: "Negative mentions notify your team" },
+              { icon: Link2, title: "Campaign attribution", note: "Pick accounts when creating campaigns" },
+              { icon: Sparkles, title: "AI-ready evidence", note: "Cited in insights and actions" },
+            ].map(({ icon: Icon, title, note }) => (
+              <div key={title} className="rounded-xl bg-white/[0.07] p-3">
+                <Icon size={15} className="text-[#a9d0ba]" />
+                <p className="mt-2 text-xs font-semibold text-white">{title}</p>
+                <p className="mt-0.5 text-[10px] leading-4 text-[#a9bdb0]">{note}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
 
-      {showManual && (
-        <form onSubmit={addManualMention} className={`${card} space-y-4 p-5`}>
-          <div>
-            <h2 className="text-sm font-semibold text-[#2d392f]">Add a mention or review manually</h2>
-            <p className="mt-1 text-xs leading-5 text-[#899087]">Use this for a review or comment you found elsewhere. The text is stored so you can act on it; the sentiment label is a suggestion.</p>
-          </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            <label className="block text-xs font-semibold text-[#59645b] md:col-span-2">What they said
-              <textarea required minLength={2} maxLength={5000} rows={3} value={manualContent} onChange={(e) => setManualContent(e.target.value)} className={`${field} mt-1.5 resize-y`} placeholder="Paste the review or comment" />
-            </label>
-            <label className="block text-xs font-semibold text-[#59645b]">Author name
-              <input maxLength={150} value={manualAuthor} onChange={(e) => setManualAuthor(e.target.value)} className={`${field} mt-1.5`} placeholder="Optional" />
-            </label>
-            <label className="block text-xs font-semibold text-[#59645b]">Type
-              <select value={manualKind} onChange={(e) => setManualKind(e.target.value as MentionKind)} className={`${field} mt-1.5`}>
-                <option value="mention">Mention</option><option value="review">Review</option><option value="comment">Comment</option>
-              </select>
-            </label>
-            <label className="block text-xs font-semibold text-[#59645b]">Rating
-              <select value={manualRating} onChange={(e) => setManualRating(e.target.value)} className={`${field} mt-1.5`}>
-                <option value="">No rating</option>
-                {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} of 5</option>)}
-              </select>
-            </label>
-            <label className="block text-xs font-semibold text-[#59645b]">Link to the original
-              <input type="url" maxLength={1000} value={manualUrl} onChange={(e) => setManualUrl(e.target.value)} className={`${field} mt-1.5`} placeholder="https://..." />
-            </label>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={addingMention || !manualContent.trim()} className={primary}>{addingMention ? <LoaderCircle className="animate-spin" size={14} /> : <Plus size={14} />}{addingMention ? "Adding..." : "Add to inbox"}</button>
-            <button type="button" onClick={() => setShowManual(false)} className={secondary}>Cancel</button>
-          </div>
-        </form>
-      )}
+      {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"><AlertTriangle size={16} className="mt-0.5 shrink-0" /><span>{error}</span></div>}
+      {notice && <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"><Check size={15} className="shrink-0" />{notice}</div>}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard label="Mentions tracked" value={summary?.total ?? null} hint={`${activeSources} active listening source${activeSources === 1 ? "" : "s"}`} icon={MessageSquare} />
+        <SummaryCard label="Connected accounts" value={summary?.connections ?? null} hint={summary ? `${summary.active_connections} monitoring automatically${summary.needs_reconnect ? ` · ${summary.needs_reconnect} need reconnect` : ""}` : "Loading your channels"} icon={BadgeCheck} />
         <SummaryCard label="Needs review" value={summary?.new ?? null} hint={summary ? `${summary.negative_new} negative still new` : "Loading your inbox"} icon={AtSign} />
-        <SummaryCard label="Negative" value={summary?.negative ?? null} hint="Rules-based sentiment" icon={ThumbsDown} />
-        <SummaryCard label="Positive" value={summary?.positive ?? null} hint="Rules-based sentiment" icon={ThumbsUp} />
+        <SummaryCard label="Negative" value={summary?.negative ?? null} hint="Every new negative triggers an alert" icon={ThumbsDown} />
+        <SummaryCard label="Positive" value={summary?.positive ?? null} hint="Rules-based sentiment from real text and ratings" icon={ThumbsUp} />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[370px_minmax(0,1fr)]">
+      <div className="grid gap-5 xl:grid-cols-[390px_minmax(0,1fr)]">
         <div className="space-y-5">
           <section className={`${card} p-5`}>
             <div className="flex items-start justify-between gap-3">
-              <div><h2 className="text-sm font-semibold text-[#2d392f]">Listening sources</h2><p className="mt-1 text-xs leading-5 text-[#899087]">Saved searches that pull public mentions into your inbox.</p></div>
-              <span className="rounded-full bg-[#f0f3ef] px-2.5 py-1 text-[10px] font-semibold text-[#506357]">{activeSources} active</span>
+              <div>
+                <h2 className="text-sm font-semibold text-[#2d392f]">Connected accounts</h2>
+                <p className="mt-1 text-xs leading-5 text-[#899087]">Authorized accounts Voquora monitors on your behalf.</p>
+              </div>
+              <span className="rounded-full bg-[#f0f3ef] px-2.5 py-1 text-[10px] font-semibold text-[#506357]">{activeConnections} monitoring</span>
             </div>
             {!overviewLoaded ? (
-              <div className="mt-4 space-y-3">{[1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-xl bg-[#f0f1ec]" />)}</div>
-            ) : sources.length === 0 ? (
-              <div className="mt-4 rounded-xl border border-dashed border-[#dfe2da] px-4 py-5 text-xs leading-5 text-[#7d877f]">No searches yet. Add a Bluesky search below and Voquora will start listening.</div>
+              <div className="mt-4 space-y-3">{[1, 2].map((i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-[#f0f1ec]" />)}</div>
+            ) : connections.length === 0 ? (
+              <div className="mt-4 rounded-xl border border-dashed border-[#dfe2da] px-4 py-5 text-xs leading-5 text-[#7d877f]">
+                No accounts connected yet. Choose a social network below and select Connect — Voquora starts collecting and analyzing mentions immediately.
+              </div>
             ) : (
               <div className="mt-4 space-y-3">
-                {sources.map((source) => (
-                  <article key={source.id} className="rounded-xl border border-[#e9ece5] p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0"><p className="truncate text-sm font-semibold text-[#344239]">{source.name}</p><p className="mt-0.5 truncate text-xs text-[#7f887f]">{providerLabel(source.provider)} · “{source.query}”</p></div>
-                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${source.is_active ? "bg-emerald-50 text-emerald-800" : "bg-stone-100 text-stone-600"}`}>{source.is_active ? "Listening" : "Paused"}</span>
-                    </div>
-                    <p className="mt-2 text-[11px] text-[#9aa198]">Last checked {when(source.last_synced_at)}</p>
-                    {source.last_error && <p role="alert" className="mt-2 rounded-lg bg-rose-50 px-2.5 py-2 text-[11px] leading-4 text-rose-700">{source.last_error}</p>}
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button type="button" disabled={syncing === source.id} onClick={() => void syncSource(source)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#29483d] px-3 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50">
-                        {syncing === source.id ? <LoaderCircle className="animate-spin" size={12} /> : <RefreshCw size={12} />}{syncing === source.id ? "Checking..." : "Sync now"}
-                      </button>
-                      <button type="button" disabled={updatingSource === source.id} onClick={() => void toggleSource(source)} className="rounded-lg border border-[#e3e5de] px-3 py-1.5 text-[11px] font-semibold text-[#59645b] disabled:opacity-50">{source.is_active ? "Pause" : "Resume"}</button>
-                    </div>
-                  </article>
-                ))}
+                {connections.map((connection) => {
+                  const statusKey = connectionStatusLabel[connection.status] ? connection.status : "active";
+                  const oauthKey = oauthKeyForProvider(connection.provider);
+                  return (
+                    <article key={connection.id} className="rounded-xl border border-[#e9ece5] p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 items-start gap-2.5">
+                          <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${oauthProviders[oauthKey]?.accent ?? "bg-[#f0f3ef] text-[#29483d]"}`}>
+                            <ConnectionIcon provider={connection.provider} />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-[#344239]">{connection.name}</p>
+                            <p className="mt-0.5 truncate text-xs text-[#7f887f]">
+                              {providerLabel(connection.provider)}{connection.handle ? ` · ${connection.handle}` : ""}
+                            </p>
+                          </div>
+                        </div>
+                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${connectionStatusStyle[statusKey] ?? "bg-stone-100 text-stone-600"}`}>
+                          {connectionStatusLabel[statusKey] ?? connection.status}
+                        </span>
+                      </div>
+
+                      <p className="mt-2 text-[11px] text-[#9aa198]">Last checked {when(connection.last_synced_at)}</p>
+                      {connection.last_error && (
+                        <p role="alert" className="mt-2 rounded-lg bg-rose-50 px-2.5 py-2 text-[11px] leading-4 text-rose-700">{connection.last_error}</p>
+                      )}
+
+                      {connectionCampaigns(connection).length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {connectionCampaigns(connection).map((name) => (
+                            <span key={name} className="inline-flex rounded-full bg-[#eef3fb] px-2.5 py-1 text-[10px] font-medium text-[#3f5d7a]">
+                              Campaign: {name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {connection.needs_reconnect ? (
+                          <a href={oauthStartUrl(oauthKey)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#29483d] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#203a31]">
+                            <RefreshCw size={12} /> Reconnect
+                          </a>
+                        ) : (
+                          <button type="button" disabled={syncingId === connection.id || !connection.is_active} onClick={() => void syncOne(connection)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#29483d] px-3 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50">
+                            {syncingId === connection.id ? <LoaderCircle className="animate-spin" size={12} /> : <RefreshCw size={12} />}
+                            {syncingId === connection.id ? "Checking..." : "Sync now"}
+                          </button>
+                        )}
+                        {!connection.needs_reconnect && (
+                          <button type="button" disabled={updatingId === connection.id} onClick={() => void toggleConnection(connection)} className="inline-flex items-center gap-1.5 rounded-lg border border-[#e3e5de] px-3 py-1.5 text-[11px] font-semibold text-[#59645b] disabled:opacity-50">
+                            {connection.is_active ? <Pause size={12} /> : <Play size={12} />}
+                            {connection.is_active ? "Pause" : "Resume"}
+                          </button>
+                        )}
+                        <button type="button" disabled={disconnectingId === connection.id} onClick={() => void removeConnection(connection)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[#e3e5de] px-3 py-1.5 text-[11px] font-semibold text-[#8a4a42] hover:bg-[#fdf4f2] disabled:opacity-50">
+                          {disconnectingId === connection.id ? <LoaderCircle className="animate-spin" size={12} /> : <Unplug size={12} />}
+                          Disconnect
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             )}
           </section>
 
           <section className={`${card} p-5`}>
-            <h2 className="text-sm font-semibold text-[#2d392f]">Add a Bluesky search</h2>
-            <p className="mt-1 text-xs leading-5 text-[#899087]">Searches public posts by keyword, brand name or handle. No Bluesky login is needed. Labelled sensitive content is skipped.</p>
-            <form onSubmit={addSource} className="mt-4 space-y-3">
-              <label className="block text-xs font-semibold text-[#59645b]">Name this search
-                <input required minLength={2} maxLength={120} value={sourceName} onChange={(e) => setSourceName(e.target.value)} className={`${field} mt-1.5`} placeholder="Brand mentions" />
-              </label>
-              <label className="block text-xs font-semibold text-[#59645b]">Words to listen for
-                <input required minLength={2} maxLength={200} value={sourceQuery} onChange={(e) => setSourceQuery(e.target.value)} className={`${field} mt-1.5`} placeholder="your brand or product" />
-              </label>
-              <button type="submit" disabled={creatingSource || !sourceName.trim() || !sourceQuery.trim()} className={primary}>{creatingSource ? <LoaderCircle className="animate-spin" size={14} /> : <Search size={14} />}{creatingSource ? "Saving and checking..." : "Add search and check now"}</button>
-            </form>
+            <h2 className="text-sm font-semibold text-[#2d392f]">Connect your socials</h2>
+            <p className="mt-1 text-xs leading-5 text-[#899087]">
+              Connect the accounts your customers follow you on. Once connected, choose them as channels in a campaign and Voquora will automatically collect and analyze the comments, mentions and reviews that come in.
+            </p>
+            <div className="mt-4 space-y-3">
+              {providers.length === 0 && !overviewLoaded ? (
+                <div className="h-24 animate-pulse rounded-xl bg-[#f0f1ec]" />
+              ) : providers.map((provider) => {
+                const copy = oauthProviders[provider.key];
+                const Icon = copy?.icon ?? Link2;
+                return (
+                  <article key={provider.key} className="rounded-xl border border-[#e9ece5] p-4">
+                    <div className="flex items-start gap-2.5">
+                      <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${copy?.accent ?? "bg-[#f0f3ef] text-[#29483d]"}`}>
+                        <Icon size={16} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-[#344239]">{provider.label}</p>
+                        <p className="mt-0.5 text-xs leading-5 text-[#7f887f]">{copy?.description}</p>
+                        <a href={oauthStartUrl(provider.key)} aria-label={`Connect ${provider.label}`} className={`${primary} mt-3 w-full`}>
+                          <Link2 size={14} /> Connect
+                        </a>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+            <p className="mt-3 flex items-start gap-2 text-[11px] leading-5 text-[#8a9189]">
+              <ShieldCheck size={14} className="mt-0.5 shrink-0 text-[#5d7d6c]" />
+              We use each network&apos;s secure sign-in, so Voquora never sees your password. Disconnecting stops monitoring immediately.
+            </p>
           </section>
         </div>
 
         <section className={`${card} overflow-hidden`}>
           <div className="border-b border-[#eff0eb] p-5">
             <div className="flex flex-wrap items-end justify-between gap-2">
-              <div><h2 className="text-sm font-semibold text-[#2d392f]">Mentions inbox</h2><p className="mt-1 text-xs text-[#899087]">{total} mention{total === 1 ? "" : "s"} match your filters. Showing the latest {mentions.length}.</p></div>
+              <div>
+                <h2 className="text-sm font-semibold text-[#2d392f]">Mentions inbox</h2>
+                <p className="mt-1 text-xs text-[#899087]">{total} mention{total === 1 ? "" : "s"} match your filters. Showing the latest {mentions.length}.</p>
+              </div>
               {hasFilters && <button type="button" onClick={clearFilters} className="text-xs font-semibold text-[#29483d] hover:underline">Clear filters</button>}
             </div>
             <form onSubmit={applySearch} className="mt-4 flex flex-wrap gap-2">
@@ -405,6 +598,18 @@ function Reputation() {
               <select aria-label="Filter by status" value={status} onChange={(e) => { setError(""); setStatus(e.target.value as "all" | MentionStatus); }} className="rounded-xl border border-[#e5e7e0] bg-white px-2.5 py-2 text-xs text-[#4f5a51] outline-none">
                 <option value="all">All statuses</option>{statuses.map((s) => <option key={s} value={s}>{statusLabels[s]}</option>)}
               </select>
+              {providerOptions.length > 0 && (
+                <select aria-label="Filter by source" value={providerFilter} onChange={(e) => { setError(""); setProviderFilter(e.target.value); }} className="rounded-xl border border-[#e5e7e0] bg-white px-2.5 py-2 text-xs text-[#4f5a51] outline-none">
+                  <option value="all">All sources</option>
+                  {providerOptions.map((provider) => <option key={provider} value={provider}>{providerLabel(provider)}</option>)}
+                </select>
+              )}
+              {campaigns.length > 0 && (
+                <select aria-label="Filter by campaign" value={campaignFilter} onChange={(e) => { setError(""); setCampaignFilter(e.target.value); }} className="rounded-xl border border-[#e5e7e0] bg-white px-2.5 py-2 text-xs text-[#4f5a51] outline-none">
+                  <option value="all">All campaigns</option>
+                  {campaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.brief.name}</option>)}
+                </select>
+              )}
             </form>
           </div>
 
@@ -413,13 +618,18 @@ function Reputation() {
           ) : mentions.length === 0 ? (
             <div className="px-6 py-14 text-center">
               <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#f0f3ef] text-[#29483d]"><MessageSquare size={20} /></span>
-              <h3 className="mt-3 text-sm font-semibold text-[#344239]">{hasFilters ? "No mentions match these filters" : "Your reputation inbox is ready"}</h3>
-              <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-[#899087]">{hasFilters ? "Try a different search, sentiment or status." : "Add a Bluesky search to start listening, or add a review you received elsewhere. New mentions will show up here."}</p>
+              <h3 className="mt-3 text-sm font-semibold text-[#344239]">{hasFilters ? "No mentions match these filters" : "Your reputation radar is ready"}</h3>
+              <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-[#899087]">
+                {hasFilters
+                  ? "Try a different search, sentiment, status, source or campaign."
+                  : "Connect a Facebook, Instagram, X, LinkedIn or Google Business Profile account. Voquora will automatically pull real customer comments, mentions and reviews into this inbox."}
+              </p>
             </div>
           ) : (
             <div className="divide-y divide-[#eff0eb]">
               {mentions.map((mention) => {
                 const externalUrl = safeExternalUrl(mention.url);
+                const linkedConnection = connectionName(mention.connection_id);
                 return (
                   <article key={mention.id} className="p-5 transition-colors hover:bg-[#fcfcfa]">
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -429,9 +639,11 @@ function Reputation() {
                           {mention.author_handle && <span className="truncate text-xs text-[#8a9189]">{mention.author_handle}</span>}
                           <span className="rounded-full bg-[#f0f3ef] px-2 py-0.5 text-[10px] font-medium text-[#52645a]">{providerLabel(mention.provider)}</span>
                           <span className="rounded-full bg-[#f7f6f0] px-2 py-0.5 text-[10px] font-medium capitalize text-[#7d7260]">{mention.kind}</span>
+                          {campaignName(mention.campaign_id) && <span className="rounded-full bg-[#eef3fb] px-2 py-0.5 text-[10px] font-medium text-[#3f5d7a]">{campaignName(mention.campaign_id)}</span>}
                         </div>
                         <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#9aa198]">
                           <span>{when(mention.published_at)}</span>
+                          {linkedConnection && <span>via {linkedConnection}</span>}
                           {mention.rating ? <Stars rating={mention.rating} /> : null}
                         </p>
                       </div>

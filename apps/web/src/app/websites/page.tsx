@@ -48,6 +48,12 @@ voquoraScript.dataset.api = "${apiUrl}";
 document.head.appendChild(voquoraScript);`;
 }
 
+function formatEventTime(value: string | null) {
+  if (!value) return "never";
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? "unknown" : parsed.toLocaleString();
+}
+
 function developerEmailLink(website: WebsiteProperty) {
   const subject = encodeURIComponent(`Connect ${website.name} to Voquora`);
   const body = encodeURIComponent(
@@ -118,8 +124,15 @@ function Websites() {
       const updated = await updateWebsite(editing.id, editName, editDomain);
       setWebsites(
         (current) =>
-          current?.map((item) => (item.id === updated.id ? updated : item)) ??
-          [],
+          current?.map((item) =>
+            item.id === updated.id
+              ? {
+                  ...updated,
+                  events_count: item.events_count,
+                  last_event_at: item.last_event_at,
+                }
+              : item,
+          ) ?? [],
       );
       setEditing(null);
     } catch (e) {
@@ -134,8 +147,15 @@ function Websites() {
       const updated = await setWebsiteActive(website.id, !website.is_active);
       setWebsites(
         (current) =>
-          current?.map((item) => (item.id === updated.id ? updated : item)) ??
-          [],
+          current?.map((item) =>
+            item.id === updated.id
+              ? {
+                  ...updated,
+                  events_count: item.events_count,
+                  last_event_at: item.last_event_at,
+                }
+              : item,
+          ) ?? [],
       );
     } catch (e) {
       setError((e as Error).message);
@@ -325,12 +345,33 @@ function Websites() {
                 </Link>
               </div>
               <div className="mt-4 rounded-xl bg-[#f6f7f3] p-4">
-                <p className="text-xs font-semibold">Tracking status</p>
-                <p className="mt-1 text-sm text-[#676d67]">
-                  {active.is_active
-                    ? "This website is accepting events."
-                    : "Tracking is paused. New events will be rejected."}
-                </p>
+                <div className="flex items-start justify-between gap-3">
+                  <p className="text-xs font-semibold">Tracking status</p>
+                  <button
+                    type="button"
+                    onClick={() => void refresh()}
+                    className="text-[11px] font-medium text-[#29483d] underline-offset-4 hover:underline"
+                  >
+                    Check again
+                  </button>
+                </div>
+                {!active.is_active ? (
+                  <p className="mt-1 text-sm text-[#676d67]">
+                    Tracking is paused. New events will be rejected.
+                  </p>
+                ) : active.events_count > 0 ? (
+                  <p className="mt-1 text-sm text-[#676d67]">
+                    Receiving real data: {active.events_count} event
+                    {active.events_count === 1 ? "" : "s"} recorded. Last
+                    event {formatEventTime(active.last_event_at)}.
+                  </p>
+                ) : (
+                  <p className="mt-1 text-sm text-[#676d67]">
+                    No events received yet. Install the snippet, allow
+                    analytics consent on your site, then open a page and check
+                    again. Lead widgets still work without analytics consent.
+                  </p>
+                )}
                 <p className="mt-3 text-[11px] text-[#8a8f89]">
                   Tracking key · {active.tracking_key}
                 </p>

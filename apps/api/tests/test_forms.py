@@ -1,4 +1,27 @@
+from app.integrations import social_providers
+from app.integrations.social_providers import ProviderError
+from app.models.reputation import SocialConnection
+from app.services.token_crypto import encrypt_token
+
 API = "/api/v1"
+
+
+def add_connection(client, *, provider, external_account_id, name, active=True):
+    org_id = client.get(f"{API}/workspace").json()["id"]
+    with client.test_session() as db:
+        connection = SocialConnection(
+            organization_id=org_id,
+            provider=provider,
+            external_account_id=external_account_id,
+            name=name,
+            access_token=encrypt_token("social-token"),
+            provider_metadata={},
+            is_active=active,
+        )
+        db.add(connection)
+        db.commit()
+        db.refresh(connection)
+        return connection.id
 
 
 def test_form_flow_and_isolation(make_client):
@@ -111,3 +134,116 @@ def test_form_kind_and_reply_count(make_client):
     client.post(f"{API}/public/forms/{form['public_token']}/submissions", json={"answers": {"0": "A"}, "consent_internal": True})
     listed = client.get(f"{API}/forms").json()[0]
     assert (listed["kind"], listed["responses"]) == ("Poll", 1)
+
+
+def test_form_share_to_selected_or_all_connected_accounts(make_client, monkeypatch):
+    owner, other = make_client("form-share-a@example.com"), make_client("form-share-b@example.com")
+    project = owner.post(f"{API}/projects", json={"name": "Website"}).json()
+    body = {
+        "project_id": project["id"],
+        "title": "Coffee feedback",
+        "description": "Tell us how we did.",
+        "questions": [{"id": "a", "label": "Comments", "type": "text"}],
+    }
+    form = owner.post(f"{API}/forms", json=body).json()
+    fb_id = add_connection(owner, provider="facebook", external_account_id="page-1", name="Cafe Page")
+    x_id = add_connection(owner, provider="x", external_account_id="44", name="Cafe X")
+    paused_id = add_connection(
+        owner, provider="linkedin", external_account_id="123", name="Cafe LinkedIn", active=False
+    )
+    other_fb_id = add_connection(other, provider="facebook", external_account_id="page-2", name="Other Page")
+
+    # Drafts cannot be shared until they are published.
+    draft = owner.post(f"{API}/forms/{form['id']}/share", json={"connection_ids": [fb_id]})
+    assert draft.status_code == 409
+    owner.patch(f"{API}/forms/{form['id']}", json={"status": "published"})
+
+    calls = []
+
+    def fake_publish(connection, token, *, text, link=None, media_url=None):
+        calls.append((connection.provider, token, text, link))
+        return {
+            "external_id": f"{connection.provider}-post-1",
+            "url": f"https://social.example/{connection.provider}/1",
+            "provider_data": {},
+        }
+
+    monkeypatch.setattr(social_providers, "publish_post", fake_publish)
+
+    assert owner.post(
+        f"{API}/forms/{form['id']}/share", json={"connection_ids": [other_fb_id]}
+    ).status_code == 404
+    assert other.post(
+        f"{API}/forms/{form['id']}/share", json={"connection_ids": [other_fb_id]}
+    ).status_code == 404
+    assert owner.post(f"{API}/forms/{form['id']}/share", json={}).status_code == 422
+
+    selected = owner.post(
+        f"{API}/forms/{form['id']}/share",
+        json={"connection_ids": [fb_id], "message": "We would love your feedback"},
+    )
+    assert selected.status_code == 200
+    data = selected.json()
+    assert data["share_summary"]["published"] == 1
+    share = next(item for item in data["shares"] if item["connection_id"] == fb_id)
+    assert share["status"] == "published"
+    assert share["post_url"] == "https://social.example/facebook/1"
+    assert len(calls) == 1
+    provider, token, text, link = calls[0]
+    assert (provider, token) == ("facebook", "social-token")
+    assert "We would love your feedback" in text
+    assert f"/f/{form['public_token']}" in link
+    assert link in text
+
+    everything = owner.post(
+        f"{API}/forms/{form['id']}/share", json={"all_connections": True}
+    ).json()
+    statuses = {item["connection_id"]: item["status"] for item in everything["shares"]}
+    assert statuses == {fb_id: "published", x_id: "published", paused_id: "failed"}
+    assert len(calls) == 3
+    listed = owner.get(f"{API}/forms").json()[0]
+    assert len(listed["shares"]) == 3
+    assert listed["shares"][0]["connection_name"] == "Cafe Page"
+
+
+def test_form_share_records_provider_failure_and_can_retry(make_client, monkeypatch):
+    owner = make_client("form-share-retry@example.com")
+    project = owner.post(f"{API}/projects", json={"name": "Website"}).json()
+    form = owner.post(
+        f"{API}/forms",
+        json={
+            "project_id": project["id"],
+            "title": "Survey",
+            "questions": [{"id": "a", "label": "Comments", "type": "text"}],
+        },
+    ).json()
+    owner.patch(f"{API}/forms/{form['id']}", json={"status": "published"})
+    li_id = add_connection(owner, provider="linkedin", external_account_id="123", name="Cafe Ltd")
+
+    def fail(connection, token, *, text, link=None, media_url=None):
+        raise ProviderError("LinkedIn rejected this share.")
+
+    monkeypatch.setattr(social_providers, "publish_post", fail)
+    failed = owner.post(
+        f"{API}/forms/{form['id']}/share", json={"connection_ids": [li_id]}
+    ).json()
+    share = failed["shares"][0]
+    assert share["status"] == "failed"
+    assert "rejected" in share["last_error"]
+
+    monkeypatch.setattr(
+        social_providers,
+        "publish_post",
+        lambda connection, token, *, text, link=None, media_url=None: {
+            "external_id": "urn:li:share:2",
+            "url": "https://www.linkedin.com/feed/update/urn:li:share:2/",
+            "provider_data": {},
+        },
+    )
+    retried = owner.post(
+        f"{API}/forms/{form['id']}/share", json={"connection_ids": [li_id]}
+    ).json()
+    share = retried["shares"][0]
+    assert share["status"] == "published"
+    assert share["last_error"] is None
+    assert share["post_url"].endswith("urn:li:share:2/")

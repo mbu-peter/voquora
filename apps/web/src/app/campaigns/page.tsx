@@ -1,26 +1,43 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowLeft, Copy, ExternalLink, Megaphone, Plus, Send } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BarChart3, Copy, ExternalLink, LoaderCircle, Megaphone, Plus, RefreshCw, Send } from "lucide-react";
 
 import ProtectedRoute from "@/components/auth/protected-route";
 import { CreateCampaign } from "@/components/campaigns/create";
 import { Mockup } from "@/components/campaigns/mockup";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
-import { Campaign, channels, listCampaigns, saveMaterial, saveMetrics } from "@/lib/campaigns";
+import { Campaign, channels, listCampaigns, publishCampaign, saveMaterial } from "@/lib/campaigns";
 import { getWorkspace } from "@/lib/auth";
 import { Form, listForms } from "@/lib/forms";
+import { listConnections, type SocialConnection } from "@/lib/reputation";
 
 const input = "w-full rounded-lg border border-[#d9dbd3] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#29483d] focus:ring-2 focus:ring-[#29483d]/15";
 const card = "rounded-2xl border border-[#e5e6df] bg-white p-5";
-const button = "inline-flex items-center gap-2 rounded-lg border border-[#d9dbd3] bg-white px-3 py-2 text-xs font-medium hover:bg-[#faf9f6]";
-const primary = "inline-flex items-center gap-2 rounded-lg bg-[#29483d] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[#203a31]";
+const button = "inline-flex items-center gap-2 rounded-lg border border-[#d9dbd3] bg-white px-3 py-2 text-xs font-medium hover:bg-[#faf9f6] disabled:opacity-50";
+const primary = "inline-flex items-center gap-2 rounded-lg bg-[#29483d] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[#203a31] disabled:opacity-50";
 const badge = { live: "bg-emerald-50 text-emerald-800", scheduled: "bg-amber-50 text-amber-800", ended: "bg-stone-100 text-stone-600" };
+const publishStyle: Record<string, string> = {
+  published: "bg-emerald-50 text-emerald-800",
+  pending: "bg-amber-50 text-amber-800",
+  failed: "bg-rose-50 text-rose-800",
+};
+const publishLabel: Record<string, string> = {
+  published: "Published", pending: "Scheduled", failed: "Not sent",
+};
+const providerNames: Record<string, string> = {
+  facebook: "Facebook", instagram: "Instagram", x: "X", linkedin: "LinkedIn", google: "Google Business Profile",
+};
+const sentimentStyle: Record<string, string> = {
+  positive: "bg-emerald-50 text-emerald-800", neutral: "bg-stone-100 text-stone-600", negative: "bg-rose-50 text-rose-800",
+};
+
 function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onSaved: (c: Campaign) => void }) {
   const [channel, setChannel] = useState(campaign.links[0].channel);
   const [drafts, setDrafts] = useState(campaign.materials);
   const [notice, setNotice] = useState("");
+  const [publishing, setPublishing] = useState(false);
   const link = campaign.links.find((l) => l.channel === channel)!;
   const url = `${window.location.origin}/c/${link.token}`;
   const text = drafts[channel].replaceAll("{link}", url);
@@ -33,6 +50,8 @@ function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onS
     x: `https://twitter.com/intent/tweet?text=${enc(text)}`,
     linkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${enc(url)}`,
   };
+  const published = campaign.social_accounts.length > 0 && campaign.social_accounts.every((item) => item.publication.status === "published");
+  const engagement = campaign.social.engagement ?? { likes: 0, comments: 0, shares: 0, impressions: 0 };
 
   async function copy(value: string) {
     try {
@@ -52,13 +71,32 @@ function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onS
     }
   }
 
+  async function sendToChannels(force: boolean) {
+    setPublishing(true);
+    setNotice("");
+    try {
+      const updated = await publishCampaign(campaign.id, force);
+      onSaved(updated);
+      const failed = updated.social_accounts.filter((item) => item.publication.status === "failed").length;
+      setNotice(
+        failed > 0
+          ? `${failed} channel${failed === 1 ? "" : "s"} could not be sent. Check the message under Connected channels.`
+          : "Campaign sent to your connected channels.",
+      );
+    } catch (e) {
+      setNotice((e as Error).message);
+    } finally {
+      setPublishing(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
         {campaign.links.map((l) => (
           <button key={l.channel} onClick={() => { setChannel(l.channel); setNotice(""); }} className={`${card} min-w-[130px] text-left transition ${l.channel === channel ? "!border-[#29483d] ring-1 ring-[#29483d]" : ""}`}>
             <span className="text-xs font-semibold">{channels[l.channel]}</span>
-            <span className="mt-1 block text-[11px] text-[#8a8f89]">{l.visits} visits · {l.responses} responses</span>
+            <span className="mt-1 block text-[11px] text-[#8a8f89]">{l.visits} visits · {l.responses} responses · {l.leads} leads</span>
           </button>
         ))}
       </div>
@@ -74,32 +112,27 @@ function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onS
             {share[channel] && <a href={share[channel]} target="_blank" rel="noreferrer" className={button}><Send size={14} /> Share</a>}
             <a href={url} target="_blank" rel="noreferrer" className={button}><ExternalLink size={14} /> Landing page</a>
           </div>
-          <form
-            key={channel}
-            onSubmit={async (event) => {
-              event.preventDefault();
-              const values = Object.fromEntries([...new FormData(event.currentTarget)].map(([k, v]) => [k, Number(v)]));
-              try {
-                onSaved(await saveMetrics(campaign.id, channel, values));
-                setNotice("Numbers saved.");
-              } catch (e) {
-                setNotice((e as Error).message);
-              }
-            }}
-            className="rounded-xl bg-[#f6f7f3] p-4"
-          >
-            <p className="text-xs font-semibold">Post performance</p>
-            <p className="mb-3 text-[11px] text-[#8a8f89]">Copy these from the platform’s own statistics.</p>
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-              {[["reach", "Reach"], ["likes", "Likes"], ["comments", "Comments"], ["shares", "Shares"], ["negative", "Negative"]].map(([key, label]) => (
-                <label key={key} className="text-[11px]">
-                  {label}
-                  <input name={key} type="number" min={0} defaultValue={link.metrics[key] ?? 0} className={input} />
-                </label>
+          <div className="rounded-xl bg-[#f6f7f3] p-4">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#334138]"><BarChart3 size={14} /> Live results for {channels[channel]}</p>
+            <p className="mb-3 text-[11px] text-[#8a8f89]">
+              Counted automatically from tracked landing visits, {channels[channel]} clicks, form activity and UTM-tagged website leads. Share this channel’s tracked link to collect results — no manual numbers.
+            </p>
+            <dl className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+              {[
+                ["Visits", link.visits],
+                ["CTA clicks", link.cta_clicks],
+                ["Form views", link.form_views],
+                ["Form starts", link.form_starts],
+                ["Responses", link.responses],
+                ["Leads", link.leads],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-lg bg-white px-2.5 py-2">
+                  <dd className="text-lg font-bold text-[#202923]">{Number(value).toLocaleString()}</dd>
+                  <dt className="text-[10px] text-[#8a8f89]">{label}</dt>
+                </div>
               ))}
-            </div>
-            <button className={`${button} mt-3`}>Save numbers</button>
-          </form>
+            </dl>
+          </div>
           {notice && <p role="status" className="text-xs break-all text-[#29483d]">{notice}</p>}
         </div>
         <div className="rounded-2xl bg-[#f1f2ed] p-4">
@@ -107,6 +140,126 @@ function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onS
           <Mockup channel={channel} brief={campaign.brief} text={text} poster={drafts.poster ?? ""} link={url} by={by} />
         </div>
       </div>
+
+      {(campaign.social_accounts.length > 0 || campaign.social.total > 0) && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {campaign.social_accounts.length > 0 && (
+            <div className={`${card} space-y-4`}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-[#202923]">Connected channels</h2>
+                  <p className="mt-1 text-xs leading-5 text-[#8a8f89]">
+                    Voquora sends this campaign to the accounts selected when you created it, then tracks the resulting engagement and responses automatically.
+                  </p>
+                </div>
+                <button type="button" onClick={() => void sendToChannels(published)} disabled={publishing} className={button}>
+                  {publishing ? <LoaderCircle className="animate-spin" size={14} /> : published ? <RefreshCw size={14} /> : <Send size={14} />}
+                  {publishing ? "Sending..." : published ? "Publish again" : "Send / retry"}
+                </button>
+              </div>
+              <div className="space-y-3">
+                {campaign.social_accounts.map((account) => {
+                  const publication = account.publication;
+                  const metrics = publication.metrics ?? {};
+                  return (
+                    <article key={account.id} className="rounded-xl border border-[#e9ece5] p-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-[#344239]">{account.name}</p>
+                          <p className="mt-0.5 truncate text-xs text-[#7f887f]">
+                            {providerNames[account.provider] ?? account.provider}{account.handle ? ` · ${account.handle}` : ""}
+                          </p>
+                        </div>
+                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${publishStyle[publication.status] ?? "bg-stone-100 text-stone-600"}`}>
+                          {publishLabel[publication.status] ?? publication.status}
+                        </span>
+                      </div>
+                      {publication.post_url && (
+                        <a href={publication.post_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#29483d] hover:underline">
+                          View published post <ExternalLink size={11} />
+                        </a>
+                      )}
+                      {publication.last_error && (
+                        <p role="alert" className="mt-2 flex items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-2 text-[11px] leading-4 text-rose-700">
+                          <AlertTriangle size={12} className="mt-0.5 shrink-0" /> {publication.last_error}
+                        </p>
+                      )}
+                      {publication.status === "published" && (
+                        <dl className="mt-3 grid grid-cols-4 gap-2">
+                          {[
+                            ["Likes", metrics.likes ?? 0],
+                            ["Comments", metrics.comments ?? 0],
+                            ["Shares", metrics.shares ?? 0],
+                            ["Views", metrics.impressions ?? 0],
+                          ].map(([label, value]) => (
+                            <div key={label} className="rounded-lg bg-[#f6f7f3] px-2 py-1.5">
+                              <dd className="text-sm font-semibold text-[#202923]">{Number(value).toLocaleString()}</dd>
+                              <dt className="text-[10px] text-[#8a8f89]">{label}</dt>
+                            </div>
+                          ))}
+                        </dl>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className={`${card} space-y-4`}>
+            <div>
+              <h2 className="text-sm font-semibold text-[#202923]">Campaign social results</h2>
+              <p className="mt-1 text-xs leading-5 text-[#8a8f89]">
+                Live comments, mentions and reviews collected from the connected channels selected for this campaign.
+              </p>
+            </div>
+            <dl className="grid grid-cols-4 gap-2">
+              {[
+                ["Likes", engagement.likes],
+                ["Comments", engagement.comments],
+                ["Shares", engagement.shares],
+                ["Views", engagement.impressions],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-lg bg-[#f6f7f3] px-2.5 py-2">
+                  <dd className="text-lg font-bold text-[#202923]">{Number(value).toLocaleString()}</dd>
+                  <dt className="text-[10px] text-[#8a8f89]">{label}</dt>
+                </div>
+              ))}
+            </dl>
+            <div className="flex flex-wrap gap-2 text-[11px] text-[#5f675f]">
+              <span className="rounded-full bg-[#f0f3ef] px-2.5 py-1">{campaign.social.total} mentions</span>
+              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800">{campaign.social.positive} positive</span>
+              <span className="rounded-full bg-stone-100 px-2.5 py-1 text-stone-600">{campaign.social.neutral} neutral</span>
+              <span className="rounded-full bg-rose-50 px-2.5 py-1 text-rose-800">{campaign.social.negative} negative</span>
+            </div>
+            {campaign.social.latest.length > 0 ? (
+              <ul className="space-y-2">
+                {campaign.social.latest.map((item) => (
+                  <li key={item.id} className="rounded-xl border border-[#e9ece5] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-xs font-semibold text-[#344239]">
+                        {item.author_name ?? item.author_handle ?? "Customer"}
+                        <span className="ml-1.5 font-normal text-[#8a8f89]">{providerNames[item.provider] ?? item.provider}</span>
+                      </p>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${sentimentStyle[item.sentiment] ?? "bg-stone-100 text-stone-600"}`}>{item.sentiment}</span>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-5 text-[#4f5a51]">{item.content}</p>
+                    {item.url && (
+                      <a href={item.url} target="_blank" rel="noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#29483d] hover:underline">
+                        Open post <ExternalLink size={10} />
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="rounded-xl border border-dashed border-[#dfe2da] px-3 py-4 text-xs leading-5 text-[#7d877f]">
+                No comments, mentions or reviews yet. Voquora syncs connected accounts automatically every 15 minutes.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -114,6 +267,7 @@ function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onS
 function Campaigns() {
   const [list, setList] = useState<Campaign[] | null>(null);
   const [forms, setForms] = useState<Form[]>([]);
+  const [connections, setConnections] = useState<SocialConnection[]>([]);
   const [view, setView] = useState<number | "new" | null>(null);
   const [error, setError] = useState("");
   const [by, setBy] = useState("Your business");
@@ -125,6 +279,7 @@ function Campaigns() {
   useEffect(() => {
     listCampaigns().then(setList).catch((e) => setError(e.message));
     listForms().then(setForms).catch((e) => setError(e.message));
+    listConnections().then((result) => setConnections(result.items)).catch((e) => setError(e.message));
   }, []);
 
   const open = list?.find((c) => c.id === view);
@@ -142,7 +297,7 @@ function Campaigns() {
       </div>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
 
-      {view === "new" && <CreateCampaign forms={forms} by={by} onDone={(c) => { if (c) put(c); setView(c?.id ?? null); }} />}
+      {view === "new" && <CreateCampaign forms={forms} by={by} connections={connections} onDone={(c) => { if (c) put(c); setView(c?.id ?? null); }} />}
       {open && <Detail key={open.id} campaign={open} by={by} onSaved={put} />}
 
       {view === null && list?.length === 0 && (
@@ -161,6 +316,7 @@ function Campaigns() {
                 <span className="mt-3 block text-base font-semibold">{c.brief.name}</span>
                 <span className="mt-1 block text-xs text-[#8a8f89]">
                   {c.brief.goal} · {c.links.length} channels · {c.links.reduce((n, l) => n + l.visits, 0)} visits
+                  {c.social?.total ? ` · ${c.social.total} mentions` : ""}
                 </span>
               </span>
             </button>

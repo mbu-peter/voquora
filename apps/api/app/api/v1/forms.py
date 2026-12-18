@@ -10,12 +10,15 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.v1.projects import can_write, find_project
+from app.api.v1.responses import as_utc
 from app.core.dependencies import get_current_membership
 from app.db.database import get_db
 from app.models.campaign import Campaign, CampaignLink
-from app.models.form import FeedbackForm, FeedbackSubmission
+from app.models.form import FeedbackForm, FeedbackSubmission, FormShare
 from app.models.membership import OrganizationMember
+from app.models.reputation import SocialConnection
 from app.models.settings import WorkspaceSettings
+from app.services.form_sharing import publish_form
 from app.services.notifications import notify
 
 router = APIRouter(tags=["Forms"])
@@ -86,6 +89,12 @@ class StatusUpdate(BaseModel):
     status: Literal["published", "closed"]
 
 
+class ShareRequest(Strict):
+    connection_ids: list[int] = Field(default_factory=list, max_length=30)
+    all_connections: bool = False
+    message: str | None = Field(default=None, max_length=1000)
+
+
 # Per-process limit; move to Redis before running several workers.
 recent: dict[str, deque] = defaultdict(deque)
 
@@ -114,9 +123,37 @@ class SubmissionCreate(Strict):
     consent_publish: bool = False
 
 
-def form_data(form: FeedbackForm) -> dict:
+def form_shares(form: FeedbackForm, db: Session) -> list[dict]:
+    rows = (
+        db.query(FormShare, SocialConnection)
+        .join(SocialConnection, SocialConnection.id == FormShare.connection_id)
+        .filter(FormShare.form_id == form.id)
+        .order_by(FormShare.id)
+        .all()
+    )
+    return [
+        {
+            "id": share.id,
+            "connection_id": share.connection_id,
+            "provider": connection.provider,
+            "connection_name": connection.name,
+            "status": share.status,
+            "external_post_id": share.external_post_id,
+            "post_url": share.post_url,
+            "published_at": as_utc(share.published_at).isoformat()
+            if share.published_at
+            else None,
+            "last_error": share.last_error,
+        }
+        for share, connection in rows
+    ]
+
+
+def form_data(form: FeedbackForm, db: Session | None = None) -> dict:
     keys = ("id", "project_id", "title", "description", "status", "public_token", "questions", "branding", "kind")
-    return {key: getattr(form, key) for key in keys}
+    data = {key: getattr(form, key) for key in keys}
+    data["shares"] = form_shares(form, db) if db is not None else []
+    return data
 
 
 @router.get("/forms")
@@ -131,7 +168,7 @@ def list_forms(
         .group_by(FeedbackSubmission.form_id)
         .all()
     )
-    return [{**form_data(form), "responses": counts.get(form.id, 0)} for form in forms.order_by(FeedbackForm.id.desc())]
+    return [{**form_data(form, db), "responses": counts.get(form.id, 0)} for form in forms.order_by(FeedbackForm.id.desc())]
 
 
 @router.post("/forms", status_code=201)
@@ -148,7 +185,7 @@ def create_form(
     )
     db.add(form)
     db.commit()
-    return form_data(form)
+    return form_data(form, db)
 
 
 @router.patch("/forms/{form_id}")
@@ -163,7 +200,7 @@ def set_status(
         raise HTTPException(404, "Form not found.")
     form.status = data.status
     db.commit()
-    return form_data(form)
+    return form_data(form, db)
 
 
 @router.put("/forms/{form_id}")
@@ -182,7 +219,51 @@ def update_draft(
     for key, value in data.model_dump().items():
         setattr(form, key, value)
     db.commit()
-    return form_data(form)
+    return form_data(form, db)
+
+
+@router.post("/forms/{form_id}/share")
+def share_form(
+    form_id: int,
+    data: ShareRequest,
+    membership: OrganizationMember = Depends(can_write),
+    db: Session = Depends(get_db),
+):
+    form = db.query(FeedbackForm).filter_by(id=form_id, organization_id=membership.organization_id).first()
+    if form is None:
+        raise HTTPException(404, "Form not found.")
+    if form.status != "published":
+        raise HTTPException(409, "Publish this form before sharing it.")
+
+    connection_ids = list(dict.fromkeys(data.connection_ids))
+    if data.all_connections:
+        connections = (
+            db.query(SocialConnection)
+            .filter(SocialConnection.organization_id == membership.organization_id)
+            .order_by(SocialConnection.id)
+            .all()
+        )
+    elif connection_ids:
+        connections = (
+            db.query(SocialConnection)
+            .filter(
+                SocialConnection.organization_id == membership.organization_id,
+                SocialConnection.id.in_(connection_ids),
+            )
+            .order_by(SocialConnection.id)
+            .all()
+        )
+        if len(connections) != len(connection_ids):
+            raise HTTPException(404, "Connected account not found.")
+    else:
+        raise HTTPException(422, "Choose at least one connected account to share to.")
+
+    if not connections:
+        raise HTTPException(422, "Connect a social account before sharing this form.")
+
+    summary = publish_form(db, form, connections, message=data.message)
+    db.refresh(form)
+    return {**form_data(form, db), "share_summary": summary}
 
 
 def is_valid(question: dict, value) -> bool:

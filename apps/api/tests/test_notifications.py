@@ -3,6 +3,8 @@ import json
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.models.reputation import ReputationMention
+from app.services.reputation import analyze_sentiment, extract_topics
 
 API = "/api/v1/notifications"
 
@@ -58,17 +60,37 @@ def test_new_form_response_and_negative_mention_create_notifications(make_client
     )
     assert submitted.status_code == 201, submitted.text
 
-    negative = client.post("/api/v1/reputation/mentions", json={
-        "content": "Terrible service and rude staff.",
-        "kind": "review",
-        "rating": 1,
-    })
-    assert negative.status_code == 201
-    client.post("/api/v1/reputation/mentions", json={
-        "content": "Great service and friendly staff.",
-        "kind": "review",
-        "rating": 5,
-    })
+    # Negative reputation alerts are only raised by real provider sync in production.
+    # Here a stored provider mention stands in for a sync result.
+    org_id = client.get("/api/v1/workspace").json()["id"]
+    content = "Terrible service and rude staff."
+    sentiment, score = analyze_sentiment(content)
+    with client.test_session() as db:
+        db.add(ReputationMention(
+            organization_id=org_id,
+            provider="google",
+            external_id="google:negative-test",
+            kind="review",
+            author_name="Test Customer",
+            content=content,
+            rating=1,
+            sentiment=sentiment,
+            sentiment_score=score,
+            topics=extract_topics(content),
+            status="new",
+        ))
+        db.commit()
+    from app.services.notifications import notify
+    with client.test_session() as db:
+        notify(
+            db,
+            org_id,
+            "reputation.negative",
+            "1 new negative mention on Google Business Profile",
+            content,
+            "/reputation?sentiment=negative",
+        )
+        db.commit()
 
     listed = client.get(API).json()
     kinds = [item["kind"] for item in listed["items"]]

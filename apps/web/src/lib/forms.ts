@@ -45,6 +45,29 @@ export function newQuestion(type: QuestionType, label = "", extra: Partial<Quest
   return { id, label, help: "", type, required: type !== "section", options: [], show_if: null, ...extra };
 }
 
+export interface FormShareResult {
+  id: number;
+  connection_id: number;
+  provider: string;
+  connection_name: string;
+  status: "pending" | "published" | "failed" | string;
+  external_post_id: string | null;
+  post_url: string | null;
+  published_at: string | null;
+  last_error: string | null;
+}
+
+export interface FormShareSummary {
+  published: number;
+  failed: number;
+  results: {
+    connection_id: number;
+    status: string;
+    post_url?: string | null;
+    detail?: string;
+  }[];
+}
+
 export interface Form {
   kind: string;
   responses?: number;
@@ -56,6 +79,7 @@ export interface Form {
   questions: Question[];
   status: "draft" | "published" | "closed";
   public_token: string;
+  shares?: FormShareResult[];
 }
 
 export interface PublicForm {
@@ -78,6 +102,15 @@ export const saveForm = (data: FormInput, id?: number) =>
 
 export const setFormStatus = (id: number, status: "published" | "closed") =>
   request<Form>(`/forms/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+
+export const shareForm = (
+  id: number,
+  data: { connection_ids: number[]; message?: string },
+) =>
+  request<Form & { share_summary: FormShareSummary }>(`/forms/${id}/share`, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
 
 export const getPublicForm = (token: string) => request<PublicForm>(`/public/forms/${token}`);
 

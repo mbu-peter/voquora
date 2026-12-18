@@ -67,7 +67,7 @@ const navigation: NavItem[] = [
   {
     label: "Settings",
     icon: Settings2,
-    children: [{ label: "Workspace" }, { label: "Team members" }],
+    children: [{ label: "Workspace", href: "/settings" }, { label: "Team members" }],
   },
 ];
 

@@ -12,6 +12,7 @@ const priorityStyle = {
 };
 
 function providerName(provider: string) {
+  if (provider === "groq") return "Groq";
   if (provider === "grok" || provider === "xai") return "xAI Grok";
   if (provider === "openai") return "OpenAI";
   return provider;
@@ -65,7 +66,7 @@ export function AiInsightsPanel({ days }: { days: number }) {
       </div>
 
       {status && !status.configured && (
-        <p className="mt-4 rounded-xl border border-dashed border-[#cfdacb] bg-white/70 px-4 py-3 text-xs leading-5 text-[#6f7c71]">Add <code className="rounded bg-[#eef3ec] px-1">LLM_PROVIDER</code>, <code className="rounded bg-[#eef3ec] px-1">LLM_API_KEY</code> and <code className="rounded bg-[#eef3ec] px-1">LLM_MODEL</code> to the server environment. Use <code className="rounded bg-[#eef3ec] px-1">grok</code> now; switching to <code className="rounded bg-[#eef3ec] px-1">openai</code> later needs no code change.</p>
+        <p className="mt-4 rounded-xl border border-dashed border-[#cfdacb] bg-white/70 px-4 py-3 text-xs leading-5 text-[#6f7c71]">Add <code className="rounded bg-[#eef3ec] px-1">LLM_PROVIDER</code>, <code className="rounded bg-[#eef3ec] px-1">LLM_API_KEY</code> and <code className="rounded bg-[#eef3ec] px-1">LLM_MODEL</code> to the server environment. Use <code className="rounded bg-[#eef3ec] px-1">groq</code> for the free tier (or <code className="rounded bg-[#eef3ec] px-1">grok</code> / <code className="rounded bg-[#eef3ec] px-1">openai</code>); switching later needs no code change.</p>
       )}
       {error && <div role="alert" className="mt-4 flex items-start gap-2 rounded-xl bg-[#fff4f1] px-4 py-3 text-xs leading-5 text-[#9d4638]"><AlertTriangle size={14} className="mt-0.5 shrink-0" />{error}</div>}
 

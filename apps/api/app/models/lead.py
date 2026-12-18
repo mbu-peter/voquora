@@ -36,6 +36,7 @@ class Lead(Base):
     utm_source: Mapped[str | None] = mapped_column(String(150))
     utm_medium: Mapped[str | None] = mapped_column(String(150))
     utm_campaign: Mapped[str | None] = mapped_column(String(150))
+    utm_content: Mapped[str | None] = mapped_column(String(150))
     consent_to_contact: Mapped[bool] = mapped_column(Boolean, nullable=False)
     consent_recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     status: Mapped[str] = mapped_column(

@@ -25,6 +25,16 @@ class Member(BaseModel):
     role: str = Field(min_length=2, max_length=50)
 
 
+class BusinessProfileUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    description: str = Field(default="", max_length=2000)
+    industry: str = Field(default="", max_length=100)
+    audience: str = Field(default="", max_length=500)
+    offerings: str = Field(default="", max_length=1000)
+    website: str = Field(default="", max_length=255)
+
+
 class ProjectDetails(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 

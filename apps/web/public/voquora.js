@@ -150,16 +150,16 @@
       return response.json();
     }).then(function (data) {
       if (!active || !data || !Array.isArray(data.widgets)) return;
-      data.widgets.forEach(mountLeadWidget);
+      data.widgets.forEach(function (widget, index) { mountLeadWidget(widget, index); });
     }).catch(function () {});
   }
 
-  function mountLeadWidget(widget) {
+  function mountLeadWidget(widget, index) {
     if (!widget || !widget.settings || document.getElementById("voquora-widget-host-" + widget.id)) return;
     var settings = widget.settings;
     var host = document.createElement("div");
     host.id = "voquora-widget-host-" + widget.id;
-    host.style.cssText = "position:fixed;z-index:2147483000;bottom:20px;" +
+    host.style.cssText = "position:fixed;z-index:2147483000;bottom:" + (20 + index * 72) + "px;" +
       (settings.position === "bottom-left" ? "left:20px;" : "right:20px;");
     document.body.appendChild(host);
     var root = host.attachShadow ? host.attachShadow({mode:"open"}) : host;
@@ -290,10 +290,10 @@
       submit.disabled = true;
       status.textContent = "";
       var payload = {
-        name: form.elements.name.value.trim(),
-        email: form.elements.email.value.trim(),
-        phone: form.elements.phone.value.trim() || null,
-        message: form.elements.message.value.trim() || null,
+        name: form.querySelector("input[name=name]").value.trim(),
+        email: form.querySelector("input[name=email]").value.trim(),
+        phone: form.querySelector("input[name=phone]").value.trim() || null,
+        message: form.querySelector("textarea[name=message]").value.trim() || null,
         page_url: cleanUrl(window.location.href),
         referrer: cleanReferrer(document.referrer),
         utm_source: attribution.utm_source || null,

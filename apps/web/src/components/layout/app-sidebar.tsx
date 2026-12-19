@@ -54,8 +54,9 @@ const navigation: NavItem[] = [
     children: [
       { label: "Insights", href: "/insights" },
       { label: "Reputation & social", href: "/reputation" },
+      { label: "Signals", href: "/signals" },
+      { label: "Actions", href: "/actions" },
       { label: "Ask Voquora" },
-      { label: "Management actions" },
     ],
   },
   { label: "Website setup", icon: Globe2, href: "/websites" },

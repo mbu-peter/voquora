@@ -41,6 +41,15 @@ class Settings(BaseSettings):
     LLM_API_KEY: str | None = None
     LLM_MODEL: str | None = None
     LLM_BASE_URL: str | None = None
+    AI_BATCH_SIZE: int = 12
+    AI_MAX_BATCHES_PER_RUN: int = 3
+    PIPELINE_INTERVAL_SECONDS: int = 60
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
+    SMTP_SSL: bool = False
 
     # False for local HTTP development.
     # Set to True when deployed over HTTPS.

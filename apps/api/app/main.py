@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.auth import router as auth_router
 from app.api.v1.campaigns import router as campaigns_router
+from app.api.v1.loop import router as loop_router
 from app.api.v1.forms import router as forms_router
 from app.api.v1.responses import router as responses_router
 from app.api.v1.insights import router as insights_router
@@ -18,18 +19,21 @@ from app.api.v1.reputation import router as reputation_router
 from app.api.v1.notifications import router as notifications_router
 from app.api.v1.ai import router as ai_router
 from app.core.config import settings
+from app.services.pipeline import pipeline_loop
 from app.services.social_scheduler import social_sync_loop
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    task = None
+    tasks = []
     if settings.SOCIAL_SYNC_INTERVAL_MINUTES > 0:
-        task = asyncio.create_task(social_sync_loop())
+        tasks.append(asyncio.create_task(social_sync_loop()))
+    if settings.PIPELINE_INTERVAL_SECONDS > 0:
+        tasks.append(asyncio.create_task(pipeline_loop()))
     try:
         yield
     finally:
-        if task is not None:
+        for task in tasks:
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
@@ -84,6 +88,7 @@ for router in (
     reputation_router,
     notifications_router,
     ai_router,
+    loop_router,
 ):
     app.include_router(router, prefix="/api/v1")
 

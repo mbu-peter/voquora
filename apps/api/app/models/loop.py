@@ -1,5 +1,6 @@
 from datetime import date, datetime
 
+from sqlalchemy import true as sa_true
 from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -50,6 +51,7 @@ class Action(Base):
     evidence: Mapped[list] = mapped_column(JSON, default=list)
     origin: Mapped[str] = mapped_column(String(8), default="manual")
     outcome: Mapped[str] = mapped_column(Text, default="")
+    theme: Mapped[str | None] = mapped_column(String(60))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -70,6 +72,8 @@ class LoopState(Base):
 
     organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True)
     rules_seeded: Mapped[bool] = mapped_column(Boolean, default=False)
+    digest_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true())
+    last_digest_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class OutboxEmail(Base):

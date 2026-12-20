@@ -7,7 +7,7 @@ import { CalendarClock, Link2, Plus, Quote, Zap } from "lucide-react";
 import ProtectedRoute from "@/components/auth/protected-route";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
-import { Action, createAction, listActions, listTeam, Member, patchAction } from "@/lib/loop";
+import { Action, createAction, getImpact, Impact, listActions, listTeam, Member, patchAction } from "@/lib/loop";
 
 const columns = [["todo", "To do", "#b45309"], ["doing", "In progress", "#1d4ed8"], ["done", "Done", "#2f7d5b"]] as const;
 const priority = { urgent: "bg-[#c2410c] text-white", high: "bg-[#fde8d9] text-[#9a3412]", medium: "bg-[#fdf3d7] text-[#8a5a00]", low: "bg-[#eef0ea] text-[#4f5751]" };
@@ -50,10 +50,12 @@ function Editor({ action, team, onClose, onSaved }: { action: Action | "new"; te
   const dialog = useRef<HTMLDialogElement>(null);
   const existing = action === "new" ? null : action;
   const [error, setError] = useState("");
+  const [impact, setImpact] = useState<Impact | null>(null);
 
   useEffect(() => {
     dialog.current?.showModal();
-  }, []);
+    if (existing && existing.status === "done") getImpact(existing.id).then(setImpact).catch(() => {});
+  }, [existing]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -85,6 +87,23 @@ function Editor({ action, team, onClose, onSaved }: { action: Action | "new"; te
           <div>
             <p className="mb-2 flex items-center gap-2 text-xs font-semibold text-[#8a8f89]"><Quote size={12} /> Why this exists</p>
             <ul className="space-y-2">{existing.evidence.map((e) => <li key={e.id} className="rounded-xl bg-[#f6f7f3] p-3 text-xs"><b>{e.label}:</b> {e.text || "Rating only"}</li>)}</ul>
+          </div>
+        )}
+        {impact && (
+          <div className="rounded-2xl bg-[#101815] p-5 text-white">
+            <p className="text-[11px] font-semibold tracking-wider text-white/60 uppercase">Did it work?{impact.theme ? ` · ${impact.theme}` : ""}</p>
+            {impact.status === "ready" && impact.before && impact.after ? (
+              <>
+                <p className="mt-2 font-serif text-2xl">{impact.verdict === "improved" ? "Complaints fell" : impact.verdict === "worse" ? "Complaints rose" : "No clear change"} {impact.change_pct !== undefined && `(${impact.change_pct > 0 ? "+" : ""}${impact.change_pct}%)`}</p>
+                {([["Before", impact.before], ["After", impact.after]] as const).map(([label, m]) => (
+                  <div key={label} className="mt-3 text-xs">
+                    <div className="mb-1 flex justify-between"><span>{label}</span><span>{m.mentions} of {m.total} items ({m.rate}%)</span></div>
+                    <div className="h-2 rounded-full bg-white/15"><div className={`h-full rounded-full ${label === "After" ? "bg-[#f0a02a]" : "bg-white/60"}`} style={{ width: `${Math.min(100, m.rate)}%` }} /></div>
+                  </div>
+                ))}
+              </>
+            ) : <p className="mt-2 text-sm text-white/80">{impact.note}</p>}
+            {impact.status === "ready" && <p className="mt-3 text-[11px] text-white/50">{impact.note}</p>}
           </div>
         )}
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

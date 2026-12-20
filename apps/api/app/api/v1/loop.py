@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -7,15 +7,18 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.v1.projects import can_write
-from app.core.dependencies import get_current_membership, require_roles
+from app.core.dependencies import get_current_membership, get_current_user, require_roles
 from app.db.database import get_db
-from app.models.loop import Action, OutboxEmail, Rule, Signal
+from app.models.loop import Action, LoopState, OutboxEmail, Rule, Signal
 from app.models.membership import OrganizationMember
 from app.models.user import User
 from app.services.ai import llm_status
-from app.services.mailer import smtp_configured
+from app.services.ask import answer_question
+from app.services.digest import build_digest
+from app.services.impact import derive_theme, impact
+from app.services.mailer import queue_email, smtp_configured
 from app.services.pipeline import last_run, process
-from app.services.rules import ensure_defaults
+from app.services.rules import ensure_defaults, matches
 
 router = APIRouter(tags=["Loop"])
 Priority = Literal["low", "medium", "high", "urgent"]
@@ -84,6 +87,7 @@ class ActionIn(BaseModel):
     owner_id: int | None = None
     due_date: date | None = None
     evidence: list[int] = Field(default=[], max_length=20)
+    theme: str | None = Field(default=None, max_length=60)
 
 
 class ActionPatch(BaseModel):
@@ -96,13 +100,14 @@ class ActionPatch(BaseModel):
     due_date: date | None = None
     status: Literal["todo", "doing", "done", "dismissed"] | None = None
     outcome: str | None = Field(default=None, max_length=2000)
+    theme: str | None = Field(default=None, max_length=60)
 
 
 def action_data(a: Action, db: Session) -> dict:
     evidence = db.query(Signal).filter(Signal.id.in_(a.evidence or []), Signal.organization_id == a.organization_id).all() if a.evidence else []
     return {
         "id": a.id, "title": a.title, "detail": a.detail, "priority": a.priority, "status": a.status, "owner_id": a.owner_id,
-        "due_date": a.due_date, "origin": a.origin, "outcome": a.outcome, "created_at": a.created_at, "completed_at": a.completed_at,
+        "due_date": a.due_date, "theme": a.theme, "origin": a.origin, "outcome": a.outcome, "created_at": a.created_at, "completed_at": a.completed_at,
         "evidence": [{"id": s.id, "text": s.text[:300], "label": s.label, "sentiment": s.sentiment} for s in evidence],
     }
 
@@ -125,7 +130,9 @@ def list_actions(status: Literal["todo", "doing", "done", "dismissed"] | None = 
 @router.post("/actions", status_code=201)
 def create_action(body: ActionIn, membership: OrganizationMember = Depends(can_write), db: Session = Depends(get_db)):
     check_refs(db, membership.organization_id, body.owner_id, body.evidence)
-    action = Action(organization_id=membership.organization_id, **body.model_dump(), origin="manual")
+    fields = body.model_dump()
+    fields["theme"] = (fields["theme"] or derive_theme(db, membership.organization_id, body.evidence) or "").strip().lower() or None
+    action = Action(organization_id=membership.organization_id, **fields, origin="manual")
     db.add(action)
     db.commit()
     return action_data(action, db)
@@ -238,3 +245,63 @@ def pipeline_status(membership: OrganizationMember = Depends(get_current_members
 @router.post("/pipeline/run")
 def run_pipeline(membership: OrganizationMember = Depends(require_roles("owner", "admin")), db: Session = Depends(get_db)):
     return process(db)
+
+
+@router.get("/actions/{action_id}/impact")
+def action_impact(action_id: int, membership: OrganizationMember = Depends(get_current_membership), db: Session = Depends(get_db)):
+    action = db.query(Action).filter_by(id=action_id, organization_id=membership.organization_id).first()
+    if action is None:
+        raise HTTPException(404, "Action not found.")
+    return impact(db, action)
+
+
+class Preview(BaseModel):
+    conditions: Conditions
+
+
+@router.post("/rules/preview")
+def preview_rule(body: Preview, membership: OrganizationMember = Depends(get_current_membership), db: Session = Depends(get_db)):
+    since = datetime.now(timezone.utc) - timedelta(days=30)
+    rows = db.query(Signal).filter(Signal.organization_id == membership.organization_id, Signal.enriched_at.isnot(None), Signal.happened_at >= since).order_by(Signal.happened_at.desc()).limit(1000).all()
+    hits = [s for s in rows if matches(body.conditions.model_dump(), s)]
+    return {"matches": len(hits), "of": len(rows), "examples": [{"id": s.id, "text": s.text[:140], "label": s.label} for s in hits[:3]]}
+
+
+class Question(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    question: str = Field(min_length=3, max_length=300)
+
+
+@router.post("/ask")
+def ask(body: Question, membership: OrganizationMember = Depends(get_current_membership), db: Session = Depends(get_db)):
+    return answer_question(db, membership.organization_id, body.question)
+
+
+class DigestSetting(BaseModel):
+    enabled: bool
+
+
+@router.get("/digest")
+def get_digest(membership: OrganizationMember = Depends(get_current_membership), db: Session = Depends(get_db)):
+    state = db.get(LoopState, membership.organization_id)
+    return {"enabled": state.digest_enabled if state else True, "last_sent": state.last_digest_at if state else None}
+
+
+@router.put("/digest")
+def set_digest(body: DigestSetting, membership: OrganizationMember = Depends(require_roles("owner", "admin")), db: Session = Depends(get_db)):
+    state = db.get(LoopState, membership.organization_id) or LoopState(organization_id=membership.organization_id, rules_seeded=False)
+    state.digest_enabled = body.enabled
+    db.merge(state)
+    db.commit()
+    return {"enabled": body.enabled}
+
+
+@router.post("/digest/test")
+def test_digest(membership: OrganizationMember = Depends(get_current_membership), user=Depends(get_current_user), db: Session = Depends(get_db)):
+    digest = build_digest(db, membership.organization_id)
+    if digest is None:
+        raise HTTPException(422, "There is no analysed feedback from the last 7 days to summarise yet.")
+    queue_email(db, membership.organization_id, user.email, *digest)
+    db.commit()
+    return {"queued_to": user.email, "email_configured": smtp_configured()}

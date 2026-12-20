@@ -141,3 +141,111 @@ def test_outbox_retries_then_sends(workspace, monkeypatch):
         item.next_attempt_at = datetime.now(timezone.utc) - timedelta(minutes=1)
     db.commit()
     assert client.post(f"{API}/pipeline/run").json()["email"]["sent"] == 1
+
+
+def _db():
+    from app.db.database import get_db
+    from app.main import app
+    return next(app.dependency_overrides[get_db]())
+
+
+def _org(client):
+    return client.get(f"{API}/workspace").json()["id"]
+
+
+def _signal(db, org, text, sentiment, themes, when, urgency=0):
+    from datetime import datetime, timezone
+    from app.models.loop import Signal
+    from app.services.signals import content_hash
+    n = db.query(Signal).count() + 1
+    db.add(Signal(organization_id=org, source="form", source_id=n, label="Form", text=text, content_hash=content_hash(text + str(n)), happened_at=when, sentiment=sentiment, themes=themes, urgency=urgency, intent="other", method="rules", enriched_at=datetime.now(timezone.utc), applied=[]))
+    db.commit()
+
+
+def test_impact_compares_before_and_after(workspace):
+    from datetime import datetime, timedelta, timezone
+    from app.models.loop import Action
+    client, _ = workspace()
+    db, org, now = _db(), None, datetime.now(timezone.utc)
+    org = _org(client)
+    done_at = now - timedelta(days=20)
+    for i in range(10):
+        _signal(db, org, f"Long wait {i}", "negative" if i < 6 else "positive", ["waiting time"] if i < 6 else [], done_at - timedelta(days=2 + i))
+        _signal(db, org, f"Quick visit {i}", "negative" if i < 1 else "positive", ["waiting time"] if i < 1 else [], done_at + timedelta(days=1 + i))
+    action = client.post(f"{API}/actions", json={"title": "Add a second receptionist", "theme": "Waiting Time"}).json()
+    assert client.get(f"{API}/actions/{action['id']}/impact").json()["status"] == "not_done"
+    client.patch(f"{API}/actions/{action['id']}", json={"status": "done"})
+    db.query(Action).filter_by(id=action["id"]).update({"completed_at": done_at})
+    db.commit()
+
+    result = client.get(f"{API}/actions/{action['id']}/impact").json()
+    assert (result["status"], result["verdict"]) == ("ready", "improved")
+    assert result["before"]["mentions"] == 6 and result["after"]["mentions"] == 1 and result["change_pct"] < -50
+
+
+def test_impact_refuses_to_judge_too_early(workspace):
+    client, _ = workspace()
+    action = client.post(f"{API}/actions", json={"title": "Fix pricing page", "theme": "pricing"}).json()
+    client.patch(f"{API}/actions/{action['id']}", json={"status": "done"})
+    assert client.get(f"{API}/actions/{action['id']}/impact").json()["status"] == "waiting"
+
+
+def test_rule_preview_counts_past_matches(workspace):
+    from datetime import datetime, timedelta, timezone
+    client, _ = workspace()
+    db, org = _db(), _org(client)
+    for i in range(4):
+        _signal(db, org, f"Slow {i}", "negative", ["waiting time"], datetime.now(timezone.utc) - timedelta(days=i))
+    _signal(db, org, "Lovely", "positive", [], datetime.now(timezone.utc))
+    preview = client.post(f"{API}/rules/preview", json={"conditions": {"sentiment": ["negative"], "theme": "waiting"}}).json()
+    assert (preview["matches"], preview["of"]) == (4, 5) and len(preview["examples"]) == 3
+
+
+def test_ask_uses_only_this_workspace_and_validates_citations(workspace, monkeypatch):
+    from datetime import datetime, timezone
+    from app.services import ask
+    mine, _ = workspace("a@example.com")
+    other, _ = workspace("b@example.com")
+    db, now = _db(), datetime.now(timezone.utc)
+    _signal(db, _org(mine), "The price is far too high", "negative", ["pricing"], now)
+    _signal(db, _org(other), "SECRET competitor feedback about pricing", "negative", ["pricing"], now)
+
+    plain = mine.post(f"{API}/ask", json={"question": "What do customers say about price?"}).json()
+    assert plain["method"] == "data" and plain["stats"]["signals"] == 1
+    assert [e["text"] for e in plain["evidence"]] == ["The price is far too high"]
+
+    import json
+    monkeypatch.setattr(ask, "llm_status", lambda: {"configured": True})
+    monkeypatch.setattr(ask, "provider_request", lambda m: json.dumps({"answer": "Pricing is the main complaint.", "cited": [plain["evidence"][0]["id"], 9999], "follow_ups": ["Why?"]}))
+    smart = mine.post(f"{API}/ask", json={"question": "What do customers say about price?"}).json()
+    assert smart["method"] == "ai" and smart["cited"] == [plain["evidence"][0]["id"]]
+
+    def fail(messages):
+        raise ask.LLMError("The AI provider is rate limiting requests.")
+
+    monkeypatch.setattr(ask, "provider_request", fail)
+    fallback = mine.post(f"{API}/ask", json={"question": "price?"}).json()
+    assert fallback["method"] == "data" and "rate limiting" in fallback["note"]
+
+
+def test_weekly_digest_goes_out_once_on_monday(workspace):
+    from datetime import datetime, timezone
+    from app.services.digest import send_due_digests
+    client, _ = workspace()
+    db, org = _db(), _org(client)
+    monday = datetime(2026, 12, 21, 8, 0, tzinfo=timezone.utc)
+    _signal(db, org, "Rude front desk", "negative", ["staff & service"], monday, urgency=2)
+    assert send_due_digests(db, datetime(2026, 12, 22, 8, 0, tzinfo=timezone.utc)) == 0
+    assert send_due_digests(db, monday) == 1 and send_due_digests(db, monday) == 0
+    assert db.query(OutboxEmail).filter(OutboxEmail.subject == "Voquora weekly digest").count() == 1
+    assert "staff & service" in db.query(OutboxEmail).first().body
+
+
+def test_digest_setting_and_test_email(workspace):
+    from datetime import datetime, timezone
+    client, _ = workspace()
+    assert client.post(f"{API}/digest/test").status_code == 422
+    _signal(_db(), _org(client), "Great", "positive", [], datetime.now(timezone.utc))
+    assert client.post(f"{API}/digest/test").json()["queued_to"] == "a@example.com"
+    assert client.put(f"{API}/digest", json={"enabled": False}).json() == {"enabled": False}
+    assert client.get(f"{API}/digest").json()["enabled"] is False

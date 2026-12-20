@@ -65,7 +65,7 @@ def run_rules(db: Session) -> int:
                         for (email,) in people:
                             queue_email(db, org_id, email, f"Voquora: {rule.name}", f"{excerpt or 'A rating needs attention.'}\n\nSource: {signal.label}\nSentiment: {signal.sentiment}, urgency {signal.urgency}/3\n\nOpen it: {link}")
                     elif step["type"] == "create_action":
-                        db.add(Action(organization_id=org_id, title=f"{step.get('title') or rule.name}: {(signal.text[:70] or signal.label)}"[:160], detail=excerpt, priority=step.get("priority", "medium"), owner_id=owners.user_id if owners else None, due_date=(datetime.now(timezone.utc) + timedelta(hours=step.get("due_hours", 48))).date(), evidence=[signal.id], origin="rule"))
+                        db.add(Action(organization_id=org_id, title=f"{step.get('title') or rule.name}: {(signal.text[:70] or signal.label)}"[:160], detail=excerpt, priority=step.get("priority", "medium"), owner_id=owners.user_id if owners else None, due_date=(datetime.now(timezone.utc) + timedelta(hours=step.get("due_hours", 48))).date(), evidence=[signal.id], theme=(signal.themes or [None])[0], origin="rule"))
             signal.applied = done
         db.commit()
     return fired

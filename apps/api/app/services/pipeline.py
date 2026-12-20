@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from app.core.config import settings
 from app.db.database import SessionLocal
+from app.services.digest import send_due_digests
 from app.services.enrichment import run_enrichment
 from app.services.mailer import send_pending
 from app.services.rules import run_rules
@@ -17,6 +18,7 @@ def process(db) -> dict:
     result = {"new_signals": sync_signals(db)}
     result["enrichment"] = run_enrichment(db)
     result["rules_fired"] = run_rules(db)
+    result["digests"] = send_due_digests(db)
     result["email"] = send_pending(db)
     last_run.update(at=datetime.now(timezone.utc), result=result)
     return result

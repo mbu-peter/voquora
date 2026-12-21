@@ -1,3 +1,4 @@
+import json
 import logging
 import secrets
 from datetime import date, datetime, time, timedelta, timezone
@@ -323,7 +324,7 @@ def generate_campaign_concepts(
         raw = ai_service.parse_json_reply(ai_service.provider_request([
             {"role": "system", "content": system},
             {"role": "user", "content": "Create campaign directions from this brief:\\n"
-             + __import__("json").dumps(context, ensure_ascii=False)},
+             + json.dumps(context, ensure_ascii=False)},
         ]))
     except ai_service.LLMError as exc:
         code = 503 if "not configured" in str(exc) else 502

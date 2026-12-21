@@ -73,6 +73,27 @@ export function DesignEditor({
             </div>
           </div>
         </div>
+        <div className="grid grid-cols-2 gap-3">
+          {(["x", "y"] as const).map((axis) => {
+            const key = title
+              ? axis === "x" ? "title_offset_x" : "title_offset_y"
+              : axis === "x" ? "body_offset_x" : "body_offset_y";
+            const value = brief[key] ?? 0;
+            return (
+              <label key={axis} className="block">
+                <span className="mb-1.5 flex items-center justify-between text-[10px] font-semibold text-[#666678]">
+                  <span>{axis === "x" ? "Horizontal position" : "Vertical position"}</span>
+                  <span className="tabular-nums text-[#5145CD]">{value}px</span>
+                </span>
+                <input type="range" min="-120" max="120" step="4" value={value} onChange={(event) => onChange({ [key]: Number(event.target.value) })} className="w-full accent-[#5145CD]" />
+              </label>
+            );
+          })}
+        </div>
+        <label className="flex items-center justify-between gap-3 rounded-lg border border-[#E5E5EC] bg-white px-3 py-2.5">
+          <span className="text-[10px] font-semibold text-[#666678]">Accent colour</span>
+          <input type="color" value={brief.color || "#5145CD"} onChange={(event) => onChange({ color: event.target.value })} className="h-7 w-10 cursor-pointer rounded border-0 bg-transparent p-0" />
+        </label>
         <label className="block">
           <span className="mb-1.5 flex items-center justify-between text-[10px] font-semibold text-[#666678]">
             <span>{title ? "Headline size" : "Message size"}</span>

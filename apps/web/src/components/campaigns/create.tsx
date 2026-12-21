@@ -35,6 +35,8 @@ import { getAiStatus, type AiStatus } from "@/lib/ai";
 import {
   Brief,
   Campaign,
+  CampaignConcept,
+  generateCampaignConcepts,
   channels,
   createCampaign,
   generateCampaignCopy,
@@ -63,8 +65,9 @@ const templates = [
 ] as const;
 
 const steps = [
-  { name: "Campaign", description: "Your idea", icon: Rocket },
-  { name: "Creative", description: "The look", icon: PenLine },
+  { name: "Big idea", description: "The brief", icon: Rocket },
+  { name: "Concepts", description: "Explore directions", icon: Sparkles },
+  { name: "Design", description: "Make it yours", icon: PenLine },
   { name: "Distribution", description: "Where it goes", icon: Send },
 ];
 
@@ -72,6 +75,7 @@ const goalIcons = [Rocket, CalendarDays, Tag, Gift, MessageSquareHeart];
 
 const blank: Brief = {
   name: "",
+  headline: "",
   goal: goals[0],
   message: "",
   audience: "",
@@ -159,6 +163,9 @@ export function CreateCampaign({
   const [selectedConnections, setSelectedConnections] = useState<number[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [generating, setGenerating] = useState(false);
+  const [concepts, setConcepts] = useState<CampaignConcept[]>([]);
+  const [generatingConcepts, setGeneratingConcepts] = useState(false);
+  const [selectedConcept, setSelectedConcept] = useState<number | null>(null);
   const [copyNotice, setCopyNotice] = useState("");
   const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
   const [error, setError] = useState("");
@@ -259,10 +266,42 @@ export function CreateCampaign({
     }
   }
 
+  async function generateConcepts() {
+    if (!brief.name.trim() || brief.message.trim().length < 10) {
+      setError("Add a campaign name and describe your idea in at least 10 characters first.");
+      return;
+    }
+    setGeneratingConcepts(true);
+    setError("");
+    try {
+      const result = await generateCampaignConcepts({
+        name: brief.name,
+        goal: brief.goal,
+        message: brief.message,
+        audience: brief.audience,
+      });
+      setConcepts(result.concepts);
+      setSelectedConcept(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setGeneratingConcepts(false);
+    }
+  }
+
+  function chooseConcept(concept: CampaignConcept, index: number) {
+    setSelectedConcept(index);
+    set({
+      headline: concept.headline,
+      message: concept.message,
+      cta_label: concept.cta || "Learn more",
+    });
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
 
-    if (step < 2) {
+    if (step < 3) {
       setStep(step + 1);
       setError("");
       return;
@@ -516,6 +555,69 @@ export function CreateCampaign({
             )}
 
             {step === 1 && (
+              <div className="space-y-7">
+                <SectionHeading
+                  eyebrow="02 / Creative strategy"
+                  title="Explore your campaign directions."
+                  description="Voquora will turn your brief into four distinct creative routes. Compare the thinking, choose one, or generate a fresh set."
+                />
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E7E5F4] bg-[#FAF9FF] p-4">
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEECFF] text-[#5145CD]"><WandSparkles size={19} /></span>
+                    <div>
+                      <p className="text-[12px] font-bold text-[#303044]">Creative strategy assistant</p>
+                      <p className="mt-1 max-w-lg text-[11px] leading-5 text-[#858595]">Different angles, not just rewritten headlines. Each route includes its own message, tone, audience angle and visual direction.</p>
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => void generateConcepts()} disabled={generatingConcepts} className={primary}>
+                    {generatingConcepts ? <LoaderCircle size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                    {generatingConcepts ? "Developing ideas..." : concepts.length ? "Generate new directions" : "Generate campaign ideas"}
+                  </button>
+                </div>
+                {concepts.length > 0 ? (
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    {concepts.map((concept, index) => {
+                      const active = selectedConcept === index;
+                      const accents = ["#5145CD", "#0F766E", "#C05A35", "#2563EB"];
+                      return (
+                        <button key={index} type="button" onClick={() => chooseConcept(concept, index)} className={`group relative overflow-hidden rounded-2xl border bg-white p-5 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-lg ${active ? "border-[#6558D3] ring-2 ring-[#6558D3]/15 shadow-md" : "border-[#E9E9F0] hover:border-[#C9C5F0]"}`}>
+                          <div className="mb-4 flex items-center justify-between gap-3">
+                            <span className="rounded-full px-3 py-1 text-[9px] font-bold uppercase tracking-[0.12em]" style={{ backgroundColor: accents[index % accents.length] + "14", color: accents[index % accents.length] }}>Direction 0{index + 1}</span>
+                            {active ? <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#5145CD] text-white"><Check size={15} /></span> : <span className="text-[10px] font-semibold text-[#A1A1AA] group-hover:text-[#5145CD]">Choose direction <ArrowRight size={12} className="ml-1 inline" /></span>}
+                          </div>
+                          <h3 className="text-[17px] font-bold tracking-tight text-[#252538]">{concept.name}</h3>
+                          <p className="mt-1 text-[11px] font-medium leading-5 text-[#6558D3]">{concept.angle}</p>
+                          <div className="my-4 rounded-xl p-4" style={{ background: `linear-gradient(135deg, ${accents[index % accents.length]}12, #F8F8FC)` }}>
+                            <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-[#9292A1]">Suggested headline</p>
+                            <p className="mt-2 text-[20px] font-bold leading-tight tracking-[-0.5px] text-[#252538]">{concept.headline}</p>
+                            <p className="mt-2 text-[11px] leading-5 text-[#666678]">{concept.message}</p>
+                            <span className="mt-3 inline-flex rounded-lg px-3 py-2 text-[10px] font-bold text-white" style={{ backgroundColor: accents[index % accents.length] }}>{concept.cta || "Learn more"}</span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-3 text-[10px]">
+                            <div><p className="font-bold uppercase tracking-wide text-[#A1A1AA]">Tone</p><p className="mt-1 font-medium text-[#414152]">{concept.tone}</p></div>
+                            <div><p className="font-bold uppercase tracking-wide text-[#A1A1AA]">Audience angle</p><p className="mt-1 font-medium text-[#414152]">{concept.audience_angle}</p></div>
+                          </div>
+                          <div className="mt-3 border-t border-[#EEEEF3] pt-3"><p className="text-[9px] font-bold uppercase tracking-wide text-[#A1A1AA]">Visual direction</p><p className="mt-1 text-[10px] leading-5 text-[#666678]">{concept.visual_direction}</p></div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-[#DCD9EF] bg-[#FCFBFF] px-6 py-12 text-center">
+                    <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEECFF] text-[#6558D3]"><Sparkles size={22} /></span>
+                    <h3 className="mt-4 text-[15px] font-bold text-[#303044]">Your ideas start here</h3>
+                    <p className="mx-auto mt-2 max-w-md text-[12px] leading-6 text-[#858595]">Generate four creative directions from your campaign brief. Compare their strategic angles before choosing the one to develop.</p>
+                    <button type="button" onClick={() => void generateConcepts()} disabled={generatingConcepts} className={primary + " mt-5"}>
+                      {generatingConcepts ? <LoaderCircle size={15} className="animate-spin" /> : <WandSparkles size={15} />}
+                      {generatingConcepts ? "Developing ideas..." : "Create my campaign directions"}
+                    </button>
+                  </div>
+                )}
+                {selectedConcept !== null && <p className="rounded-xl bg-[#F1F9F5] px-4 py-3 text-[11px] font-medium text-[#28734E]"><CheckCircle2 size={14} className="mr-2 inline" /> Direction selected. Your headline and message will carry into the design step.</p>}
+              </div>
+            )}
+
+            {step === 3 && (
               <div className="space-y-7">
                 <SectionHeading
                   eyebrow="02 / Creative direction"
@@ -985,12 +1087,12 @@ export function CreateCampaign({
 
             <div className="flex items-center gap-3">
               <span className="hidden text-[10px] text-[#A1A1AA] sm:block">
-                Step {step + 1} of 3
+                Step {step + 1} of 4
               </span>
 
               <button
                 type="submit"
-                disabled={saving || (step === 2 && !selectedCount)}
+                disabled={saving || (step === 3 && !selectedCount)}
                 className={primary}
               >
                 {saving ? (
@@ -998,7 +1100,7 @@ export function CreateCampaign({
                     <LoaderCircle size={15} className="animate-spin" />
                     Creating campaign...
                   </>
-                ) : step === 2 ? (
+                ) : step === 3 ? (
                   <>
                     <CheckCircle2 size={16} />
                     Create campaign
@@ -1015,7 +1117,7 @@ export function CreateCampaign({
         </form>
 
         {/* Campaign preview workspace */}
-        <aside className="space-y-4 xl:sticky xl:top-5">
+        {step > 0 && <aside className="space-y-4 xl:sticky xl:top-5">
           <div className="overflow-hidden rounded-2xl border border-[#E9E9F0] bg-white shadow-[0_3px_18px_rgba(25,25,45,0.035)]">
             <div className="flex items-center justify-between border-b border-[#EEEEF3] px-4 py-4">
               <div>
@@ -1121,7 +1223,7 @@ export function CreateCampaign({
               </div>
             </div>
           </div>
-        </aside>
+        </aside>}
       </div>
     </div>
   );

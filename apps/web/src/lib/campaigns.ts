@@ -99,6 +99,29 @@ export interface GeneratedCopy {
   model: string;
 }
 
+export interface CampaignConcept {
+  name: string;
+  angle: string;
+  headline: string;
+  message: string;
+  cta: string;
+  visual_direction: string;
+  tone: string;
+  audience_angle: string;
+}
+
+export interface GeneratedConcepts {
+  concepts: CampaignConcept[];
+  provider: string;
+  model: string;
+}
+
+export const generateCampaignConcepts = (data: Pick<Brief, "name" | "goal" | "message" | "audience">) =>
+  request<GeneratedConcepts>("/campaigns/generate-concepts", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+
 export const listCampaigns = () => request<Campaign[]>("/campaigns");
 
 export const createCampaign = (

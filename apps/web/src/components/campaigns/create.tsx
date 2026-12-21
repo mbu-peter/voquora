@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 
 import { Artwork } from "@/components/campaigns/artwork";
+import { DesignEditor } from "@/components/campaigns/design-editor";
 import { getAiStatus, type AiStatus } from "@/lib/ai";
 import {
   Brief,
@@ -549,6 +550,8 @@ export function CreateCampaign({
                     })}
                   </div>
                 </Field>
+
+                <DesignEditor brief={brief} onChange={set} />
 
                 <Field
                   title="Campaign colour"

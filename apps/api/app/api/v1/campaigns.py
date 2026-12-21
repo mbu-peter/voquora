@@ -63,6 +63,10 @@ class Brief(BaseModel):
     color: str = Field(default="#29483d", pattern=r"^#[0-9a-fA-F]{6}$")
     style: Literal["editorial", "bold", "quote"] = "editorial"
     template_id: Literal["editorial-stack", "bold-type", "quote-card", "minimal-grid", "split-panel", "event-poster"] = "editorial-stack"
+    font_family: Literal["system-ui", "Georgia", "Arial"] = "system-ui"
+    title_scale: float = Field(default=1.0, ge=0.7, le=1.35)
+    body_scale: float = Field(default=1.0, ge=0.7, le=1.35)
+    text_align: Literal["left", "center", "right"] = "left"
     cta_label: str = Field(default="Learn more", min_length=2, max_length=40)
     cta_url: str = Field(default="", max_length=500, pattern=r"^(https?://\S+)?$")
     media_url: str = Field(default="", max_length=500, pattern=r"^(https?://\S+)?$")

@@ -121,9 +121,10 @@ interface Props {
   text?: string;
   link?: string;
   download?: boolean;
+  onSelectElement?: (layer: "title" | "message") => void;
 }
 
-export function Artwork({ format, brief, by, text = "", link, download }: Props) {
+export function Artwork({ format, brief, by, text = "", link, download, onSelectElement }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
 
@@ -148,7 +149,34 @@ export function Artwork({ format, brief, by, text = "", link, download }: Props)
 
   return (
     <div className="contents">
-      <canvas ref={ref} width={sizes[format][0]} height={sizes[format][1]} aria-label={`${brief.name} artwork`} className="block h-auto w-full" />
+      <canvas
+        ref={ref}
+        width={sizes[format][0]}
+        height={sizes[format][1]}
+        aria-label={`${brief.name} artwork`}
+        role={onSelectElement ? "button" : undefined}
+        tabIndex={onSelectElement ? 0 : undefined}
+        onClick={(event) => {
+          if (!onSelectElement) return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          const x = (event.clientX - rect.left) / rect.width;
+          const y = (event.clientY - rect.top) / rect.height;
+          const template = brief.template_id ?? "editorial-stack";
+          const layer = template === "split-panel"
+            ? x < 0.48 ? "title" : "message"
+            : template === "quote-card"
+              ? y < 0.42 ? "message" : "title"
+              : y < 0.56 ? "title" : "message";
+          onSelectElement(layer);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onSelectElement?.("title");
+          }
+        }}
+        className={`block h-auto w-full ${onSelectElement ? "cursor-crosshair" : ""}`}
+      />
       {download && (
         <button
           disabled={!ready}

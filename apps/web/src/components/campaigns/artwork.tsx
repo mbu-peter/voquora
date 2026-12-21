@@ -53,7 +53,7 @@ function draw(canvas: HTMLCanvasElement, format: Format, brief: Brief, text: str
     do {
       ctx.font = font(size);
       rows = [""];
-      for (const word of value.split(/\\s+/)) {
+      for (const word of value.split(/\s+/)) {
         const next = rows[rows.length - 1] ? rows[rows.length - 1] + " " + word : word;
         if (ctx.measureText(next).width > width && rows[rows.length - 1]) rows.push(word);
         else rows[rows.length - 1] = next;

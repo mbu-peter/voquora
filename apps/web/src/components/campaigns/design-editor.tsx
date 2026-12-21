@@ -20,7 +20,7 @@ export function DesignEditor({
   onLayerChange: (layer: Layer) => void;
 }) {
   const title = activeLayer === "title";
-  const currentText = title ? brief.name : brief.message;
+  const currentText = title ? (brief.headline || brief.name) : brief.message;
   const scale = title ? (brief.title_scale ?? 1) : (brief.body_scale ?? 1);
   const alignment = brief.text_align ?? "left";
 
@@ -53,8 +53,8 @@ export function DesignEditor({
           </div>
         </div>
         <label className="block">
-          <span className="mb-1.5 block text-[10px] font-semibold text-[#666678]">{title ? "Headline text" : "Message text"}</span>
-          <textarea rows={3} value={currentText} onChange={(event) => onChange(title ? { name: event.target.value } : { message: event.target.value })} className={control + " resize-y"} placeholder={title ? "Your campaign headline" : "Write your campaign message"} />
+          <span className="mb-1.5 block text-[10px] font-semibold text-[#666678]">{title ? "Creative headline" : "Message text"}</span>
+          <textarea rows={3} value={currentText} onChange={(event) => onChange(title ? { headline: event.target.value } : { message: event.target.value })} className={control + " resize-y"} placeholder={title ? "Your creative headline" : "Write your campaign message"} />
         </label>
         <div className="grid grid-cols-2 gap-3">
           <label className="block">

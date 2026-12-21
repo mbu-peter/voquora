@@ -617,7 +617,7 @@ export function CreateCampaign({
               </div>
             )}
 
-            {step === 3 && (
+            {step === 2 && (
               <div className="space-y-7">
                 <SectionHeading
                   eyebrow="02 / Creative direction"
@@ -720,7 +720,7 @@ export function CreateCampaign({
               </div>
             )}
 
-            {step === 2 && (
+            {step === 3 && (
               <div className="space-y-7">
                 <SectionHeading
                   eyebrow="03 / Distribution"

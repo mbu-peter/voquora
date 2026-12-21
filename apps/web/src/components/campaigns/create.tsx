@@ -365,7 +365,7 @@ export function CreateCampaign({
       </div>
 
       {/* Main workspace */}
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className={step === 0 ? "grid items-start gap-5" : "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]"}>
         <form
           onSubmit={submit}
           className="min-w-0 overflow-hidden rounded-2xl border border-[#E9E9F0] bg-white shadow-[0_3px_18px_rgba(25,25,45,0.035)]"
@@ -499,8 +499,8 @@ export function CreateCampaign({
                 </Field>
 
                 <Field
-                  title="Give your campaign a name"
-                  hint="Keep it short and easy to recognise."
+                  title="Name this campaign"
+                  hint="This is an internal name to help you find and manage the campaign later."
                 >
                   <input
                     required
@@ -620,7 +620,7 @@ export function CreateCampaign({
             {step === 2 && (
               <div className="space-y-7">
                 <SectionHeading
-                  eyebrow="02 / Creative direction"
+                  eyebrow="03 / Creative direction"
                   title="Give it a look and feel."
                   description="Choose how your campaign should come across. Keep it consistent with your brand."
                 />
@@ -723,7 +723,7 @@ export function CreateCampaign({
             {step === 3 && (
               <div className="space-y-7">
                 <SectionHeading
-                  eyebrow="03 / Distribution"
+                  eyebrow="04 / Distribution"
                   title="Where should it go?"
                   description="Select your social accounts and other channels. Your campaign materials will be prepared for the channels you choose."
                 />

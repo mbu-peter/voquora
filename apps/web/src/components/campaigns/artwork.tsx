@@ -61,9 +61,12 @@ function draw(canvas: HTMLCanvasElement, format: Format, brief: Brief, text: str
       if (rows.length <= max || size <= 24) break;
       size -= 4;
     } while (true);
-    const drawX = textAlign === "center" ? x + width / 2 : textAlign === "right" ? x + width : x;
+    const isTitle = value === title || value === title.toUpperCase();
+    const offsetX = isTitle ? (brief.title_offset_x || 0) : value === message ? (brief.body_offset_x || 0) : 0;
+    const offsetY = isTitle ? (brief.title_offset_y || 0) : value === message ? (brief.body_offset_y || 0) : 0;
+    const drawX = (textAlign === "center" ? x + width / 2 : textAlign === "right" ? x + width : x) + offsetX;
     ctx.textAlign = textAlign;
-    rows.slice(0,max).forEach((line,i)=>ctx.fillText(line,drawX,y+size+i*size*1.15,width));
+    rows.slice(0,max).forEach((line,i)=>ctx.fillText(line,drawX,y+offsetY+size+i*size*1.15,width));
     ctx.textAlign = "left";
   };
   ctx.textAlign = "left";

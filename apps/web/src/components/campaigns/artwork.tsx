@@ -51,7 +51,7 @@ function draw(canvas: HTMLCanvasElement, format: Format, brief: Brief, text: str
   const wrap = (value: string, x: number, y: number, width: number, size: number, max: number, font: (n: number) => string) => {
     let rows: string[] = [];
     do {
-      ctx.font = font(size);
+      ctx.font = font(size).replace(/Georgia|system-ui/g, fontFamily);
       rows = [""];
       for (const word of value.split(/\s+/)) {
         const next = rows[rows.length - 1] ? rows[rows.length - 1] + " " + word : word;

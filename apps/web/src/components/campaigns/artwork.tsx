@@ -25,7 +25,7 @@ function lines(ctx: CanvasRenderingContext2D, text: string, width: number) {
 function block(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, width: number, size: number, max: number, font: (s: number) => string) {
   let rows: string[];
   do {
-    ctx.font = font(size);
+    ctx.font = font(size).replace(/Georgia|system-ui/g, fontFamily);
     rows = lines(ctx, text, width);
     if (rows.length <= max) break;
     size -= 4;
@@ -43,6 +43,10 @@ function draw(canvas: HTMLCanvasElement, format: Format, brief: Brief, text: str
   const id = brief.template_id ?? (brief.style === "bold" ? "bold-type" : brief.style === "quote" ? "quote-card" : "editorial-stack");
   const pad = 88, wide = format === "wide", title = brief.name || "Your campaign";
   const message = text || brief.message || "Your message goes here.";
+  const fontFamily = brief.font_family || "system-ui";
+  const titleScale = brief.title_scale || 1;
+  const bodyScale = brief.body_scale || 1;
+  const textAlign = brief.text_align || "left";
   const color = brief.color || "#5145CD", ink = "#20212B", paper = "#F8F5EF";
   const wrap = (value: string, x: number, y: number, width: number, size: number, max: number, font: (n: number) => string) => {
     let rows: string[] = [];
@@ -57,19 +61,22 @@ function draw(canvas: HTMLCanvasElement, format: Format, brief: Brief, text: str
       if (rows.length <= max || size <= 24) break;
       size -= 4;
     } while (true);
-    rows.slice(0,max).forEach((line,i)=>ctx.fillText(line,x,y+size+i*size*1.15,width));
+    const drawX = textAlign === "center" ? x + width / 2 : textAlign === "right" ? x + width : x;
+    ctx.textAlign = textAlign;
+    rows.slice(0,max).forEach((line,i)=>ctx.fillText(line,drawX,y+size+i*size*1.15,width));
+    ctx.textAlign = "left";
   };
   ctx.textAlign = "left";
   ctx.fillStyle = paper; ctx.fillRect(0,0,w,h);
   if (id === "bold-type") {
     ctx.fillStyle=color; ctx.fillRect(0,0,w,h); ctx.fillStyle="#fff";
     ctx.font="700 26px system-ui"; ctx.fillText(brief.goal.toUpperCase(),pad,pad);
-    wrap(title.toUpperCase(),pad,pad+65,w-pad*2,wide?96:142,wide?3:4,n=>`900 ${n}px system-ui`);
-    ctx.globalAlpha=.84; wrap(message,pad,h*.63,w-pad*2,wide?34:42,4,n=>`500 ${n}px system-ui`); ctx.globalAlpha=1;
+    wrap(title.toUpperCase(),pad,pad+65,w-pad*2,(wide?96:142)*titleScale,wide?3:4,n=>`900 ${n}px system-ui`);
+    ctx.globalAlpha=.84; wrap(message,pad,h*.63,w-pad*2,(wide?34:42)*bodyScale,4,n=>`500 ${n}px system-ui`); ctx.globalAlpha=1;
   } else if (id === "quote-card") {
     ctx.fillStyle="#F1E9DE"; ctx.fillRect(0,0,w,h); ctx.fillStyle=color;
     ctx.font=`700 ${wide?150:250}px Georgia`; ctx.fillText("“",pad,pad+(wide?115:190));
-    ctx.fillStyle=ink; wrap(message,pad,pad+(wide?125:210),w-pad*2,wide?48:68,wide?4:6,n=>`italic ${n}px Georgia`);
+    ctx.fillStyle=ink; wrap(message,pad,pad+(wide?125:210),w-pad*2,(wide?48:68)*bodyScale,wide?4:6,n=>`italic ${n}px Georgia`);
     ctx.fillStyle=color; ctx.fillRect(pad,h-pad-100,76,7); ctx.fillStyle=ink;
     ctx.font="700 32px system-ui"; ctx.fillText(title,pad,h-pad-35,w-pad*2);
   } else if (id === "minimal-grid") {
@@ -77,25 +84,25 @@ function draw(canvas: HTMLCanvasElement, format: Format, brief: Brief, text: str
     for(let x=pad;x<w;x+=90){ctx.beginPath();ctx.moveTo(x,pad);ctx.lineTo(x,h-pad);ctx.stroke();}
     for(let y=pad;y<h;y+=90){ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(w-pad,y);ctx.stroke();}
     ctx.fillStyle=color;ctx.fillRect(pad,pad,14,14);ctx.fillStyle=ink;ctx.font="700 24px system-ui";
-    ctx.fillText(brief.goal.toUpperCase(),pad+34,pad+14); wrap(title,pad,h*.29,w-pad*2,wide?82:112,3,n=>`700 ${n}px Georgia`);
+    ctx.fillText(brief.goal.toUpperCase(),pad+34,pad+14); wrap(title,pad,h*.29,w-pad*2,(wide?82:112)*titleScale,3,n=>`700 ${n}px Georgia`);
     ctx.fillStyle=color;ctx.fillRect(pad,h*.57,100,6);ctx.fillStyle=ink;
-    wrap(message,pad,h*.61,w-pad*2,34,4,n=>`400 ${n}px system-ui`);
+    wrap(message,pad,h*.61,w-pad*2,34*bodyScale,4,n=>`400 ${n}px system-ui`);
   } else if (id === "split-panel") {
     ctx.fillStyle="#fff";ctx.fillRect(0,0,w,h);const split=wide?w*.52:w*.48;
     ctx.fillStyle=color;ctx.fillRect(split,0,w-split,h);ctx.fillStyle=ink;ctx.font="700 24px system-ui";
-    ctx.fillText(brief.goal.toUpperCase(),pad,pad+10);wrap(title,pad,h*.26,split-pad*1.5,wide?72:100,4,n=>`700 ${n}px Georgia`);
-    ctx.fillStyle="#fff";wrap(message,split+52,h*.3,w-split-104,wide?34:42,wide?4:6,n=>`500 ${n}px system-ui`);
+    ctx.fillText(brief.goal.toUpperCase(),pad,pad+10);wrap(title,pad,h*.26,split-pad*1.5,(wide?72:100)*titleScale,4,n=>`700 ${n}px Georgia`);
+    ctx.fillStyle="#fff";wrap(message,split+52,h*.3,w-split-104,(wide?34:42)*bodyScale,wide?4:6,n=>`500 ${n}px system-ui`);
   } else if (id === "event-poster") {
     ctx.fillStyle=ink;ctx.fillRect(0,0,w,h);ctx.fillStyle=color;ctx.beginPath();ctx.arc(w-80,80,wide?170:250,0,Math.PI*2);ctx.fill();
     ctx.fillStyle="#fff";ctx.font="700 25px system-ui";ctx.fillText(brief.goal.toUpperCase(),pad,pad);
-    wrap(title,pad,h*.24,w-pad*2,wide?88:132,4,n=>`800 ${n}px Georgia`);
-    ctx.fillStyle="#E8E7EA";wrap(message,pad,h*.58,w-pad*2,36,4,n=>`400 ${n}px system-ui`);
+    wrap(title,pad,h*.24,w-pad*2,(wide?88:132)*titleScale,4,n=>`800 ${n}px Georgia`);
+    ctx.fillStyle="#E8E7EA";wrap(message,pad,h*.58,w-pad*2,36*bodyScale,4,n=>`400 ${n}px system-ui`);
   } else {
     ctx.fillStyle="#fff";ctx.fillRect(0,0,w,h);ctx.fillStyle=color;ctx.fillRect(0,0,18,h);
     ctx.font="700 25px system-ui";ctx.fillText(brief.goal.toUpperCase(),pad,pad+10);
-    wrap(title,pad,pad+(wide?65:125),w-pad*2,wide?84:128,3,n=>`700 ${n}px Georgia`);
+    wrap(title,pad,pad+(wide?65:125),w-pad*2,(wide?84:128)*titleScale,3,n=>`700 ${n}px Georgia`);
     ctx.fillStyle=color;ctx.fillRect(pad,h*.53,96,8);ctx.fillStyle=ink;
-    wrap(message,pad,h*.58,w-pad*2,wide?32:40,4,n=>`400 ${n}px system-ui`);
+    wrap(message,pad,h*.58,w-pad*2,(wide?32:40)*bodyScale,4,n=>`400 ${n}px system-ui`);
   }
   const footerInk = id==="bold-type"||id==="event-poster" ? "#fff" : ink;
   ctx.fillStyle=footerInk; const foot=h-pad;

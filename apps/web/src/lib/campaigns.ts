@@ -18,6 +18,10 @@ export interface Brief {
   title_scale?: number;
   body_scale?: number;
   text_align?: "left" | "center" | "right";
+  title_offset_x?: number;
+  title_offset_y?: number;
+  body_offset_x?: number;
+  body_offset_y?: number;
   cta_label: string; cta_url: string; media_url?: string; form_id: number | null;
 }
 

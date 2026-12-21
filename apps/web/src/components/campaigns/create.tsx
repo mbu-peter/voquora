@@ -1092,7 +1092,7 @@ export function CreateCampaign({
 
               <button
                 type="submit"
-                disabled={saving || (step === 3 && !selectedCount)}
+                disabled={saving || (step === 1 && selectedConcept === null) || (step === 3 && !selectedCount)}
                 className={primary}
               >
                 {saving ? (

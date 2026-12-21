@@ -13,6 +13,7 @@ export interface Brief {
   name: string; goal: string; message: string; audience: string;
   starts: string | null; ends: string | null; color: string;
   style?: "editorial" | "bold" | "quote";
+  template_id?: "editorial-stack" | "bold-type" | "quote-card" | "minimal-grid" | "split-panel" | "event-poster";
   cta_label: string; cta_url: string; media_url?: string; form_id: number | null;
 }
 

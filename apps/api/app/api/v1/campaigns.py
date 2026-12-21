@@ -93,6 +93,15 @@ class CopyRequest(Brief):
     channels: list[Channel] = Field(min_length=1, max_length=9)
 
 
+class ConceptRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=2, max_length=120)
+    goal: Literal["Product launch", "Event", "Offer", "Occasion", "Feedback drive"]
+    message: str = Field(min_length=10, max_length=1000)
+    audience: str = Field(default="", max_length=100)
+
+
 def campaign_connections(db: Session, campaign: Campaign) -> list[SocialConnection]:
     """Connected social accounts selected as channels for this campaign."""
     linked = (
@@ -273,6 +282,73 @@ def list_campaigns(
 ):
     query = db.query(Campaign).filter_by(organization_id=membership.organization_id)
     return [campaign_data(c, db) for c in query.order_by(Campaign.id.desc())]
+
+
+@router.post("/campaigns/generate-concepts")
+def generate_campaign_concepts(
+    data: ConceptRequest,
+    membership: OrganizationMember = Depends(can_write),
+    db: Session = Depends(get_db),
+):
+    """Create distinct strategic and creative directions from a campaign brief."""
+    if not ai_service.llm_status()["configured"]:
+        raise HTTPException(
+            status_code=503,
+            detail="Campaign concept generation needs an AI provider. Configure the server's LLM settings and try again.",
+        )
+    profile = load_profile(db, membership.organization_id)
+    context = {
+        "campaign_brief": data.model_dump(),
+        "business_profile": {
+            key: value for key, value in profile.items()
+            if key not in ("complete",) and value
+        },
+    }
+    system = (
+        "You are Voquora's senior creative strategist. Develop four genuinely different "
+        "campaign directions from the supplied brief. Each direction must have a distinct "
+        "strategic angle and creative treatment, not merely different wording. Ground every "
+        "idea in supplied facts; never invent prices, discounts, dates, product features, "
+        "testimonials, guarantees, locations or results. Make useful assumptions explicit "
+        "as suggestions, not facts. Avoid generic marketing clichés. "
+        "Return JSON only with this exact shape: "
+        '{"concepts":[{"name":string,"angle":string,"headline":string,"message":string,'
+        '"cta":string,"visual_direction":string,"tone":string,"audience_angle":string}]}. '
+        "Provide exactly four concepts. Keep each field concise and practical. "
+        "Make the concepts diverse: for example emotional/story-led, benefit-led, "
+        "community/social-proof only when evidence is supplied, and bold/direct response."
+    )
+    try:
+        raw = ai_service.parse_json_reply(ai_service.provider_request([
+            {"role": "system", "content": system},
+            {"role": "user", "content": "Create campaign directions from this brief:\\n"
+             + __import__("json").dumps(context, ensure_ascii=False)},
+        ]))
+    except ai_service.LLMError as exc:
+        code = 503 if "not configured" in str(exc) else 502
+        raise HTTPException(status_code=code, detail=str(exc))
+    concepts = raw.get("concepts")
+    clean = []
+    fields = ("name", "angle", "headline", "message", "cta", "visual_direction", "tone", "audience_angle")
+    if isinstance(concepts, list):
+        for item in concepts:
+            if not isinstance(item, dict):
+                continue
+            concept = {
+                key: str(item.get(key) or "").strip()[:500]
+                for key in fields
+            }
+            if all(concept[key] for key in ("name", "angle", "headline", "message", "visual_direction")):
+                clean.append(concept)
+            if len(clean) == 4:
+                break
+    if len(clean) < 3:
+        raise HTTPException(status_code=502, detail="The AI returned incomplete campaign concepts. Please generate them again.")
+    return {
+        "concepts": clean,
+        "provider": ai_service.llm_status()["provider"],
+        "model": ai_service.llm_status()["model"],
+    }
 
 
 @router.post("/campaigns/generate-copy")

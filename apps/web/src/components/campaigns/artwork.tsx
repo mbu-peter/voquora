@@ -40,56 +40,68 @@ const niceDate = (value: string) =>
 function draw(canvas: HTMLCanvasElement, format: Format, brief: Brief, text: string, by: string, qr?: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d")!;
   const [w, h] = sizes[format];
-  const style = brief.style ?? "editorial";
-  const solid = style === "bold";
-  const paper = solid ? brief.color : "#faf8f3";
-  const ink = solid ? "#ffffff" : "#1c231f";
-  const accent = solid ? "#ffffff" : brief.color;
-  const pad = 88;
-  const wide = format === "wide";
-
-  ctx.fillStyle = paper;
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = accent;
-  if (style === "editorial") ctx.fillRect(0, 0, 20, h);
-
+  const id = brief.template_id ?? (brief.style === "bold" ? "bold-type" : brief.style === "quote" ? "quote-card" : "editorial-stack");
+  const pad = 88, wide = format === "wide", title = brief.name || "Your campaign";
+  const message = text || brief.message || "Your message goes here.";
+  const color = brief.color || "#5145CD", ink = "#20212B", paper = "#F8F5EF";
+  const wrap = (value: string, x: number, y: number, width: number, size: number, max: number, font: (n: number) => string) => {
+    let rows: string[] = [];
+    do {
+      ctx.font = font(size);
+      rows = [""];
+      for (const word of value.split(/\\s+/)) {
+        const next = rows[rows.length - 1] ? rows[rows.length - 1] + " " + word : word;
+        if (ctx.measureText(next).width > width && rows[rows.length - 1]) rows.push(word);
+        else rows[rows.length - 1] = next;
+      }
+      if (rows.length <= max || size <= 24) break;
+      size -= 4;
+    } while (true);
+    rows.slice(0,max).forEach((line,i)=>ctx.fillText(line,x,y+size+i*size*1.15,width));
+  };
   ctx.textAlign = "left";
-  ctx.font = `700 26px ${sans}`;
-  ctx.fillText(brief.goal.toUpperCase().split("").join("\u200a"), pad, pad + 10);
-
-  let y = pad + (wide ? 30 : 70);
-  if (style === "quote") {
-    ctx.font = `700 ${wide ? 150 : 260}px ${serif}`;
-    ctx.fillText("“", pad - 8, y + (wide ? 120 : 210));
-    y += wide ? 70 : 150;
-    ctx.fillStyle = ink;
-    y = block(ctx, text || brief.message, pad, y, w - pad * 2, wide ? 46 : 66, wide ? 4 : 6, (s) => `italic 400 ${s}px ${serif}`);
-    ctx.fillStyle = accent;
-    ctx.fillRect(pad, y + 6, 72, 6);
-    ctx.fillStyle = ink;
-    block(ctx, brief.name, pad, y + 26, w - pad * 2, 34, 1, (s) => `700 ${s}px ${sans}`);
+  ctx.fillStyle = paper; ctx.fillRect(0,0,w,h);
+  if (id === "bold-type") {
+    ctx.fillStyle=color; ctx.fillRect(0,0,w,h); ctx.fillStyle="#fff";
+    ctx.font="700 26px system-ui"; ctx.fillText(brief.goal.toUpperCase(),pad,pad);
+    wrap(title.toUpperCase(),pad,pad+65,w-pad*2,wide?96:142,wide?3:4,n=>`900 ${n}px system-ui`);
+    ctx.globalAlpha=.84; wrap(message,pad,h*.63,w-pad*2,wide?34:42,4,n=>`500 ${n}px system-ui`); ctx.globalAlpha=1;
+  } else if (id === "quote-card") {
+    ctx.fillStyle="#F1E9DE"; ctx.fillRect(0,0,w,h); ctx.fillStyle=color;
+    ctx.font=`700 ${wide?150:250}px Georgia`; ctx.fillText("“",pad,pad+(wide?115:190));
+    ctx.fillStyle=ink; wrap(message,pad,pad+(wide?125:210),w-pad*2,wide?48:68,wide?4:6,n=>`italic ${n}px Georgia`);
+    ctx.fillStyle=color; ctx.fillRect(pad,h-pad-100,76,7); ctx.fillStyle=ink;
+    ctx.font="700 32px system-ui"; ctx.fillText(title,pad,h-pad-35,w-pad*2);
+  } else if (id === "minimal-grid") {
+    ctx.fillStyle="#fff"; ctx.fillRect(0,0,w,h); ctx.strokeStyle="#E7E4DF"; ctx.lineWidth=2;
+    for(let x=pad;x<w;x+=90){ctx.beginPath();ctx.moveTo(x,pad);ctx.lineTo(x,h-pad);ctx.stroke();}
+    for(let y=pad;y<h;y+=90){ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(w-pad,y);ctx.stroke();}
+    ctx.fillStyle=color;ctx.fillRect(pad,pad,14,14);ctx.fillStyle=ink;ctx.font="700 24px system-ui";
+    ctx.fillText(brief.goal.toUpperCase(),pad+34,pad+14); wrap(title,pad,h*.29,w-pad*2,wide?82:112,3,n=>`700 ${n}px Georgia`);
+    ctx.fillStyle=color;ctx.fillRect(pad,h*.57,100,6);ctx.fillStyle=ink;
+    wrap(message,pad,h*.61,w-pad*2,34,4,n=>`400 ${n}px system-ui`);
+  } else if (id === "split-panel") {
+    ctx.fillStyle="#fff";ctx.fillRect(0,0,w,h);const split=wide?w*.52:w*.48;
+    ctx.fillStyle=color;ctx.fillRect(split,0,w-split,h);ctx.fillStyle=ink;ctx.font="700 24px system-ui";
+    ctx.fillText(brief.goal.toUpperCase(),pad,pad+10);wrap(title,pad,h*.26,split-pad*1.5,wide?72:100,4,n=>`700 ${n}px Georgia`);
+    ctx.fillStyle="#fff";wrap(message,split+52,h*.3,w-split-104,wide?34:42,wide?4:6,n=>`500 ${n}px system-ui`);
+  } else if (id === "event-poster") {
+    ctx.fillStyle=ink;ctx.fillRect(0,0,w,h);ctx.fillStyle=color;ctx.beginPath();ctx.arc(w-80,80,wide?170:250,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#fff";ctx.font="700 25px system-ui";ctx.fillText(brief.goal.toUpperCase(),pad,pad);
+    wrap(title,pad,h*.24,w-pad*2,wide?88:132,4,n=>`800 ${n}px Georgia`);
+    ctx.fillStyle="#E8E7EA";wrap(message,pad,h*.58,w-pad*2,36,4,n=>`400 ${n}px system-ui`);
   } else {
-    ctx.fillStyle = ink;
-    y = block(ctx, brief.name || "Your campaign", pad, y, w - pad * 2, wide ? 84 : 128, 3, (s) => `700 ${s}px ${serif}`);
-    ctx.fillStyle = accent;
-    ctx.fillRect(pad, y, 96, 8);
-    ctx.fillStyle = ink;
-    block(ctx, text || brief.message, pad, y + 34, w - pad * 2, wide ? 32 : 40, wide ? 3 : 4, (s) => `400 ${s}px ${sans}`);
+    ctx.fillStyle="#fff";ctx.fillRect(0,0,w,h);ctx.fillStyle=color;ctx.fillRect(0,0,18,h);
+    ctx.font="700 25px system-ui";ctx.fillText(brief.goal.toUpperCase(),pad,pad+10);
+    wrap(title,pad,pad+(wide?65:125),w-pad*2,wide?84:128,3,n=>`700 ${n}px Georgia`);
+    ctx.fillStyle=color;ctx.fillRect(pad,h*.53,96,8);ctx.fillStyle=ink;
+    wrap(message,pad,h*.58,w-pad*2,wide?32:40,4,n=>`400 ${n}px system-ui`);
   }
-
-  ctx.fillStyle = ink;
-  const foot = h - pad;
-  if (qr) {
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(w - pad - 264, foot - 264, 264, 264);
-    ctx.drawImage(qr, w - pad - 252, foot - 252, 240, 240);
-    ctx.fillStyle = ink;
-    block(ctx, `Scan to ${brief.cta_label.toLowerCase()}`, pad, foot - 190, 560, 40, 2, (s) => `700 ${s}px ${sans}`);
-  }
-  ctx.font = `400 28px ${sans}`;
-  if (brief.starts) ctx.fillText(niceDate(brief.starts), pad, foot - 46, 600);
-  ctx.font = `700 30px ${sans}`;
-  ctx.fillText(by, pad, foot, 600);
+  const footerInk = id==="bold-type"||id==="event-poster" ? "#fff" : ink;
+  ctx.fillStyle=footerInk; const foot=h-pad;
+  if(qr){ctx.fillStyle="#fff";ctx.fillRect(w-pad-264,foot-264,264,264);ctx.drawImage(qr,w-pad-252,foot-252,240,240);}
+  if(brief.starts && id!=="quote-card" && id!=="event-poster"){ctx.font="400 27px system-ui";ctx.fillText(new Date(brief.starts+"T00:00:00").toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"}),pad,foot-46,600);}
+  ctx.font="700 28px system-ui";ctx.fillText(by,pad,foot,600);
 }
 
 interface Props {

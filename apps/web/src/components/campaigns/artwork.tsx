@@ -41,7 +41,7 @@ function draw(canvas: HTMLCanvasElement, format: Format, brief: Brief, text: str
   const ctx = canvas.getContext("2d")!;
   const [w, h] = sizes[format];
   const id = brief.template_id ?? (brief.style === "bold" ? "bold-type" : brief.style === "quote" ? "quote-card" : "editorial-stack");
-  const pad = 88, wide = format === "wide", title = brief.name || "Your campaign";
+  const pad = 88, wide = format === "wide", title = brief.headline || brief.name || "Your campaign";
   const message = text || brief.message || "Your message goes here.";
   const fontFamily = brief.font_family || "system-ui";
   const titleScale = brief.title_scale || 1;

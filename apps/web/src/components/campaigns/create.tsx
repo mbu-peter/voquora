@@ -52,7 +52,14 @@ const palette = [
   "#1F2937",
 ];
 
-const styles = ["editorial", "bold", "quote"] as const;
+const templates = [
+  { id: "editorial-stack", name: "Editorial", description: "Refined typography and a clean layout.", tag: "Timeless" },
+  { id: "bold-type", name: "Bold type", description: "High-impact colour and oversized headlines.", tag: "Statement" },
+  { id: "quote-card", name: "Quote card", description: "Put the message at the centre.", tag: "Message-led" },
+  { id: "minimal-grid", name: "Minimal grid", description: "Quiet structure with precise spacing.", tag: "Minimal" },
+  { id: "split-panel", name: "Split panel", description: "A strong two-part composition.", tag: "Modern" },
+  { id: "event-poster", name: "Event poster", description: "A dramatic layout for launches and events.", tag: "Expressive" },
+] as const;
 
 const steps = [
   { name: "Campaign", description: "Your idea", icon: Rocket },
@@ -71,6 +78,7 @@ const blank: Brief = {
   ends: null,
   color: palette[0],
   style: "editorial",
+  template_id: "editorial-stack",
   cta_label: "Learn more",
   cta_url: "",
   media_url: "",
@@ -514,66 +522,28 @@ export function CreateCampaign({
                 />
 
                 <Field
-                  title="Choose a visual direction"
-                  hint="This influences the campaign artwork."
+                  title="Choose a starting template"
+                  hint="Pick a layout that fits your message. You can change the colour and refine the design next."
                 >
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    {styles.map((style) => {
-                      const active = brief.style === style;
-
-                      const descriptions: Record<string, string> = {
-                        editorial: "Clean, refined and considered.",
-                        bold: "Strong headlines and impact.",
-                        quote: "Message-led and expressive.",
-                      };
-
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {templates.map((template) => {
+                      const active = brief.template_id === template.id;
                       return (
-                        <label
-                          key={style}
-                          className={`cursor-pointer rounded-xl border p-4 transition-all ${
-                            active
-                              ? "border-[#6558D3] bg-[#F7F6FF] ring-2 ring-[#6558D3]/10"
-                              : "border-[#E9E9F0] hover:border-[#C9C5F0]"
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            name="style"
-                            className="sr-only"
-                            checked={brief.style === style}
-                            onChange={() => set({ style })}
-                          />
-
-                          <div
-                            className={`mb-4 flex h-14 items-center justify-center rounded-lg ${
-                              active ? "bg-[#EAE7FF]" : "bg-[#F4F4F7]"
-                            }`}
-                          >
-                            {style === "editorial" && (
-                              <div className="w-16 space-y-1">
-                                <div className="h-2 w-10 rounded bg-[#5145CD]" />
-                                <div className="h-1 w-16 rounded bg-[#C7C5D5]" />
-                                <div className="h-1 w-12 rounded bg-[#C7C5D5]" />
-                              </div>
-                            )}
-                            {style === "bold" && (
-                              <div className="text-[17px] font-black tracking-tight text-[#5145CD]">
-                                BOLD.
-                              </div>
-                            )}
-                            {style === "quote" && (
-                              <div className="text-[34px] font-serif text-[#5145CD]">
-                                “
-                              </div>
-                            )}
+                        <label key={template.id} className={`group cursor-pointer overflow-hidden rounded-xl border bg-white text-left transition-all hover:-translate-y-0.5 hover:shadow-md ${active ? "border-[#6558D3] ring-2 ring-[#6558D3]/15" : "border-[#E9E9F0] hover:border-[#C9C5F0]"}`}>
+                          <input type="radio" name="template" className="sr-only" checked={active} onChange={() => set({ template_id: template.id })} />
+                          <div className="relative overflow-hidden bg-[#F1F1F5] p-3">
+                            <div className="mx-auto max-w-[190px] overflow-hidden rounded-md bg-white shadow-sm">
+                              <Artwork format="square" brief={{ ...brief, template_id: template.id }} by={by} />
+                            </div>
+                            {active && <span className="absolute right-5 top-5 flex h-7 w-7 items-center justify-center rounded-full bg-[#5145CD] text-white shadow"><Check size={15} /></span>}
                           </div>
-
-                          <p className="text-[12px] font-bold capitalize text-[#303044]">
-                            {style}
-                          </p>
-                          <p className="mt-1 text-[11px] text-[#9292A1]">
-                            {descriptions[style]}
-                          </p>
+                          <div className="p-3.5">
+                            <div className="mb-1 flex items-center justify-between gap-2">
+                              <p className="text-[12px] font-bold text-[#303044]">{template.name}</p>
+                              <span className="rounded-md bg-[#F3F2FA] px-2 py-1 text-[9px] font-semibold text-[#77728F]">{template.tag}</span>
+                            </div>
+                            <p className="text-[10px] leading-4 text-[#9292A1]">{template.description}</p>
+                          </div>
                         </label>
                       );
                     })}

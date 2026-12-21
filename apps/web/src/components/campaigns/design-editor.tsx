@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { AlignCenter, AlignLeft, AlignRight, Type, TextCursorInput } from "lucide-react";
 import type { Brief } from "@/lib/campaigns";
 
@@ -12,12 +11,15 @@ const button = "flex h-9 w-9 items-center justify-center rounded-lg border trans
 export function DesignEditor({
   brief,
   onChange,
+  activeLayer,
+  onLayerChange,
 }: {
   brief: Brief;
   onChange: (patch: Partial<Brief>) => void;
+  activeLayer: Layer;
+  onLayerChange: (layer: Layer) => void;
 }) {
-  const [layer, setLayer] = useState<Layer>("title");
-  const title = layer === "title";
+  const title = activeLayer === "title";
   const currentText = title ? brief.name : brief.message;
   const scale = title ? (brief.title_scale ?? 1) : (brief.body_scale ?? 1);
   const alignment = brief.text_align ?? "left";
@@ -43,7 +45,7 @@ export function DesignEditor({
           <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[#858595]">Select element</p>
           <div className="grid grid-cols-2 gap-2">
             {(["title", "message"] as Layer[]).map((item) => (
-              <button key={item} type="button" onClick={() => setLayer(item)} className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-[11px] font-semibold capitalize transition ${layer === item ? "border-[#6558D3] bg-[#F0EFFB] text-[#5145CD]" : "border-[#E5E5EC] bg-white text-[#747484] hover:border-[#C9C5F0]"}`}>
+              <button key={item} type="button" onClick={() => onLayerChange(item)} className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-[11px] font-semibold capitalize transition ${layer === item ? "border-[#6558D3] bg-[#F0EFFB] text-[#5145CD]" : "border-[#E5E5EC] bg-white text-[#747484] hover:border-[#C9C5F0]"}`}>
                 {item === "title" ? <Type size={14} /> : <TextCursorInput size={14} />}
                 {item === "title" ? "Headline" : "Message"}
               </button>

@@ -55,6 +55,7 @@ class Brief(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     name: str = Field(min_length=2, max_length=120)
+    headline: str = Field(default="", max_length=160)
     goal: Literal["Product launch", "Event", "Offer", "Occasion", "Feedback drive"]
     message: str = Field(min_length=10, max_length=1000)
     audience: str = Field(default="", max_length=100)

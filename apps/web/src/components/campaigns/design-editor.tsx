@@ -1,0 +1,87 @@
+"use client";
+
+import { useState } from "react";
+import { AlignCenter, AlignLeft, AlignRight, Type, TextCursorInput } from "lucide-react";
+import type { Brief } from "@/lib/campaigns";
+
+type Layer = "title" | "message";
+
+const control = "w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2.5 text-[12px] text-[#303044] outline-none transition focus:border-[#6558D3] focus:ring-4 focus:ring-[#6558D3]/10";
+const button = "flex h-9 w-9 items-center justify-center rounded-lg border transition";
+
+export function DesignEditor({
+  brief,
+  onChange,
+}: {
+  brief: Brief;
+  onChange: (patch: Partial<Brief>) => void;
+}) {
+  const [layer, setLayer] = useState<Layer>("title");
+  const title = layer === "title";
+  const currentText = title ? brief.name : brief.message;
+  const scale = title ? (brief.title_scale ?? 1) : (brief.body_scale ?? 1);
+  const alignment = brief.text_align ?? "left";
+
+  function updateScale(value: number) {
+    onChange(title ? { title_scale: value } : { body_scale: value });
+  }
+
+  return (
+    <section className="overflow-hidden rounded-2xl border border-[#E5E4F2] bg-[#FAFAFD]">
+      <div className="flex items-center justify-between border-b border-[#EAE9F2] px-4 py-3">
+        <div className="flex items-center gap-2">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EEECFF] text-[#5145CD]"><Type size={15} /></span>
+          <div>
+            <h3 className="text-[12px] font-bold text-[#303044]">Design editor</h3>
+            <p className="text-[10px] text-[#9292A1]">Edit the selected artwork element</p>
+          </div>
+        </div>
+        <span className="rounded-full bg-[#F0EFFB] px-2.5 py-1 text-[9px] font-bold text-[#6558D3]">LIVE</span>
+      </div>
+      <div className="space-y-4 p-4">
+        <div>
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[#858595]">Select element</p>
+          <div className="grid grid-cols-2 gap-2">
+            {(["title", "message"] as Layer[]).map((item) => (
+              <button key={item} type="button" onClick={() => setLayer(item)} className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-[11px] font-semibold capitalize transition ${layer === item ? "border-[#6558D3] bg-[#F0EFFB] text-[#5145CD]" : "border-[#E5E5EC] bg-white text-[#747484] hover:border-[#C9C5F0]"}`}>
+                {item === "title" ? <Type size={14} /> : <TextCursorInput size={14} />}
+                {item === "title" ? "Headline" : "Message"}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="block">
+          <span className="mb-1.5 block text-[10px] font-semibold text-[#666678]">{title ? "Headline text" : "Message text"}</span>
+          <textarea rows={3} value={currentText} onChange={(event) => onChange(title ? { name: event.target.value } : { message: event.target.value })} className={control + " resize-y"} placeholder={title ? "Your campaign headline" : "Write your campaign message"} />
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="mb-1.5 block text-[10px] font-semibold text-[#666678]">Typeface</span>
+            <select value={brief.font_family ?? "system-ui"} onChange={(event) => onChange({ font_family: event.target.value as Brief["font_family"] })} className={control}>
+              <option value="system-ui">Modern sans</option>
+              <option value="Georgia">Classic serif</option>
+              <option value="Arial">Clean Arial</option>
+            </select>
+          </label>
+          <div>
+            <span className="mb-1.5 block text-[10px] font-semibold text-[#666678]">Text alignment</span>
+            <div className="flex gap-1">
+              {(["left", "center", "right"] as const).map((value) => {
+                const Icon = value === "left" ? AlignLeft : value === "center" ? AlignCenter : AlignRight;
+                return <button key={value} type="button" aria-label={`Align ${value}`} aria-pressed={alignment === value} onClick={() => onChange({ text_align: value })} className={`${button} ${alignment === value ? "border-[#6558D3] bg-[#F0EFFB] text-[#5145CD]" : "border-[#E5E5EC] bg-white text-[#747484]"}`}><Icon size={15} /></button>;
+              })}
+            </div>
+          </div>
+        </div>
+        <label className="block">
+          <span className="mb-1.5 flex items-center justify-between text-[10px] font-semibold text-[#666678]">
+            <span>{title ? "Headline size" : "Message size"}</span>
+            <span className="tabular-nums text-[#5145CD]">{Math.round(scale * 100)}%</span>
+          </span>
+          <input type="range" min="0.7" max="1.35" step="0.05" value={scale} onChange={(event) => updateScale(Number(event.target.value))} className="w-full accent-[#5145CD]" />
+          <span className="mt-1 flex justify-between text-[9px] text-[#A1A1AA]"><span>Smaller</span><span>Larger</span></span>
+        </label>
+      </div>
+    </section>
+  );
+}

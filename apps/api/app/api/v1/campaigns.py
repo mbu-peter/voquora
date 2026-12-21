@@ -67,6 +67,10 @@ class Brief(BaseModel):
     title_scale: float = Field(default=1.0, ge=0.7, le=1.35)
     body_scale: float = Field(default=1.0, ge=0.7, le=1.35)
     text_align: Literal["left", "center", "right"] = "left"
+    title_offset_x: float = Field(default=0, ge=-120, le=120)
+    title_offset_y: float = Field(default=0, ge=-120, le=120)
+    body_offset_x: float = Field(default=0, ge=-120, le=120)
+    body_offset_y: float = Field(default=0, ge=-120, le=120)
     cta_label: str = Field(default="Learn more", min_length=2, max_length=40)
     cta_url: str = Field(default="", max_length=500, pattern=r"^(https?://\S+)?$")
     media_url: str = Field(default="", max_length=500, pattern=r"^(https?://\S+)?$")

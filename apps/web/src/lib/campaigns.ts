@@ -14,6 +14,10 @@ export interface Brief {
   starts: string | null; ends: string | null; color: string;
   style?: "editorial" | "bold" | "quote";
   template_id?: "editorial-stack" | "bold-type" | "quote-card" | "minimal-grid" | "split-panel" | "event-poster";
+  font_family?: "system-ui" | "Georgia" | "Arial";
+  title_scale?: number;
+  body_scale?: number;
+  text_align?: "left" | "center" | "right";
   cta_label: string; cta_url: string; media_url?: string; form_id: number | null;
 }
 

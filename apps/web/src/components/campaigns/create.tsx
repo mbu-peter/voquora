@@ -164,6 +164,7 @@ export function CreateCampaign({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [showCopy, setShowCopy] = useState(false);
+  const [activeDesignLayer, setActiveDesignLayer] = useState<"title" | "message">("title");
 
   const set = (patch: Partial<Brief>) =>
     setBrief((current) => ({ ...current, ...patch }));
@@ -551,7 +552,7 @@ export function CreateCampaign({
                   </div>
                 </Field>
 
-                <DesignEditor brief={brief} onChange={set} />
+                <DesignEditor brief={brief} onChange={set} activeLayer={activeDesignLayer} onLayerChange={setActiveDesignLayer} />
 
                 <Field
                   title="Campaign colour"
@@ -1033,7 +1034,7 @@ export function CreateCampaign({
 
             <div className="bg-[#F3F3F7] p-3 sm:p-4">
               <div className="overflow-hidden rounded-xl bg-white shadow-sm">
-                <Artwork format="square" brief={brief} by={by} />
+                <Artwork format="square" brief={brief} by={by} onSelectElement={setActiveDesignLayer} />
               </div>
             </div>
 

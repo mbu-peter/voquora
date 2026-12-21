@@ -25,7 +25,7 @@ function lines(ctx: CanvasRenderingContext2D, text: string, width: number) {
 function block(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, width: number, size: number, max: number, font: (s: number) => string) {
   let rows: string[];
   do {
-    ctx.font = font(size).replace(/Georgia|system-ui/g, fontFamily);
+    ctx.font = font(size);
     rows = lines(ctx, text, width);
     if (rows.length <= max) break;
     size -= 4;

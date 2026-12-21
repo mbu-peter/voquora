@@ -45,7 +45,7 @@ export function DesignEditor({
           <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[#858595]">Select element</p>
           <div className="grid grid-cols-2 gap-2">
             {(["title", "message"] as Layer[]).map((item) => (
-              <button key={item} type="button" onClick={() => onLayerChange(item)} className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-[11px] font-semibold capitalize transition ${layer === item ? "border-[#6558D3] bg-[#F0EFFB] text-[#5145CD]" : "border-[#E5E5EC] bg-white text-[#747484] hover:border-[#C9C5F0]"}`}>
+              <button key={item} type="button" onClick={() => onLayerChange(item)} className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-[11px] font-semibold capitalize transition ${activeLayer === item ? "border-[#6558D3] bg-[#F0EFFB] text-[#5145CD]" : "border-[#E5E5EC] bg-white text-[#747484] hover:border-[#C9C5F0]"}`}>
                 {item === "title" ? <Type size={14} /> : <TextCursorInput size={14} />}
                 {item === "title" ? "Headline" : "Message"}
               </button>

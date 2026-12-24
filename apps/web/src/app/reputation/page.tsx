@@ -44,6 +44,9 @@ import {
   syncConnection,
   updateConnection,
   updateMentionStatus,
+  getMentionReplyInfo,
+  sendMentionReply,
+  type MentionReplyInfo,
   type AutomationInfo,
   type MentionSentiment,
   type MentionStatus,
@@ -188,6 +191,13 @@ function Reputation() {
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [disconnectingId, setDisconnectingId] = useState<number | null>(null);
   const [savingMentionId, setSavingMentionId] = useState<number | null>(null);
+  const [replyOpenId, setReplyOpenId] = useState<number | null>(null);
+  const [replyInfo, setReplyInfo] = useState<Record<number, MentionReplyInfo>>({});
+  const [replyDrafts, setReplyDrafts] = useState<Record<number, string>>({});
+  const [loadingReplyId, setLoadingReplyId] = useState<number | null>(null);
+  const [sendingReplyId, setSendingReplyId] = useState<number | null>(null);
+  const [replyErrors, setReplyErrors] = useState<Record<number, string>>({});
+
 
   const mentionRequestId = useRef(0);
 
@@ -265,6 +275,42 @@ function Reputation() {
   async function refreshAll() {
     setError("");
     await Promise.all([loadOverview(), loadMentions()]);
+  }
+
+  async function toggleReply(mention: ReputationMention) {
+    if (replyOpenId === mention.id) {
+      setReplyOpenId(null);
+      return;
+    }
+    setReplyOpenId(mention.id);
+    setReplyErrors((current) => ({ ...current, [mention.id]: "" }));
+    if (replyInfo[mention.id]) return;
+    setLoadingReplyId(mention.id);
+    try {
+      const info = await getMentionReplyInfo(mention.id);
+      setReplyInfo((current) => ({ ...current, [mention.id]: info }));
+    } catch (e) {
+      setReplyErrors((current) => ({ ...current, [mention.id]: (e as Error).message }));
+    } finally {
+      setLoadingReplyId(null);
+    }
+  }
+
+  async function submitReply(mention: ReputationMention) {
+    const message = (replyDrafts[mention.id] || "").trim();
+    if (!message || sendingReplyId !== null) return;
+    setSendingReplyId(mention.id);
+    setReplyErrors((current) => ({ ...current, [mention.id]: "" }));
+    try {
+      const sent = await sendMentionReply(mention.id, message);
+      setReplyInfo((current) => ({ ...current, [mention.id]: { can_reply: false, reason: null, replied: sent } }));
+      setReplyDrafts((current) => ({ ...current, [mention.id]: "" }));
+      setNotice("Your reply was sent to " + (mention.author_name || "the commenter") + ".");
+    } catch (e) {
+      setReplyErrors((current) => ({ ...current, [mention.id]: (e as Error).message }));
+    } finally {
+      setSendingReplyId(null);
+    }
   }
 
   async function syncEveryAccount() {
@@ -663,8 +709,33 @@ function Reputation() {
                     <p className="mt-3 whitespace-pre-line text-sm leading-6 text-[#3e4b42]">{mention.content}</p>
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       {mention.topics.map((topic) => <span key={topic} className="rounded-full bg-[#f5f7f3] px-2.5 py-1 text-[10px] text-[#6d7c70]">#{topic}</span>)}
+                      {["facebook", "instagram"].includes(mention.provider.toLowerCase()) && mention.kind === "comment" && (
+                        <button type="button" onClick={() => void toggleReply(mention)} className="inline-flex items-center gap-1.5 rounded-lg border border-[#dfe6df] px-3 py-1.5 text-xs font-semibold text-[#29483d] hover:bg-[#f5f7f3]">
+                          <MessageSquare size={13} /> {replyOpenId === mention.id ? "Close reply" : "Reply"}
+                        </button>
+                      )}
                       {externalUrl && <a href={externalUrl} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1.5 text-xs font-semibold text-[#29483d] hover:underline">Open original <ExternalLink size={12} /></a>}
                     </div>
+                    {replyOpenId === mention.id && (
+                      <div className="mt-4 rounded-xl border border-[#e8e9e2] bg-[#fafbf8] p-4">
+                        {loadingReplyId === mention.id ? <p className="text-xs text-[#899087]">Checking reply availability…</p> :
+                          replyInfo[mention.id]?.replied ? <p className="text-xs font-semibold text-[#29483d]">Reply sent successfully.</p> :
+                          replyInfo[mention.id] && !replyInfo[mention.id].can_reply ? <p className="text-xs text-[#7b6b50]">{replyInfo[mention.id].reason || "This comment cannot be replied to from Voquora."}</p> :
+                          replyInfo[mention.id]?.can_reply ? (
+                            <>
+                              <label htmlFor={`mention-reply-${mention.id}`} className="mb-2 block text-xs font-semibold text-[#52645a]">Your reply</label>
+                              <textarea id={`mention-reply-${mention.id}`} rows={3} maxLength={2000} value={replyDrafts[mention.id] || ""} onChange={(e) => setReplyDrafts((current) => ({ ...current, [mention.id]: e.target.value }))} placeholder="Write a helpful, professional response…" className="w-full resize-y rounded-lg border border-[#e3e5de] bg-white px-3 py-2 text-sm text-[#344239] outline-none focus:border-[#91a99a]" />
+                              <div className="mt-2 flex items-center justify-between gap-3">
+                                <span className="text-[10px] text-[#9aa198]">{(replyDrafts[mention.id] || "").length}/2000</span>
+                                <button type="button" onClick={() => void submitReply(mention)} disabled={!replyDrafts[mention.id]?.trim() || sendingReplyId === mention.id} className={primary}>
+                                  {sendingReplyId === mention.id ? <LoaderCircle size={13} className="animate-spin" /> : <MessageSquare size={13} />} Send reply
+                                </button>
+                              </div>
+                            </>
+                          ) : null}
+                        {replyErrors[mention.id] && <p role="alert" className="mt-2 text-xs text-rose-700">{replyErrors[mention.id]}</p>}
+                      </div>
+                    )}
                   </article>
                 );
               })}

@@ -3,6 +3,7 @@ import { request } from "@/lib/auth";
 export interface Signal {
   id: number;
   source: "form" | "lead" | "mention";
+  source_id: number;
   label: string;
   text: string;
   rating_pct: number | null;

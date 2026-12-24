@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     LLM_API_KEY: str | None = None
     LLM_MODEL: str | None = None
     LLM_BASE_URL: str | None = None
+    META_GRAPH_VERSION: str = "v25.0"
+    META_WEBHOOK_VERIFY_TOKEN: str = ""
+    META_FEATURES: str = ""
     AI_BATCH_SIZE: int = 12
     AI_MAX_BATCHES_PER_RUN: int = 3
     PIPELINE_INTERVAL_SECONDS: int = 60

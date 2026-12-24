@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.core.dependencies import get_current_membership, require_roles
 from app.db.database import get_db
 from app.integrations import oauth, social_providers
+from app.services import meta as meta_service
 from app.models.campaign import Campaign
 from app.models.membership import OrganizationMember
 from app.models.reputation import ReputationMention, SocialConnection
@@ -332,6 +333,8 @@ def oauth_callback(
     db.commit()
     for connection in connections:
         db.refresh(connection)
+        if connection.provider == "facebook":
+            meta_service.subscribe_connection(db, connection)
 
     added = 0
     for connection in connections:

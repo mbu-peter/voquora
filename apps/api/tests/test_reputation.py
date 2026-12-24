@@ -112,7 +112,7 @@ def test_oauth_start_requires_configuration_and_builds_secure_redirects(make_cli
 
     campaign = create_campaign(client)
     location, query = start_oauth(client, "meta", campaign["id"])
-    assert location.startswith("https://www.facebook.com/v21.0/dialog/oauth?")
+    assert location.startswith(f"https://www.facebook.com/{settings.META_GRAPH_VERSION}/dialog/oauth?")
     assert query["client_id"] == ["meta-app-id"]
     assert query["redirect_uri"] == ["https://api.voquora.test/api/v1/reputation/oauth/meta/callback"]
     assert query["response_type"] == ["code"]

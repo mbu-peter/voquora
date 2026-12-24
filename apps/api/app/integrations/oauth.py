@@ -41,21 +41,32 @@ class OAuthProvider:
         return (client_id or None, client_secret or None)
 
 
+META_BASE_SCOPES = (
+    "pages_show_list",
+    "pages_read_engagement",
+    "pages_read_user_content",
+    "pages_manage_posts",
+    "instagram_basic",
+    "instagram_manage_comments",
+    "instagram_content_publish",
+)
+# Optional permissions. Request them only after Meta has approved them for your app,
+# because asking for an unapproved permission makes the login dialog fail.
+META_FEATURE_SCOPES = {"engage": ("pages_manage_engagement",)}
+
+
+def feature_scopes() -> tuple[str, ...]:
+    enabled = {item.strip() for item in settings.META_FEATURES.split(",") if item.strip()}
+    return tuple(scope for name, scopes in META_FEATURE_SCOPES.items() if name in enabled for scope in scopes)
+
+
 OAUTH_PROVIDERS: dict[str, OAuthProvider] = {
     "meta": OAuthProvider(
         key="meta",
         label="Facebook & Instagram",
-        authorize_url="https://www.facebook.com/v21.0/dialog/oauth",
-        token_url="https://graph.facebook.com/v21.0/oauth/access_token",
-        scopes=(
-            "pages_show_list",
-            "pages_read_engagement",
-            "pages_read_user_content",
-            "pages_manage_posts",
-            "instagram_basic",
-            "instagram_manage_comments",
-            "instagram_content_publish",
-        ),
+        authorize_url=f"https://www.facebook.com/{settings.META_GRAPH_VERSION}/dialog/oauth",
+        token_url=f"https://graph.facebook.com/{settings.META_GRAPH_VERSION}/oauth/access_token",
+        scopes=META_BASE_SCOPES + feature_scopes(),
         env_names=("META_APP_ID", "META_APP_SECRET"),
         supports_refresh=False,
     ),
@@ -349,7 +360,7 @@ def revoke_token(provider_key: str, access_token: str | None) -> None:
             )
         elif provider_key == "meta":
             requests.delete(
-                f"https://graph.facebook.com/v21.0/me/permissions",
+                f"https://graph.facebook.com/{settings.META_GRAPH_VERSION}/me/permissions",
                 params={"access_token": access_token},
                 timeout=8,
             )

@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.services import meta as meta_service
 from app.integrations import oauth, social_providers
 from app.integrations.social_providers import (
     ConnectionDraft,
@@ -377,6 +378,7 @@ def sync_connection(db: Session, connection: SocialConnection, *, commit: bool =
         connection.last_synced_at = now
         connection.last_error = None
         connection.needs_reconnect = False
+        meta_service.after_sync(db, connection, token)
         if commit:
             db.commit()
             db.refresh(connection)

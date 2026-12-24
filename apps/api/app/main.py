@@ -6,6 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.auth import router as auth_router
 from app.api.v1.campaigns import router as campaigns_router
+from app.api.v1.meta import public as meta_public_router
+from app.api.v1.meta import router as channels_router
 from app.api.v1.loop import router as loop_router
 from app.api.v1.forms import router as forms_router
 from app.api.v1.responses import router as responses_router
@@ -89,6 +91,8 @@ for router in (
     notifications_router,
     ai_router,
     loop_router,
+    channels_router,
+    meta_public_router,
 ):
     app.include_router(router, prefix="/api/v1")
 

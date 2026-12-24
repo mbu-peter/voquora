@@ -88,6 +88,17 @@ export interface MentionList {
   items: ReputationMention[];
 }
 
+export interface MentionReply {
+  id: string | null;
+  at: string;
+}
+
+export interface MentionReplyInfo {
+  can_reply: boolean;
+  reason: string | null;
+  replied: MentionReply | null;
+}
+
 export interface ReputationSummary {
   total: number;
   new: number;
@@ -173,5 +184,16 @@ export function updateMentionStatus(id: number, status: MentionStatus) {
   return request<ReputationMention>(`/reputation/mentions/${id}`, {
     method: "PATCH",
     body: JSON.stringify({ status }),
+  });
+}
+
+export function getMentionReplyInfo(id: number) {
+  return request<MentionReplyInfo>(`/channels/mentions/${id}/reply`);
+}
+
+export function sendMentionReply(id: number, message: string) {
+  return request<MentionReply>(`/channels/mentions/${id}/reply`, {
+    method: "POST",
+    body: JSON.stringify({ message }),
   });
 }

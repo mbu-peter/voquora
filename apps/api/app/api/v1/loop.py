@@ -25,7 +25,7 @@ Priority = Literal["low", "medium", "high", "urgent"]
 
 
 def signal_data(s: Signal) -> dict:
-    keys = ("id", "source", "label", "text", "rating_pct", "happened_at", "sentiment", "score", "themes", "urgency", "intent", "language", "method", "status")
+    keys = ("id", "source", "source_id", "label", "text", "rating_pct", "happened_at", "sentiment", "score", "themes", "urgency", "intent", "language", "method", "status")
     return {k: getattr(s, k) for k in keys}
 
 

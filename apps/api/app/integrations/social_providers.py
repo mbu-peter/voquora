@@ -7,13 +7,15 @@ receive a decrypted access token for the duration of a request.
 
 import hashlib
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import quote
 
 import requests
 
-GRAPH_API = "https://graph.facebook.com/v21.0"
+from app.core.config import settings
+
+GRAPH_API = f"https://graph.facebook.com/{settings.META_GRAPH_VERSION}"
 X_API = "https://api.x.com/2"
 LINKEDIN_API = "https://api.linkedin.com/v2"
 GOOGLE_ACCOUNTS_API = "https://mybusinessaccountmanagement.googleapis.com/v1"
@@ -1093,6 +1095,55 @@ def publish_post(
         }
 
     raise ProviderError("Unsupported connection provider.")
+
+
+def fetch_account_stats(connection: Any, access_token: str) -> dict[str, Any]:
+    """Followers plus likes, comments and shares on posts from the last 30 days.
+
+    Uses stable object fields rather than Insights metrics, which Meta keeps
+    retiring. Only the 50 most recent posts are read.
+    """
+    meta = _connection_meta(connection)
+    cutoff = _now() - timedelta(days=30)
+    totals = {"posts": 0, "likes": 0, "comments": 0, "shares": 0}
+
+    def count(node: Any) -> int:
+        summary = node.get("summary") if isinstance(node, dict) else None
+        return int((summary or {}).get("total_count") or 0)
+
+    if connection.provider == "facebook":
+        page_id = str(meta.get("page_id") or connection.external_account_id)
+        page = _get_json(f"{GRAPH_API}/{page_id}", provider="facebook", token=access_token, params={"fields": "followers_count,fan_count"})
+        followers = page.get("followers_count") if page.get("followers_count") is not None else page.get("fan_count")
+        posts = _get_json(
+            f"{GRAPH_API}/{page_id}/posts",
+            provider="facebook",
+            token=access_token,
+            params={"fields": "created_time,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0),shares", "limit": 50},
+        )
+        for post in posts.get("data", []) if isinstance(posts.get("data"), list) else []:
+            created = _parse_datetime(post.get("created_time")) if isinstance(post, dict) else None
+            if created is None or created < cutoff:
+                continue
+            totals["posts"] += 1
+            totals["likes"] += count(post.get("reactions"))
+            totals["comments"] += count(post.get("comments"))
+            totals["shares"] += int((post.get("shares") or {}).get("count") or 0) if isinstance(post.get("shares"), dict) else 0
+    elif connection.provider == "instagram":
+        ig_id = str(meta.get("instagram_user_id") or connection.external_account_id)
+        profile = _get_json(f"{GRAPH_API}/{ig_id}", provider="instagram", token=access_token, params={"fields": "followers_count,media_count"})
+        followers = profile.get("followers_count")
+        media = _get_json(f"{GRAPH_API}/{ig_id}/media", provider="instagram", token=access_token, params={"fields": "timestamp,like_count,comments_count", "limit": 50})
+        for item in media.get("data", []) if isinstance(media.get("data"), list) else []:
+            created = _parse_datetime(item.get("timestamp")) if isinstance(item, dict) else None
+            if created is None or created < cutoff:
+                continue
+            totals["posts"] += 1
+            totals["likes"] += int(item.get("like_count") or 0)
+            totals["comments"] += int(item.get("comments_count") or 0)
+    else:
+        raise ProviderError("Statistics are only available for Facebook and Instagram.")
+    return {"followers": int(followers) if isinstance(followers, (int, float)) else None, **totals}
 
 
 def fetch_post_metrics(

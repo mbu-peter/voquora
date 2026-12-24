@@ -31,6 +31,7 @@ import {
 import ProtectedRoute from "@/components/auth/protected-route";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { ChannelHealth } from "@/components/reputation/channel-health";
 import { listCampaigns, type Campaign } from "@/lib/campaigns";
 import {
   disconnectConnection,
@@ -456,6 +457,8 @@ function Reputation() {
         <SummaryCard label="Negative" value={summary?.negative ?? null} hint="Every new negative triggers an alert" icon={ThumbsDown} />
         <SummaryCard label="Positive" value={summary?.positive ?? null} hint="Rules-based sentiment from real text and ratings" icon={ThumbsUp} />
       </div>
+
+      <ChannelHealth />
 
       <div className="grid gap-5 xl:grid-cols-[390px_minmax(0,1fr)]">
         <div className="space-y-5">

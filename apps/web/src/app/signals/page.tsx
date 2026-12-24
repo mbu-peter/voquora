@@ -6,6 +6,7 @@ import { Bolt, CheckCheck, Globe, Inbox, MessageSquareText, RefreshCw, Search, S
 import ProtectedRoute from "@/components/auth/protected-route";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { getReplyInfo, ReplyInfo, sendReply } from "@/lib/channels";
 import { createAction, listSignals, markSignal, pipelineStatus, PipelineStatus, runPipeline, Signal, SignalPage } from "@/lib/loop";
 
 const tones = { positive: "#2f7d5b", neutral: "#8a8f89", mixed: "#d99a3d", negative: "#c2410c" };
@@ -20,10 +21,29 @@ function Detail({ signal, onClose, onChanged }: { signal: Signal; onClose: () =>
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [reply, setReply] = useState<ReplyInfo | null>(null);
+  const [message, setMessage] = useState("");
+  const [sent, setSent] = useState(false);
 
   useEffect(() => {
     dialog.current?.showModal();
-  }, []);
+    if (signal.source === "mention" && ["facebook", "instagram"].includes(signal.label))
+      getReplyInfo(signal.source_id).then(setReply).catch(() => setReply(null));
+  }, [signal]);
+
+  async function respond() {
+    setBusy(true);
+    setError("");
+    try {
+      const done = await sendReply(signal.source_id, message);
+      setReply({ can_reply: false, reason: null, replied: done });
+      setSent(true);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function act(task: () => Promise<unknown>) {
     setBusy(true);
@@ -56,6 +76,15 @@ function Detail({ signal, onClose, onChanged }: { signal: Signal; onClose: () =>
           {rows.map(([k, v]) => <div key={k} className="rounded-xl bg-[#f6f7f3] p-3"><dt className="text-[11px] text-[#8a8f89]">{k}</dt><dd className="font-medium capitalize">{v}</dd></div>)}
         </dl>
         {!!signal.themes?.length && <div className="mt-4 flex flex-wrap gap-2">{signal.themes.map((t) => <span key={t} className="rounded-full bg-[#edf1ed] px-3 py-1 text-xs">{t}</span>)}</div>}
+        {reply?.can_reply && (
+          <div className="mt-5 rounded-2xl border border-[#e5e6df] p-4">
+            <label htmlFor="reply" className="text-xs font-semibold text-[#4f5751]">Reply publicly on {signal.label}</label>
+            <textarea id="reply" rows={3} maxLength={2000} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Write a helpful, human reply" className="mt-2 w-full rounded-xl border border-[#d9dbd3] p-3 text-sm outline-none focus:border-[#101815]" />
+            <button disabled={busy || !message.trim()} onClick={respond} className="mt-2 rounded-full bg-[#1d4ed8] px-5 py-2 text-xs font-semibold text-white disabled:opacity-40">{busy ? "Sending..." : "Send reply"}</button>
+          </div>
+        )}
+        {reply?.replied && <p className="mt-5 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">{sent ? "Reply sent." : "You have already replied"} on {new Date(reply.replied.at).toLocaleDateString()}.</p>}
+        {reply && !reply.can_reply && !reply.replied && reply.reason && <p className="mt-5 text-xs text-[#8a8f89]">{reply.reason}</p>}
         {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
         <div className="mt-auto flex flex-wrap gap-2 pt-8">
           <button disabled={busy} onClick={() => act(() => createAction({ title: `Follow up: ${signal.label}`.slice(0, 160), detail: signal.text.slice(0, 500), priority: signal.urgency >= 2 ? "urgent" : signal.sentiment === "negative" ? "high" : "medium", evidence: [signal.id] }))} className="inline-flex items-center gap-2 rounded-full bg-[#101815] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"><Bolt size={15} /> Turn into an action</button>

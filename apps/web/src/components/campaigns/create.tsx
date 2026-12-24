@@ -30,10 +30,13 @@ import {
 } from "lucide-react";
 
 import { Artwork } from "@/components/campaigns/artwork";
+import { DesignEditor } from "@/components/campaigns/design-editor";
 import { getAiStatus, type AiStatus } from "@/lib/ai";
 import {
   Brief,
   Campaign,
+  CampaignConcept,
+  generateCampaignConcepts,
   channels,
   createCampaign,
   generateCampaignCopy,
@@ -52,11 +55,19 @@ const palette = [
   "#1F2937",
 ];
 
-const styles = ["editorial", "bold", "quote"] as const;
+const templates = [
+  { id: "editorial-stack", name: "Editorial", description: "Refined typography and a clean layout.", tag: "Timeless" },
+  { id: "bold-type", name: "Bold type", description: "High-impact colour and oversized headlines.", tag: "Statement" },
+  { id: "quote-card", name: "Quote card", description: "Put the message at the centre.", tag: "Message-led" },
+  { id: "minimal-grid", name: "Minimal grid", description: "Quiet structure with precise spacing.", tag: "Minimal" },
+  { id: "split-panel", name: "Split panel", description: "A strong two-part composition.", tag: "Modern" },
+  { id: "event-poster", name: "Event poster", description: "A dramatic layout for launches and events.", tag: "Expressive" },
+] as const;
 
 const steps = [
-  { name: "Campaign", description: "Your idea", icon: Rocket },
-  { name: "Creative", description: "The look", icon: PenLine },
+  { name: "Big idea", description: "The brief", icon: Rocket },
+  { name: "Concepts", description: "Explore directions", icon: Sparkles },
+  { name: "Design", description: "Make it yours", icon: PenLine },
   { name: "Distribution", description: "Where it goes", icon: Send },
 ];
 
@@ -64,6 +75,7 @@ const goalIcons = [Rocket, CalendarDays, Tag, Gift, MessageSquareHeart];
 
 const blank: Brief = {
   name: "",
+  headline: "",
   goal: goals[0],
   message: "",
   audience: "",
@@ -71,6 +83,7 @@ const blank: Brief = {
   ends: null,
   color: palette[0],
   style: "editorial",
+  template_id: "editorial-stack",
   cta_label: "Learn more",
   cta_url: "",
   media_url: "",
@@ -150,11 +163,15 @@ export function CreateCampaign({
   const [selectedConnections, setSelectedConnections] = useState<number[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [generating, setGenerating] = useState(false);
+  const [concepts, setConcepts] = useState<CampaignConcept[]>([]);
+  const [generatingConcepts, setGeneratingConcepts] = useState(false);
+  const [selectedConcept, setSelectedConcept] = useState<number | null>(null);
   const [copyNotice, setCopyNotice] = useState("");
   const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [showCopy, setShowCopy] = useState(false);
+  const [activeDesignLayer, setActiveDesignLayer] = useState<"title" | "message">("title");
 
   const set = (patch: Partial<Brief>) =>
     setBrief((current) => ({ ...current, ...patch }));
@@ -249,10 +266,42 @@ export function CreateCampaign({
     }
   }
 
+  async function generateConcepts() {
+    if (!brief.name.trim() || brief.message.trim().length < 10) {
+      setError("Add a campaign name and describe your idea in at least 10 characters first.");
+      return;
+    }
+    setGeneratingConcepts(true);
+    setError("");
+    try {
+      const result = await generateCampaignConcepts({
+        name: brief.name,
+        goal: brief.goal,
+        message: brief.message,
+        audience: brief.audience,
+      });
+      setConcepts(result.concepts);
+      setSelectedConcept(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setGeneratingConcepts(false);
+    }
+  }
+
+  function chooseConcept(concept: CampaignConcept, index: number) {
+    setSelectedConcept(index);
+    set({
+      headline: concept.headline,
+      message: concept.message,
+      cta_label: concept.cta || "Learn more",
+    });
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
 
-    if (step < 2) {
+    if (step < 3) {
       setStep(step + 1);
       setError("");
       return;
@@ -316,7 +365,7 @@ export function CreateCampaign({
       </div>
 
       {/* Main workspace */}
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className={step === 0 ? "grid items-start gap-5" : "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]"}>
         <form
           onSubmit={submit}
           className="min-w-0 overflow-hidden rounded-2xl border border-[#E9E9F0] bg-white shadow-[0_3px_18px_rgba(25,25,45,0.035)]"
@@ -450,8 +499,8 @@ export function CreateCampaign({
                 </Field>
 
                 <Field
-                  title="Give your campaign a name"
-                  hint="Keep it short and easy to recognise."
+                  title="Name this campaign"
+                  hint="This is an internal name to help you find and manage the campaign later."
                 >
                   <input
                     required
@@ -508,77 +557,104 @@ export function CreateCampaign({
             {step === 1 && (
               <div className="space-y-7">
                 <SectionHeading
-                  eyebrow="02 / Creative direction"
+                  eyebrow="02 / Creative strategy"
+                  title="Explore your campaign directions."
+                  description="Voquora will turn your brief into four distinct creative routes. Compare the thinking, choose one, or generate a fresh set."
+                />
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E7E5F4] bg-[#FAF9FF] p-4">
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEECFF] text-[#5145CD]"><WandSparkles size={19} /></span>
+                    <div>
+                      <p className="text-[12px] font-bold text-[#303044]">Creative strategy assistant</p>
+                      <p className="mt-1 max-w-lg text-[11px] leading-5 text-[#858595]">Different angles, not just rewritten headlines. Each route includes its own message, tone, audience angle and visual direction.</p>
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => void generateConcepts()} disabled={generatingConcepts} className={primary}>
+                    {generatingConcepts ? <LoaderCircle size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                    {generatingConcepts ? "Developing ideas..." : concepts.length ? "Generate new directions" : "Generate campaign ideas"}
+                  </button>
+                </div>
+                {concepts.length > 0 ? (
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    {concepts.map((concept, index) => {
+                      const active = selectedConcept === index;
+                      const accents = ["#5145CD", "#0F766E", "#C05A35", "#2563EB"];
+                      return (
+                        <button key={index} type="button" onClick={() => chooseConcept(concept, index)} className={`group relative overflow-hidden rounded-2xl border bg-white p-5 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-lg ${active ? "border-[#6558D3] ring-2 ring-[#6558D3]/15 shadow-md" : "border-[#E9E9F0] hover:border-[#C9C5F0]"}`}>
+                          <div className="mb-4 flex items-center justify-between gap-3">
+                            <span className="rounded-full px-3 py-1 text-[9px] font-bold uppercase tracking-[0.12em]" style={{ backgroundColor: accents[index % accents.length] + "14", color: accents[index % accents.length] }}>Direction 0{index + 1}</span>
+                            {active ? <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#5145CD] text-white"><Check size={15} /></span> : <span className="text-[10px] font-semibold text-[#A1A1AA] group-hover:text-[#5145CD]">Choose direction <ArrowRight size={12} className="ml-1 inline" /></span>}
+                          </div>
+                          <h3 className="text-[17px] font-bold tracking-tight text-[#252538]">{concept.name}</h3>
+                          <p className="mt-1 text-[11px] font-medium leading-5 text-[#6558D3]">{concept.angle}</p>
+                          <div className="my-4 rounded-xl p-4" style={{ background: `linear-gradient(135deg, ${accents[index % accents.length]}12, #F8F8FC)` }}>
+                            <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-[#9292A1]">Suggested headline</p>
+                            <p className="mt-2 text-[20px] font-bold leading-tight tracking-[-0.5px] text-[#252538]">{concept.headline}</p>
+                            <p className="mt-2 text-[11px] leading-5 text-[#666678]">{concept.message}</p>
+                            <span className="mt-3 inline-flex rounded-lg px-3 py-2 text-[10px] font-bold text-white" style={{ backgroundColor: accents[index % accents.length] }}>{concept.cta || "Learn more"}</span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-3 text-[10px]">
+                            <div><p className="font-bold uppercase tracking-wide text-[#A1A1AA]">Tone</p><p className="mt-1 font-medium text-[#414152]">{concept.tone}</p></div>
+                            <div><p className="font-bold uppercase tracking-wide text-[#A1A1AA]">Audience angle</p><p className="mt-1 font-medium text-[#414152]">{concept.audience_angle}</p></div>
+                          </div>
+                          <div className="mt-3 border-t border-[#EEEEF3] pt-3"><p className="text-[9px] font-bold uppercase tracking-wide text-[#A1A1AA]">Visual direction</p><p className="mt-1 text-[10px] leading-5 text-[#666678]">{concept.visual_direction}</p></div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-[#DCD9EF] bg-[#FCFBFF] px-6 py-12 text-center">
+                    <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEECFF] text-[#6558D3]"><Sparkles size={22} /></span>
+                    <h3 className="mt-4 text-[15px] font-bold text-[#303044]">Your ideas start here</h3>
+                    <p className="mx-auto mt-2 max-w-md text-[12px] leading-6 text-[#858595]">Generate four creative directions from your campaign brief. Compare their strategic angles before choosing the one to develop.</p>
+                    <button type="button" onClick={() => void generateConcepts()} disabled={generatingConcepts} className={primary + " mt-5"}>
+                      {generatingConcepts ? <LoaderCircle size={15} className="animate-spin" /> : <WandSparkles size={15} />}
+                      {generatingConcepts ? "Developing ideas..." : "Create my campaign directions"}
+                    </button>
+                  </div>
+                )}
+                {selectedConcept !== null && <p className="rounded-xl bg-[#F1F9F5] px-4 py-3 text-[11px] font-medium text-[#28734E]"><CheckCircle2 size={14} className="mr-2 inline" /> Direction selected. Your headline and message will carry into the design step.</p>}
+              </div>
+            )}
+
+            {step === 2 && (
+              <div className="space-y-7">
+                <SectionHeading
+                  eyebrow="03 / Creative direction"
                   title="Give it a look and feel."
                   description="Choose how your campaign should come across. Keep it consistent with your brand."
                 />
 
                 <Field
-                  title="Choose a visual direction"
-                  hint="This influences the campaign artwork."
+                  title="Choose a starting template"
+                  hint="Pick a layout that fits your message. You can change the colour and refine the design next."
                 >
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    {styles.map((style) => {
-                      const active = brief.style === style;
-
-                      const descriptions: Record<string, string> = {
-                        editorial: "Clean, refined and considered.",
-                        bold: "Strong headlines and impact.",
-                        quote: "Message-led and expressive.",
-                      };
-
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {templates.map((template) => {
+                      const active = brief.template_id === template.id;
                       return (
-                        <label
-                          key={style}
-                          className={`cursor-pointer rounded-xl border p-4 transition-all ${
-                            active
-                              ? "border-[#6558D3] bg-[#F7F6FF] ring-2 ring-[#6558D3]/10"
-                              : "border-[#E9E9F0] hover:border-[#C9C5F0]"
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            name="style"
-                            className="sr-only"
-                            checked={brief.style === style}
-                            onChange={() => set({ style })}
-                          />
-
-                          <div
-                            className={`mb-4 flex h-14 items-center justify-center rounded-lg ${
-                              active ? "bg-[#EAE7FF]" : "bg-[#F4F4F7]"
-                            }`}
-                          >
-                            {style === "editorial" && (
-                              <div className="w-16 space-y-1">
-                                <div className="h-2 w-10 rounded bg-[#5145CD]" />
-                                <div className="h-1 w-16 rounded bg-[#C7C5D5]" />
-                                <div className="h-1 w-12 rounded bg-[#C7C5D5]" />
-                              </div>
-                            )}
-                            {style === "bold" && (
-                              <div className="text-[17px] font-black tracking-tight text-[#5145CD]">
-                                BOLD.
-                              </div>
-                            )}
-                            {style === "quote" && (
-                              <div className="text-[34px] font-serif text-[#5145CD]">
-                                “
-                              </div>
-                            )}
+                        <label key={template.id} className={`group cursor-pointer overflow-hidden rounded-xl border bg-white text-left transition-all hover:-translate-y-0.5 hover:shadow-md ${active ? "border-[#6558D3] ring-2 ring-[#6558D3]/15" : "border-[#E9E9F0] hover:border-[#C9C5F0]"}`}>
+                          <input type="radio" name="template" className="sr-only" checked={active} onChange={() => set({ template_id: template.id })} />
+                          <div className="relative overflow-hidden bg-[#F1F1F5] p-3">
+                            <div className="mx-auto max-w-[190px] overflow-hidden rounded-md bg-white shadow-sm">
+                              <Artwork format="square" brief={{ ...brief, template_id: template.id }} by={by} />
+                            </div>
+                            {active && <span className="absolute right-5 top-5 flex h-7 w-7 items-center justify-center rounded-full bg-[#5145CD] text-white shadow"><Check size={15} /></span>}
                           </div>
-
-                          <p className="text-[12px] font-bold capitalize text-[#303044]">
-                            {style}
-                          </p>
-                          <p className="mt-1 text-[11px] text-[#9292A1]">
-                            {descriptions[style]}
-                          </p>
+                          <div className="p-3.5">
+                            <div className="mb-1 flex items-center justify-between gap-2">
+                              <p className="text-[12px] font-bold text-[#303044]">{template.name}</p>
+                              <span className="rounded-md bg-[#F3F2FA] px-2 py-1 text-[9px] font-semibold text-[#77728F]">{template.tag}</span>
+                            </div>
+                            <p className="text-[10px] leading-4 text-[#9292A1]">{template.description}</p>
+                          </div>
                         </label>
                       );
                     })}
                   </div>
                 </Field>
+
+                <DesignEditor brief={brief} onChange={set} activeLayer={activeDesignLayer} onLayerChange={setActiveDesignLayer} />
 
                 <Field
                   title="Campaign colour"
@@ -644,10 +720,10 @@ export function CreateCampaign({
               </div>
             )}
 
-            {step === 2 && (
+            {step === 3 && (
               <div className="space-y-7">
                 <SectionHeading
-                  eyebrow="03 / Distribution"
+                  eyebrow="04 / Distribution"
                   title="Where should it go?"
                   description="Select your social accounts and other channels. Your campaign materials will be prepared for the channels you choose."
                 />
@@ -1011,12 +1087,12 @@ export function CreateCampaign({
 
             <div className="flex items-center gap-3">
               <span className="hidden text-[10px] text-[#A1A1AA] sm:block">
-                Step {step + 1} of 3
+                Step {step + 1} of 4
               </span>
 
               <button
                 type="submit"
-                disabled={saving || (step === 2 && !selectedCount)}
+                disabled={saving || (step === 1 && selectedConcept === null) || (step === 3 && !selectedCount)}
                 className={primary}
               >
                 {saving ? (
@@ -1024,7 +1100,7 @@ export function CreateCampaign({
                     <LoaderCircle size={15} className="animate-spin" />
                     Creating campaign...
                   </>
-                ) : step === 2 ? (
+                ) : step === 3 ? (
                   <>
                     <CheckCircle2 size={16} />
                     Create campaign
@@ -1041,7 +1117,7 @@ export function CreateCampaign({
         </form>
 
         {/* Campaign preview workspace */}
-        <aside className="space-y-4 xl:sticky xl:top-5">
+        {step > 0 && <aside className="space-y-4 xl:sticky xl:top-5">
           <div className="overflow-hidden rounded-2xl border border-[#E9E9F0] bg-white shadow-[0_3px_18px_rgba(25,25,45,0.035)]">
             <div className="flex items-center justify-between border-b border-[#EEEEF3] px-4 py-4">
               <div>
@@ -1060,7 +1136,7 @@ export function CreateCampaign({
 
             <div className="bg-[#F3F3F7] p-3 sm:p-4">
               <div className="overflow-hidden rounded-xl bg-white shadow-sm">
-                <Artwork format="square" brief={brief} by={by} />
+                <Artwork format="square" brief={brief} by={by} onSelectElement={setActiveDesignLayer} />
               </div>
             </div>
 
@@ -1147,7 +1223,7 @@ export function CreateCampaign({
               </div>
             </div>
           </div>
-        </aside>
+        </aside>}
       </div>
     </div>
   );

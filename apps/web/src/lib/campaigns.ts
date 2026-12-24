@@ -10,9 +10,18 @@ export const channels: Record<string, string> = {
 export const socialChannelKeys = ["facebook", "instagram", "x", "linkedin", "google"];
 
 export interface Brief {
-  name: string; goal: string; message: string; audience: string;
+  name: string; headline?: string; goal: string; message: string; audience: string;
   starts: string | null; ends: string | null; color: string;
   style?: "editorial" | "bold" | "quote";
+  template_id?: "editorial-stack" | "bold-type" | "quote-card" | "minimal-grid" | "split-panel" | "event-poster";
+  font_family?: "system-ui" | "Georgia" | "Arial";
+  title_scale?: number;
+  body_scale?: number;
+  text_align?: "left" | "center" | "right";
+  title_offset_x?: number;
+  title_offset_y?: number;
+  body_offset_x?: number;
+  body_offset_y?: number;
   cta_label: string; cta_url: string; media_url?: string; form_id: number | null;
 }
 
@@ -89,6 +98,29 @@ export interface GeneratedCopy {
   provider: string;
   model: string;
 }
+
+export interface CampaignConcept {
+  name: string;
+  angle: string;
+  headline: string;
+  message: string;
+  cta: string;
+  visual_direction: string;
+  tone: string;
+  audience_angle: string;
+}
+
+export interface GeneratedConcepts {
+  concepts: CampaignConcept[];
+  provider: string;
+  model: string;
+}
+
+export const generateCampaignConcepts = (data: Pick<Brief, "name" | "goal" | "message" | "audience">) =>
+  request<GeneratedConcepts>("/campaigns/generate-concepts", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
 
 export const listCampaigns = () => request<Campaign[]>("/campaigns");
 

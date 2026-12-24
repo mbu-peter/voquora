@@ -1,3 +1,4 @@
+import json
 import logging
 import secrets
 from datetime import date, datetime, time, timedelta, timezone
@@ -55,6 +56,7 @@ class Brief(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     name: str = Field(min_length=2, max_length=120)
+    headline: str = Field(default="", max_length=160)
     goal: Literal["Product launch", "Event", "Offer", "Occasion", "Feedback drive"]
     message: str = Field(min_length=10, max_length=1000)
     audience: str = Field(default="", max_length=100)
@@ -62,6 +64,15 @@ class Brief(BaseModel):
     ends: date | None = None
     color: str = Field(default="#29483d", pattern=r"^#[0-9a-fA-F]{6}$")
     style: Literal["editorial", "bold", "quote"] = "editorial"
+    template_id: Literal["editorial-stack", "bold-type", "quote-card", "minimal-grid", "split-panel", "event-poster"] = "editorial-stack"
+    font_family: Literal["system-ui", "Georgia", "Arial"] = "system-ui"
+    title_scale: float = Field(default=1.0, ge=0.7, le=1.35)
+    body_scale: float = Field(default=1.0, ge=0.7, le=1.35)
+    text_align: Literal["left", "center", "right"] = "left"
+    title_offset_x: float = Field(default=0, ge=-120, le=120)
+    title_offset_y: float = Field(default=0, ge=-120, le=120)
+    body_offset_x: float = Field(default=0, ge=-120, le=120)
+    body_offset_y: float = Field(default=0, ge=-120, le=120)
     cta_label: str = Field(default="Learn more", min_length=2, max_length=40)
     cta_url: str = Field(default="", max_length=500, pattern=r"^(https?://\S+)?$")
     media_url: str = Field(default="", max_length=500, pattern=r"^(https?://\S+)?$")
@@ -82,6 +93,15 @@ class CampaignCreate(Brief):
 
 class CopyRequest(Brief):
     channels: list[Channel] = Field(min_length=1, max_length=9)
+
+
+class ConceptRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=2, max_length=120)
+    goal: Literal["Product launch", "Event", "Offer", "Occasion", "Feedback drive"]
+    message: str = Field(min_length=10, max_length=1000)
+    audience: str = Field(default="", max_length=100)
 
 
 def campaign_connections(db: Session, campaign: Campaign) -> list[SocialConnection]:
@@ -264,6 +284,73 @@ def list_campaigns(
 ):
     query = db.query(Campaign).filter_by(organization_id=membership.organization_id)
     return [campaign_data(c, db) for c in query.order_by(Campaign.id.desc())]
+
+
+@router.post("/campaigns/generate-concepts")
+def generate_campaign_concepts(
+    data: ConceptRequest,
+    membership: OrganizationMember = Depends(can_write),
+    db: Session = Depends(get_db),
+):
+    """Create distinct strategic and creative directions from a campaign brief."""
+    if not ai_service.llm_status()["configured"]:
+        raise HTTPException(
+            status_code=503,
+            detail="Campaign concept generation needs an AI provider. Configure the server's LLM settings and try again.",
+        )
+    profile = load_profile(db, membership.organization_id)
+    context = {
+        "campaign_brief": data.model_dump(),
+        "business_profile": {
+            key: value for key, value in profile.items()
+            if key not in ("complete",) and value
+        },
+    }
+    system = (
+        "You are Voquora's senior creative strategist. Develop four genuinely different "
+        "campaign directions from the supplied brief. Each direction must have a distinct "
+        "strategic angle and creative treatment, not merely different wording. Ground every "
+        "idea in supplied facts; never invent prices, discounts, dates, product features, "
+        "testimonials, guarantees, locations or results. Make useful assumptions explicit "
+        "as suggestions, not facts. Avoid generic marketing clichés. "
+        "Return JSON only with this exact shape: "
+        '{"concepts":[{"name":string,"angle":string,"headline":string,"message":string,'
+        '"cta":string,"visual_direction":string,"tone":string,"audience_angle":string}]}. '
+        "Provide exactly four concepts. Keep each field concise and practical. "
+        "Make the concepts diverse: for example emotional/story-led, benefit-led, "
+        "community/social-proof only when evidence is supplied, and bold/direct response."
+    )
+    try:
+        raw = ai_service.parse_json_reply(ai_service.provider_request([
+            {"role": "system", "content": system},
+            {"role": "user", "content": "Create campaign directions from this brief:\\n"
+             + json.dumps(context, ensure_ascii=False)},
+        ]))
+    except ai_service.LLMError as exc:
+        code = 503 if "not configured" in str(exc) else 502
+        raise HTTPException(status_code=code, detail=str(exc))
+    concepts = raw.get("concepts")
+    clean = []
+    fields = ("name", "angle", "headline", "message", "cta", "visual_direction", "tone", "audience_angle")
+    if isinstance(concepts, list):
+        for item in concepts:
+            if not isinstance(item, dict):
+                continue
+            concept = {
+                key: str(item.get(key) or "").strip()[:500]
+                for key in fields
+            }
+            if all(concept[key] for key in ("name", "angle", "headline", "message", "visual_direction")):
+                clean.append(concept)
+            if len(clean) == 4:
+                break
+    if len(clean) < 3:
+        raise HTTPException(status_code=502, detail="The AI returned incomplete campaign concepts. Please generate them again.")
+    return {
+        "concepts": clean,
+        "provider": ai_service.llm_status()["provider"],
+        "model": ai_service.llm_status()["model"],
+    }
 
 
 @router.post("/campaigns/generate-copy")

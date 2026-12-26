@@ -212,6 +212,11 @@ def test_campaign_uses_selected_connected_accounts_and_publishes(make_client, mo
     assert again["social_accounts"][0]["publication"]["status"] == "published"
     owner.post(f"{API}/campaigns/{campaign['id']}/publish?force=true")
     assert len(calls) == 4
+    history = owner.get(f"{API}/campaigns/{campaign['id']}/publications").json()
+    assert history["total"] == 2
+    assert history["page_size"] == 25
+    assert history["items"][0]["content"]
+    assert history["items"][0]["external_post_id"] == "facebook-post-1"
 
 
 def test_campaign_publish_failure_is_recorded_and_can_retry(make_client, monkeypatch):
@@ -317,6 +322,15 @@ def test_campaign_reports_selected_channel_social_results_and_engagement(make_cl
     }
     assert listed["social_accounts"][0]["publication"]["metrics"]["likes"] == 12
     assert listed["social_accounts"][0]["publication"]["last_synced_at"] is not None
+    assert listed["social_accounts"][0]["publication"]["content"]
+    history = owner.get(f"{API}/campaigns/{campaign['id']}/publications?provider=facebook").json()
+    assert history["total"] == 1
+    assert history["items"][0]["metrics"]["likes"] == 12
+    refreshed = owner.post(
+        f"{API}/campaigns/{campaign['id']}/publications/{history['items'][0]['id']}/refresh"
+    )
+    assert refreshed.status_code == 200
+    assert refreshed.json()["last_synced_at"] is not None
 
     # Campaign deletion removes channel selections but keeps reputation history.
     assert owner.delete(f"{API}/campaigns/{campaign['id']}").status_code == 204

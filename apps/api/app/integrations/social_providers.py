@@ -1149,8 +1149,17 @@ def fetch_account_stats(connection: Any, access_token: str) -> dict[str, Any]:
 def fetch_post_metrics(
     connection: Any, access_token: str, external_post_id: str
 ) -> dict[str, Any]:
-    """Fetch real engagement metrics for a published campaign post."""
+    """Fetch only metrics actually returned by the provider for this post."""
     provider = connection.provider
+
+    def count(value: Any) -> int | None:
+        if value is None:
+            return None
+        try:
+            return max(0, int(value))
+        except (TypeError, ValueError):
+            return None
+
     if provider == "facebook":
         payload = _get_json(
             f"{GRAPH_API}/{external_post_id}",
@@ -1158,14 +1167,20 @@ def fetch_post_metrics(
             token=access_token,
             params={"fields": "likes.summary(true),comments.summary(true),shares"},
         )
-        likes = (payload.get("likes") or {}).get("summary") or {}
-        comments = (payload.get("comments") or {}).get("summary") or {}
-        shares = payload.get("shares") if isinstance(payload.get("shares"), dict) else {}
-        return {
-            "likes": int(likes.get("total_count") or 0),
-            "comments": int(comments.get("total_count") or 0),
-            "shares": int(shares.get("count") or 0),
-        }
+        result: dict[str, Any] = {}
+        likes = (payload.get("likes") or {}).get("summary") if isinstance(payload.get("likes"), dict) else None
+        comments = (payload.get("comments") or {}).get("summary") if isinstance(payload.get("comments"), dict) else None
+        shares = payload.get("shares") if isinstance(payload.get("shares"), dict) else None
+        for key, value in (
+            ("likes", likes.get("total_count") if isinstance(likes, dict) else None),
+            ("comments", comments.get("total_count") if isinstance(comments, dict) else None),
+            ("shares", shares.get("count") if isinstance(shares, dict) else None),
+        ):
+            parsed = count(value)
+            if parsed is not None:
+                result[key] = parsed
+        return result
+
     if provider == "instagram":
         payload = _get_json(
             f"{GRAPH_API}/{external_post_id}",
@@ -1173,11 +1188,13 @@ def fetch_post_metrics(
             token=access_token,
             params={"fields": "like_count,comments_count"},
         )
-        return {
-            "likes": int(payload.get("like_count") or 0),
-            "comments": int(payload.get("comments_count") or 0),
-            "shares": 0,
-        }
+        result = {}
+        for key, field in (("likes", "like_count"), ("comments", "comments_count")):
+            parsed = count(payload.get(field))
+            if parsed is not None:
+                result[key] = parsed
+        return result
+
     if provider == "x":
         payload = _get_json(
             f"{X_API}/tweets/{external_post_id}",
@@ -1186,18 +1203,18 @@ def fetch_post_metrics(
             params={"tweet.fields": "public_metrics"},
         )
         data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
-        metrics = (
-            data.get("public_metrics")
-            if isinstance(data.get("public_metrics"), dict)
-            else {}
-        )
-        return {
-            "likes": int(metrics.get("like_count") or 0),
-            "comments": int(metrics.get("reply_count") or 0),
-            "shares": int(metrics.get("retweet_count") or 0)
-            + int(metrics.get("quote_count") or 0),
-            "impressions": int(metrics.get("impression_count") or 0),
-        }
+        metrics = data.get("public_metrics") if isinstance(data.get("public_metrics"), dict) else {}
+        result = {}
+        for key, field in (("likes", "like_count"), ("comments", "reply_count"), ("impressions", "impression_count")):
+            parsed = count(metrics.get(field))
+            if parsed is not None:
+                result[key] = parsed
+        retweets = count(metrics.get("retweet_count"))
+        quotes = count(metrics.get("quote_count"))
+        if retweets is not None or quotes is not None:
+            result["shares"] = (retweets or 0) + (quotes or 0)
+        return result
+
     if provider == "linkedin":
         payload = _get_json(
             f"{LINKEDIN_API}/socialActions/{quote(external_post_id, safe='')}",
@@ -1205,19 +1222,16 @@ def fetch_post_metrics(
             token=access_token,
             headers={"X-Restli-Protocol-Version": "2.0.0"},
         )
-        likes = (
-            payload.get("likesSummary")
-            if isinstance(payload.get("likesSummary"), dict)
-            else {}
-        )
-        comments = (
-            payload.get("commentsSummary")
-            if isinstance(payload.get("commentsSummary"), dict)
-            else {}
-        )
-        return {
-            "likes": int(likes.get("totalLikes") or 0),
-            "comments": int(comments.get("totalFirstLevelComments") or 0),
-            "shares": 0,
-        }
+        likes = payload.get("likesSummary") if isinstance(payload.get("likesSummary"), dict) else {}
+        comments = payload.get("commentsSummary") if isinstance(payload.get("commentsSummary"), dict) else {}
+        result = {}
+        for key, value in (
+            ("likes", likes.get("totalLikes")),
+            ("comments", comments.get("totalFirstLevelComments")),
+        ):
+            parsed = count(value)
+            if parsed is not None:
+                result[key] = parsed
+        return result
+
     return {}

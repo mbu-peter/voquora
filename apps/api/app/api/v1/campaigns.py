@@ -296,7 +296,7 @@ def publication_history_item(row: CampaignPublication, connection: SocialConnect
         "external_post_id": row.external_post_id,
         "post_url": row.post_url,
         "published_at": as_utc(row.published_at),
-        "last_synced_at": as_utc(row.last_synced_at),
+        "last_synced_at": as_utc(row.last_synced_at) if row.last_synced_at else None,
         "last_error": row.last_error,
         "metrics": row.metrics or {},
     }

@@ -62,6 +62,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_index("ix_campaign_publications_sync", table_name="campaign_publications")
+    op.drop_index("ix_campaign_publications_campaign_published", table_name="campaign_publications")
     op.drop_index("ix_campaign_publications_published_at", table_name="campaign_publications")
     op.drop_index("ix_campaign_publications_connection_id", table_name="campaign_publications")
     op.drop_index("ix_campaign_publications_campaign_id", table_name="campaign_publications")

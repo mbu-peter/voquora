@@ -230,16 +230,29 @@ def sync_campaign_post_metrics(
         query = query.filter(SocialConnection.organization_id == organization_id)
     if publication_id is not None:
         query = query.filter(CampaignPublication.id == publication_id)
-    rows = query.order_by(CampaignPublication.id).all()
+    # Process a bounded batch each scheduler cycle to respect provider rate limits.
+    rows = (
+        query.order_by(
+            CampaignPublication.last_synced_at.asc().nullsfirst(),
+            CampaignPublication.published_at.desc(),
+            CampaignPublication.id.desc(),
+        )
+        .limit(100)
+        .all()
+    )
     updated = failed = 0
     for row in rows:
         connection = db.get(SocialConnection, row.connection_id)
-        if (
-            connection is None
-            or not connection.is_active
-            or connection.needs_reconnect
-            or not row.external_post_id
-        ):
+        if connection is None or not row.external_post_id:
+            row.last_error = "The connected account for this post is no longer available."
+            failed += 1
+            continue
+        if not connection.is_active or connection.needs_reconnect:
+            row.last_error = (
+                connection.last_error
+                or "Reconnect this social account to refresh post statistics."
+            )[:500]
+            failed += 1
             continue
         try:
             token = ensure_fresh_token(db, connection)

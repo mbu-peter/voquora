@@ -242,12 +242,14 @@ def campaign_data(campaign: Campaign, db: Session) -> dict:
         }
         for item in connections
     ]
-    engagement = {"likes": 0, "comments": 0, "shares": 0, "impressions": 0}
+    engagement: dict[str, int] = {}
     for item in social_accounts:
         metrics = item["publication"]["metrics"] or {}
-        for key in engagement:
+        for key in ("likes", "comments", "shares", "impressions"):
+            if key not in metrics or metrics[key] is None:
+                continue
             try:
-                engagement[key] += int(metrics.get(key) or 0)
+                engagement[key] = engagement.get(key, 0) + int(metrics[key])
             except (TypeError, ValueError):
                 continue
     return {

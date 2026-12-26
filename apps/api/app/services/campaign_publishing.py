@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.integrations import social_providers
 from app.integrations.social_providers import ProviderAuthError, ProviderError
-from app.models.campaign import Campaign, CampaignSocialAccount
+from app.models.campaign import Campaign, CampaignPublication, CampaignSocialAccount
 from app.models.reputation import SocialConnection
 from app.services.campaign_metrics import campaign_status
 from app.services.copywriter import write_copy
@@ -40,6 +40,7 @@ def publication_data(row: CampaignSocialAccount | None) -> dict[str, Any]:
             "last_synced_at": None,
             "last_error": None,
             "metrics": {},
+            "content": None,
         }
     return {
         "status": row.status,
@@ -49,6 +50,7 @@ def publication_data(row: CampaignSocialAccount | None) -> dict[str, Any]:
         "last_synced_at": row.last_synced_at,
         "last_error": row.last_error,
         "metrics": row.metrics or {},
+        "content": row.content,
     }
 
 
@@ -162,6 +164,16 @@ def publish_campaign(
             row.published_at = _now()
             row.last_error = None
             row.metrics = {}
+            db.add(CampaignPublication(
+                campaign_id=campaign.id,
+                connection_id=connection.id,
+                status="published",
+                external_post_id=row.external_post_id,
+                post_url=row.post_url,
+                content=text,
+                published_at=row.published_at,
+                metrics={},
+            ))
             summary["published"] += 1
             summary["results"].append(
                 {
@@ -200,32 +212,47 @@ def publish_campaign(
 
 
 def sync_campaign_post_metrics(
-    db: Session, organization_id: int | None = None
+    db: Session, organization_id: int | None = None, publication_id: int | None = None
 ) -> dict[str, int]:
-    """Refresh likes/comments/shares for posts published from campaigns."""
+    """Refresh metrics for every retained campaign publication."""
     query = (
-        db.query(CampaignSocialAccount)
+        db.query(CampaignPublication)
         .join(
             SocialConnection,
-            SocialConnection.id == CampaignSocialAccount.connection_id,
+            SocialConnection.id == CampaignPublication.connection_id,
         )
         .filter(
-            CampaignSocialAccount.status == "published",
-            CampaignSocialAccount.external_post_id.isnot(None),
+            CampaignPublication.status == "published",
+            CampaignPublication.external_post_id.isnot(None),
         )
     )
     if organization_id is not None:
         query = query.filter(SocialConnection.organization_id == organization_id)
-    rows = query.order_by(CampaignSocialAccount.id).all()
+    if publication_id is not None:
+        query = query.filter(CampaignPublication.id == publication_id)
+    # Process a bounded batch each scheduler cycle to respect provider rate limits.
+    rows = (
+        query.order_by(
+            CampaignPublication.last_synced_at.asc().nullsfirst(),
+            CampaignPublication.published_at.desc(),
+            CampaignPublication.id.desc(),
+        )
+        .limit(100)
+        .all()
+    )
     updated = failed = 0
     for row in rows:
         connection = db.get(SocialConnection, row.connection_id)
-        if (
-            connection is None
-            or not connection.is_active
-            or connection.needs_reconnect
-            or not row.external_post_id
-        ):
+        if connection is None or not row.external_post_id:
+            row.last_error = "The connected account for this post is no longer available."
+            failed += 1
+            continue
+        if not connection.is_active or connection.needs_reconnect:
+            row.last_error = (
+                connection.last_error
+                or "Reconnect this social account to refresh post statistics."
+            )[:500]
+            failed += 1
             continue
         try:
             token = ensure_fresh_token(db, connection)
@@ -234,6 +261,15 @@ def sync_campaign_post_metrics(
             )
             row.last_synced_at = _now()
             row.last_error = None
+            latest = (
+                db.query(CampaignSocialAccount)
+                .filter_by(campaign_id=row.campaign_id, connection_id=row.connection_id)
+                .first()
+            )
+            if latest and latest.external_post_id == row.external_post_id:
+                latest.metrics = row.metrics
+                latest.last_synced_at = row.last_synced_at
+                latest.last_error = None
             updated += 1
         except ProviderAuthError as exc:
             connection.needs_reconnect = True

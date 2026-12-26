@@ -2,6 +2,9 @@ import os
 
 os.environ["SECRET_KEY"] = "test-secret-key-that-is-long-enough-123"
 os.environ["DATABASE_URL"] = "sqlite://"
+
+os.environ["COOKIE_SECURE"] = "false"
+os.environ["META_FEATURES"] = ""
 # Keep unit tests deterministic even when the developer's root .env has a live
 # LLM provider configured. Tests that exercise AI monkeypatch these settings.
 os.environ["LLM_PROVIDER"] = ""

@@ -51,10 +51,10 @@ export interface CampaignSocialMention {
 }
 
 export interface CampaignSocialMetrics {
-  likes: number;
-  comments: number;
-  shares: number;
-  impressions: number;
+  likes?: number;
+  comments?: number;
+  shares?: number;
+  impressions?: number;
 }
 
 export interface CampaignPublication {
@@ -145,3 +145,49 @@ export const publishCampaign = (id: number, force = false) =>
 
 export const saveMaterial = (id: number, channel: string, text: string) =>
   request<Campaign>(`/campaigns/${id}/materials`, { method: "PUT", body: JSON.stringify({ [channel]: text }) });
+
+
+export interface CampaignPublicationHistoryItem {
+  id: number;
+  campaign_id: number;
+  connection_id: number;
+  provider: string;
+  account_name: string;
+  account_handle: string | null;
+  status: string;
+  title: string;
+  content: string;
+  external_post_id: string | null;
+  post_url: string | null;
+  published_at: string | null;
+  last_synced_at: string | null;
+  last_error: string | null;
+  metrics: Partial<CampaignSocialMetrics> & Record<string, number | undefined>;
+}
+
+export interface CampaignPublicationPage {
+  items: CampaignPublicationHistoryItem[];
+  page: number;
+  page_size: number;
+  total: number;
+  pages: number;
+}
+
+export const listCampaignPublications = (
+  campaignId: number,
+  params: { page?: number; page_size?: number; search?: string; provider?: string; status?: string } = {},
+) => {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== "") query.set(key, String(value));
+  }
+  return request<CampaignPublicationPage>(
+    `/campaigns/${campaignId}/publications?${query.toString()}`,
+  );
+};
+
+export const refreshCampaignPublication = (campaignId: number, publicationId: number) =>
+  request<CampaignPublicationHistoryItem & { sync_result: { posts: number; updated: number; failed: number } }>(
+    `/campaigns/${campaignId}/publications/${publicationId}/refresh`,
+    { method: "POST" },
+  );

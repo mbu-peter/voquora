@@ -13,7 +13,7 @@ from app.api.v1.projects import can_write
 from app.api.v1.responses import as_utc
 from app.core.dependencies import get_current_membership
 from app.db.database import get_db
-from app.models.campaign import Campaign, CampaignLink, CampaignSocialAccount
+from app.models.campaign import Campaign, CampaignLink, CampaignPublication, CampaignSocialAccount
 from app.models.form import FeedbackForm
 from app.models.membership import OrganizationMember
 from app.models.reputation import ReputationMention, SocialConnection
@@ -26,6 +26,7 @@ from app.services.campaign_metrics import (
 from app.services.campaign_publishing import (
     publication_data,
     publish_campaign,
+    sync_campaign_post_metrics,
 )
 from app.services.copywriter import generate_copy, write_copy
 from app.services.social_connections import connection_data
@@ -241,12 +242,14 @@ def campaign_data(campaign: Campaign, db: Session) -> dict:
         }
         for item in connections
     ]
-    engagement = {"likes": 0, "comments": 0, "shares": 0, "impressions": 0}
+    engagement: dict[str, int] = {}
     for item in social_accounts:
         metrics = item["publication"]["metrics"] or {}
-        for key in engagement:
+        for key in ("likes", "comments", "shares", "impressions"):
+            if key not in metrics or metrics[key] is None:
+                continue
             try:
-                engagement[key] += int(metrics.get(key) or 0)
+                engagement[key] = engagement.get(key, 0) + int(metrics[key])
             except (TypeError, ValueError):
                 continue
     return {
@@ -275,6 +278,108 @@ def find(campaign_id: int, organization_id: int, db: Session) -> Campaign:
     if campaign is None:
         raise HTTPException(404, "Campaign not found.")
     return campaign
+
+
+def publication_history_item(row: CampaignPublication, connection: SocialConnection) -> dict:
+    content = row.content or ""
+    title = next((line.strip() for line in content.splitlines() if line.strip()), "Untitled post")
+    return {
+        "id": row.id,
+        "campaign_id": row.campaign_id,
+        "connection_id": row.connection_id,
+        "provider": connection.provider,
+        "account_name": connection.name,
+        "account_handle": connection.handle,
+        "status": row.status,
+        "title": title[:120],
+        "content": content,
+        "external_post_id": row.external_post_id,
+        "post_url": row.post_url,
+        "published_at": as_utc(row.published_at),
+        "last_synced_at": as_utc(row.last_synced_at) if row.last_synced_at else None,
+        "last_error": row.last_error,
+        "metrics": row.metrics or {},
+    }
+
+
+@router.get("/campaigns/{campaign_id}/publications")
+def list_campaign_publications(
+    campaign_id: int,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
+    search: str | None = Query(default=None, max_length=200),
+    provider: str | None = Query(default=None, max_length=30),
+    status: str | None = Query(default=None, max_length=20),
+    membership: OrganizationMember = Depends(get_current_membership),
+    db: Session = Depends(get_db),
+):
+    campaign = find(campaign_id, membership.organization_id, db)
+    query = (
+        db.query(CampaignPublication, SocialConnection)
+        .join(SocialConnection, SocialConnection.id == CampaignPublication.connection_id)
+        .filter(
+            CampaignPublication.campaign_id == campaign.id,
+            SocialConnection.organization_id == membership.organization_id,
+        )
+    )
+    if provider:
+        query = query.filter(SocialConnection.provider == provider)
+    if status:
+        query = query.filter(CampaignPublication.status == status)
+    if search:
+        term = f"%{search.strip()}%"
+        query = query.filter(or_(
+            CampaignPublication.content.ilike(term),
+            CampaignPublication.external_post_id.ilike(term),
+            SocialConnection.name.ilike(term),
+        ))
+    total = query.count()
+    rows = (
+        query.order_by(CampaignPublication.published_at.desc(), CampaignPublication.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    return {
+        "items": [publication_history_item(row, connection) for row, connection in rows],
+        "page": page,
+        "page_size": page_size,
+        "total": total,
+        "pages": (total + page_size - 1) // page_size,
+    }
+
+
+@router.post("/campaigns/{campaign_id}/publications/{publication_id}/refresh")
+def refresh_campaign_publication(
+    campaign_id: int,
+    publication_id: int,
+    membership: OrganizationMember = Depends(can_write),
+    db: Session = Depends(get_db),
+):
+    campaign = find(campaign_id, membership.organization_id, db)
+    publication = (
+        db.query(CampaignPublication)
+        .join(SocialConnection, SocialConnection.id == CampaignPublication.connection_id)
+        .filter(
+            CampaignPublication.id == publication_id,
+            CampaignPublication.campaign_id == campaign.id,
+            SocialConnection.organization_id == membership.organization_id,
+        )
+        .first()
+    )
+    if publication is None:
+        raise HTTPException(404, "Published post not found.")
+    result = sync_campaign_post_metrics(
+        db, membership.organization_id, publication_id=publication.id
+    )
+    db.refresh(publication)
+    connection = db.get(SocialConnection, publication.connection_id)
+    if connection is None:
+        raise HTTPException(404, "Connected account not found.")
+    return {
+        **publication_history_item(publication, connection),
+        "sync_result": result,
+    }
 
 
 @router.get("/campaigns")

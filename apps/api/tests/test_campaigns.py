@@ -29,6 +29,22 @@ def add_connection(client, *, provider, external_account_id, name, token="social
         return connection.id, org_id
 
 
+def test_post_metrics_do_not_fill_unreturned_values_with_zero(monkeypatch):
+    monkeypatch.setattr(
+        social_providers,
+        "_get_json",
+        lambda *args, **kwargs: {
+            "likes": {"summary": {"total_count": 4}},
+            "comments": {"summary": {"total_count": 2}},
+        },
+    )
+    connection = type("Connection", (), {"provider": "facebook"})()
+    metrics = social_providers.fetch_post_metrics(connection, "token", "post-1")
+    assert metrics == {"likes": 4, "comments": 2}
+    assert "shares" not in metrics
+    assert "impressions" not in metrics
+
+
 def test_campaign_tracking_and_isolation(make_client):
     owner, other = make_client("a@example.com"), make_client("b@example.com")
     project = owner.post(f"{API}/projects", json={"name": "Website"}).json()
@@ -212,6 +228,11 @@ def test_campaign_uses_selected_connected_accounts_and_publishes(make_client, mo
     assert again["social_accounts"][0]["publication"]["status"] == "published"
     owner.post(f"{API}/campaigns/{campaign['id']}/publish?force=true")
     assert len(calls) == 4
+    history = owner.get(f"{API}/campaigns/{campaign['id']}/publications").json()
+    assert history["total"] == 2
+    assert history["page_size"] == 25
+    assert history["items"][0]["content"]
+    assert history["items"][0]["external_post_id"] == "facebook-post-1"
 
 
 def test_campaign_publish_failure_is_recorded_and_can_retry(make_client, monkeypatch):
@@ -317,6 +338,15 @@ def test_campaign_reports_selected_channel_social_results_and_engagement(make_cl
     }
     assert listed["social_accounts"][0]["publication"]["metrics"]["likes"] == 12
     assert listed["social_accounts"][0]["publication"]["last_synced_at"] is not None
+    assert listed["social_accounts"][0]["publication"]["content"]
+    history = owner.get(f"{API}/campaigns/{campaign['id']}/publications?provider=facebook").json()
+    assert history["total"] == 1
+    assert history["items"][0]["metrics"]["likes"] == 12
+    refreshed = owner.post(
+        f"{API}/campaigns/{campaign['id']}/publications/{history['items'][0]['id']}/refresh"
+    )
+    assert refreshed.status_code == 200
+    assert refreshed.json()["last_synced_at"] is not None
 
     # Campaign deletion removes channel selections but keeps reputation history.
     assert owner.delete(f"{API}/campaigns/{campaign['id']}").status_code == 204

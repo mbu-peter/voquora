@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
@@ -70,6 +70,10 @@ class CampaignPublication(Base):
     """An immutable record of one successful publication to a social account."""
 
     __tablename__ = "campaign_publications"
+    __table_args__ = (
+        Index("ix_campaign_publications_campaign_published", "campaign_id", "published_at", "id"),
+        Index("ix_campaign_publications_sync", "last_synced_at", "published_at", "id"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     campaign_id: Mapped[int] = mapped_column(

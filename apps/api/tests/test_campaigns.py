@@ -29,6 +29,22 @@ def add_connection(client, *, provider, external_account_id, name, token="social
         return connection.id, org_id
 
 
+def test_post_metrics_do_not_fill_unreturned_values_with_zero(monkeypatch):
+    monkeypatch.setattr(
+        social_providers,
+        "_get_json",
+        lambda *args, **kwargs: {
+            "likes": {"summary": {"total_count": 4}},
+            "comments": {"summary": {"total_count": 2}},
+        },
+    )
+    connection = type("Connection", (), {"provider": "facebook"})()
+    metrics = social_providers.fetch_post_metrics(connection, "token", "post-1")
+    assert metrics == {"likes": 4, "comments": 2}
+    assert "shares" not in metrics
+    assert "impressions" not in metrics
+
+
 def test_campaign_tracking_and_isolation(make_client):
     owner, other = make_client("a@example.com"), make_client("b@example.com")
     project = owner.post(f"{API}/projects", json={"name": "Website"}).json()

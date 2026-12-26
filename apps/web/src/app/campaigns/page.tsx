@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, ArrowLeft, BarChart3, Copy, ExternalLink, LoaderCircle, Megaphone, Plus, RefreshCw, Send, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BarChart3, ChevronLeft, ChevronRight, Copy, ExternalLink, LoaderCircle, Megaphone, Plus, RefreshCw, Search, Send, Sparkles } from "lucide-react";
 
 import ProtectedRoute from "@/components/auth/protected-route";
 import { CreateCampaign } from "@/components/campaigns/create";
 import { Mockup } from "@/components/campaigns/mockup";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
-import { Campaign, channels, generateCampaignCopy, listCampaigns, publishCampaign, saveMaterial } from "@/lib/campaigns";
+import { Campaign, channels, generateCampaignCopy, listCampaigns, listCampaignPublications, publishCampaign, refreshCampaignPublication, saveMaterial, type CampaignPublicationHistoryItem } from "@/lib/campaigns";
 import { getWorkspace } from "@/lib/auth";
 import { Form, listForms } from "@/lib/forms";
 import { listConnections, type SocialConnection } from "@/lib/reputation";
@@ -32,6 +32,98 @@ const providerNames: Record<string, string> = {
 const sentimentStyle: Record<string, string> = {
   positive: "bg-emerald-50 text-emerald-800", neutral: "bg-stone-100 text-stone-600", negative: "bg-rose-50 text-rose-800",
 };
+
+function PublicationList({ campaignId }: { campaignId: number }) {
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const [provider, setProvider] = useState("");
+  const [data, setData] = useState<{ items: CampaignPublicationHistoryItem[]; total: number; pages: number } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState<number | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      listCampaignPublications(campaignId, { page, page_size: 25, search, provider })
+        .then((result) => { if (active) { setData(result); setError(""); } })
+        .catch((e) => { if (active) setError((e as Error).message); })
+        .finally(() => { if (active) setLoading(false); });
+    }, search ? 250 : 0);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [campaignId, page, search, provider]);
+
+  async function refresh(item: CampaignPublicationHistoryItem) {
+    setRefreshing(item.id);
+    try {
+      const updated = await refreshCampaignPublication(campaignId, item.id);
+      setData((current) => current ? { ...current, items: current.items.map((row) => row.id === item.id ? updated : row) } : current);
+      setError(updated.last_error ?? "");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRefreshing(null);
+    }
+  }
+
+  const metricNames: Record<string, string> = { likes: "Likes", comments: "Comments", shares: "Shares", impressions: "Impressions" };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="relative min-w-[180px] flex-1">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8a8f89]" />
+          <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search post text or account..." className="w-full rounded-lg border border-[#d9dbd3] bg-white py-2 pl-9 pr-3 text-xs outline-none focus:border-[#29483d]" />
+        </label>
+        <select value={provider} onChange={(e) => { setProvider(e.target.value); setPage(1); }} className="rounded-lg border border-[#d9dbd3] bg-white px-3 py-2 text-xs">
+          <option value="">All platforms</option><option value="facebook">Facebook</option><option value="instagram">Instagram</option><option value="x">X</option><option value="linkedin">LinkedIn</option><option value="google">Google Business Profile</option>
+        </select>
+      </div>
+      {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
+      {loading && !data && <p className="py-6 text-center text-xs text-[#8a8f89]">Loading published posts...</p>}
+      {!loading && data?.items.length === 0 && <p className="py-6 text-center text-xs text-[#8a8f89]">No published posts match this search.</p>}
+      <div className="divide-y divide-[#edf0e9]">
+        {data?.items.map((item) => {
+          const isOpen = expanded === item.id;
+          const metrics = Object.entries(item.metrics ?? {}).filter(([key, value]) => metricNames[key] && typeof value === "number");
+          return (
+            <article key={item.id} className="py-3 first:pt-1">
+              <div className="flex items-start gap-3">
+                <button type="button" onClick={() => setExpanded(isOpen ? null : item.id)} className="min-w-0 flex-1 text-left">
+                  <span className="block truncate text-xs font-semibold text-[#344239]">{item.title || "Untitled post"}</span>
+                  <span className="mt-1 block truncate text-[10px] text-[#8a8f89]">{item.account_name} · {providerNames[item.provider] ?? item.provider} · {item.published_at ? new Date(item.published_at).toLocaleString() : "Publication date unavailable"}</span>
+                  <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#59645b]">
+                    {metrics.length ? metrics.map(([key, value]) => <span key={key}>{metricNames[key]} <strong className="text-[#26352b]">{Number(value).toLocaleString()}</strong></span>) : <span className="text-[#8a8f89]">No metrics returned yet</span>}
+                  </span>
+                </button>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button type="button" onClick={() => void refresh(item)} disabled={refreshing === item.id} title="Refresh this post's statistics" className="rounded-md p-2 text-[#657268] hover:bg-[#f1f3ee] disabled:opacity-50"><RefreshCw size={13} className={refreshing === item.id ? "animate-spin" : ""} /></button>
+                  {item.post_url && <a href={item.post_url} target="_blank" rel="noreferrer" title="Open original post" className="rounded-md p-2 text-[#657268] hover:bg-[#f1f3ee]"><ExternalLink size={13} /></a>}
+                </div>
+              </div>
+              {isOpen && <div className="mt-3 space-y-2 rounded-lg bg-[#f7f8f4] p-3">
+                <p className="whitespace-pre-wrap break-words text-xs leading-5 text-[#4f5a51]">{item.content}</p>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-[#7c857c]"><span>Post ID: {item.external_post_id ?? "Unavailable"}</span><span>Last synced: {item.last_synced_at ? new Date(item.last_synced_at).toLocaleString() : "Not synced yet"}</span></div>
+                {item.last_error && <p className="text-[11px] text-rose-700">{item.last_error}</p>}
+                <p className="text-[10px] text-[#7c857c]">Only metrics returned by the platform are shown. Missing metrics are not treated as zero.</p>
+              </div>}
+            </article>
+          );
+        })}
+      </div>
+      <div className="flex items-center justify-between border-t border-[#edf0e9] pt-3">
+        <span className="text-[10px] text-[#8a8f89]">{data?.total ? `Showing ${(page - 1) * 25 + 1}–${Math.min(page * 25, data.total)} of ${data.total}` : "0 posts"}{loading ? " · Updating" : ""}</span>
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1 || loading} className="rounded-md border border-[#d9dbd3] p-1.5 disabled:opacity-40"><ChevronLeft size={14} /></button>
+          <span className="px-2 text-[10px] text-[#657268]">{page} / {Math.max(1, data?.pages ?? 1)}</span>
+          <button type="button" onClick={() => setPage((value) => Math.min(data?.pages ?? 1, value + 1))} disabled={loading || page >= (data?.pages ?? 1)} className="rounded-md border border-[#d9dbd3] p-1.5 disabled:opacity-40"><ChevronRight size={14} /></button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onSaved: (c: Campaign) => void }) {
   const [channel, setChannel] = useState(campaign.links[0].channel);
@@ -135,7 +227,7 @@ function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onS
             <a href={url} target="_blank" rel="noreferrer" className={button}><ExternalLink size={14} /> Landing page</a>
           </div>
           <div className="rounded-xl bg-[#f6f7f3] p-4">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#334138]"><BarChart3 size={14} /> Live results for {channels[channel]}</p>
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#334138]"><BarChart3 size={14} /> Website results from Voquora tracking · {channels[channel]}</p>
             <p className="mb-3 text-[11px] text-[#8a8f89]">
               Counted automatically from tracked landing visits, {channels[channel]} clicks, form activity and UTM-tagged website leads. Share this channel’s tracked link to collect results — no manual numbers.
             </p>
@@ -180,59 +272,24 @@ function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onS
                 </button>
               </div>
               <div className="space-y-3">
-                {campaign.social_accounts.map((account) => {
-                  const publication = account.publication;
-                  const metrics = publication.metrics ?? {};
-                  return (
-                    <article key={account.id} className="rounded-xl border border-[#e9ece5] p-3.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-[#344239]">{account.name}</p>
-                          <p className="mt-0.5 truncate text-xs text-[#7f887f]">
-                            {providerNames[account.provider] ?? account.provider}{account.handle ? ` · ${account.handle}` : ""}
-                          </p>
-                        </div>
-                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${publishStyle[publication.status] ?? "bg-stone-100 text-stone-600"}`}>
-                          {publishLabel[publication.status] ?? publication.status}
-                        </span>
-                      </div>
-                      {publication.post_url && (
-                        <a href={publication.post_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#29483d] hover:underline">
-                          View published post <ExternalLink size={11} />
-                        </a>
-                      )}
-                      {publication.last_error && (
-                        <p role="alert" className="mt-2 flex items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-2 text-[11px] leading-4 text-rose-700">
-                          <AlertTriangle size={12} className="mt-0.5 shrink-0" /> {publication.last_error}
-                        </p>
-                      )}
-                      {publication.status === "published" && (
-                        <dl className="mt-3 grid grid-cols-4 gap-2">
-                          {[
-                            ["Likes", metrics.likes ?? 0],
-                            ["Comments", metrics.comments ?? 0],
-                            ["Shares", metrics.shares ?? 0],
-                            ["Views", metrics.impressions ?? 0],
-                          ].map(([label, value]) => (
-                            <div key={label} className="rounded-lg bg-[#f6f7f3] px-2 py-1.5">
-                              <dd className="text-sm font-semibold text-[#202923]">{Number(value).toLocaleString()}</dd>
-                              <dt className="text-[10px] text-[#8a8f89]">{label}</dt>
-                            </div>
-                          ))}
-                        </dl>
-                      )}
-                    </article>
-                  );
-                })}
+                <div className="flex flex-wrap gap-2">
+                  {campaign.social_accounts.map((account) => (
+                    <span key={account.id} className="rounded-full bg-[#f1f3ee] px-2.5 py-1 text-[10px] text-[#59645b]">{account.name} · {publishLabel[account.publication.status] ?? account.publication.status}</span>
+                  ))}
+                </div>
+                <div className="border-t border-[#edf0e9] pt-3">
+                  <div className="mb-2 flex items-center justify-between"><h3 className="text-xs font-semibold text-[#344239]">Published posts</h3><span className="text-[10px] text-[#8a8f89]">25 per page</span></div>
+                  <PublicationList campaignId={campaign.id} />
+                </div>
               </div>
             </div>
           )}
 
           <div className={`${card} space-y-4`}>
             <div>
-              <h2 className="text-sm font-semibold text-[#202923]">Campaign social results</h2>
+              <h2 className="text-sm font-semibold text-[#202923]">Combined campaign results</h2>
               <p className="mt-1 text-xs leading-5 text-[#8a8f89]">
-                Live comments, mentions and reviews collected from the connected channels selected for this campaign.
+                Combined engagement from the latest publication per connected account, alongside campaign mentions and reviews. Individual post statistics are listed above.
               </p>
             </div>
             <dl className="grid grid-cols-4 gap-2">

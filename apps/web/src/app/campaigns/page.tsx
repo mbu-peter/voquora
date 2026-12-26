@@ -95,7 +95,7 @@ function PublicationList({ campaignId }: { campaignId: number }) {
                   <span className="block truncate text-xs font-semibold text-[#344239]">{item.title || "Untitled post"}</span>
                   <span className="mt-1 block truncate text-[10px] text-[#8a8f89]">{item.account_name} · {providerNames[item.provider] ?? item.provider} · {item.published_at ? new Date(item.published_at).toLocaleString() : "Publication date unavailable"}</span>
                   <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#59645b]">
-                    {metrics.length ? metrics.map(([key, value]) => <span key={key}>{metricNames[key]} <strong className="text-[#26352b]">{Number(value).toLocaleString()}</strong></span>) : <span className="text-[#8a8f89]">No metrics returned yet</span>}
+                    {metrics.length ? metrics.map(([key, value]) => <span key={key}>{metricNames[key]} <strong className="text-[#26352b]">{Number(value).toLocaleString()}</strong></span>) : <span className="text-[#8a8f89]">{item.last_synced_at ? "No metrics returned by platform" : "Awaiting first sync"}</span>}
                   </span>
                 </button>
                 <div className="flex shrink-0 items-center gap-1">

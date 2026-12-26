@@ -145,6 +145,10 @@ function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onS
   };
   const published = campaign.social_accounts.length > 0 && campaign.social_accounts.every((item) => item.publication.status === "published");
   const engagement = campaign.social.engagement ?? {};
+  const engagementLabels: Record<string, string> = { likes: "Likes", comments: "Comments", shares: "Shares", impressions: "Impressions" };
+  const engagementMetrics = Object.entries(engagement).filter(
+    (entry): entry is [string, number] => typeof entry[1] === "number",
+  );
 
   async function copy(value: string) {
     try {
@@ -293,15 +297,10 @@ function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onS
               </p>
             </div>
             <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {([
-                ["Likes", engagement.likes],
-                ["Comments", engagement.comments],
-                ["Shares", engagement.shares],
-                ["Impressions", engagement.impressions],
-              ] as [string, number | undefined][]).filter(([, value]) => value !== undefined).map(([label, value]) => (
-                <div key={label} className="rounded-lg bg-[#f6f7f3] px-2.5 py-2">
-                  <dd className="text-lg font-bold text-[#202923]">{Number(value).toLocaleString()}</dd>
-                  <dt className="text-[10px] text-[#8a8f89]">{label}</dt>
+              {engagementMetrics.map(([key, value]) => (
+                <div key={key} className="rounded-lg bg-[#f6f7f3] px-2.5 py-2">
+                  <dd className="text-lg font-bold text-[#202923]">{value.toLocaleString()}</dd>
+                  <dt className="text-[10px] text-[#8a8f89]">{engagementLabels[key] ?? key}</dt>
                 </div>
               ))}
             </dl>

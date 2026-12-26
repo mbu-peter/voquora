@@ -73,7 +73,14 @@ def _parse_datetime(value: Any) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
     except ValueError:
-        return None
+        try:
+            parsed = datetime.strptime(raw, "%Y-%m-%dT%H:%M:%S%z")
+        except ValueError:
+            try:
+                parsed = datetime.strptime(raw, "%Y-%m-%dT%H:%M:%S.%f%z")
+            except ValueError:
+                return None
+
     return parsed.astimezone(timezone.utc) if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 

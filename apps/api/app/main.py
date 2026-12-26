@@ -52,7 +52,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:3000",
-        "https://1b99-102-215-79-205.ngrok-free.app",
+        "https://a941-102-215-79-205.ngrok-free.app",
     ],
     allow_credentials=True,
     allow_methods=["*"],

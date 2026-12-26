@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.integrations import social_providers
 from app.integrations.social_providers import ProviderAuthError, ProviderError
-from app.models.campaign import Campaign, CampaignSocialAccount
+from app.models.campaign import Campaign, CampaignPublication, CampaignSocialAccount
 from app.models.reputation import SocialConnection
 from app.services.campaign_metrics import campaign_status
 from app.services.copywriter import write_copy
@@ -40,6 +40,7 @@ def publication_data(row: CampaignSocialAccount | None) -> dict[str, Any]:
             "last_synced_at": None,
             "last_error": None,
             "metrics": {},
+            "content": None,
         }
     return {
         "status": row.status,
@@ -49,6 +50,7 @@ def publication_data(row: CampaignSocialAccount | None) -> dict[str, Any]:
         "last_synced_at": row.last_synced_at,
         "last_error": row.last_error,
         "metrics": row.metrics or {},
+        "content": row.content,
     }
 
 
@@ -162,6 +164,16 @@ def publish_campaign(
             row.published_at = _now()
             row.last_error = None
             row.metrics = {}
+            db.add(CampaignPublication(
+                campaign_id=campaign.id,
+                connection_id=connection.id,
+                status="published",
+                external_post_id=row.external_post_id,
+                post_url=row.post_url,
+                content=text,
+                published_at=row.published_at,
+                metrics={},
+            ))
             summary["published"] += 1
             summary["results"].append(
                 {
@@ -202,16 +214,16 @@ def publish_campaign(
 def sync_campaign_post_metrics(
     db: Session, organization_id: int | None = None
 ) -> dict[str, int]:
-    """Refresh likes/comments/shares for posts published from campaigns."""
+    """Refresh metrics for every retained campaign publication."""
     query = (
-        db.query(CampaignSocialAccount)
+        db.query(CampaignPublication)
         .join(
             SocialConnection,
-            SocialConnection.id == CampaignSocialAccount.connection_id,
+            SocialConnection.id == CampaignPublication.connection_id,
         )
         .filter(
-            CampaignSocialAccount.status == "published",
-            CampaignSocialAccount.external_post_id.isnot(None),
+            CampaignPublication.status == "published",
+            CampaignPublication.external_post_id.isnot(None),
         )
     )
     if organization_id is not None:
@@ -234,6 +246,15 @@ def sync_campaign_post_metrics(
             )
             row.last_synced_at = _now()
             row.last_error = None
+            latest = (
+                db.query(CampaignSocialAccount)
+                .filter_by(campaign_id=row.campaign_id, connection_id=row.connection_id)
+                .first()
+            )
+            if latest and latest.external_post_id == row.external_post_id:
+                latest.metrics = row.metrics
+                latest.last_synced_at = row.last_synced_at
+                latest.last_error = None
             updated += 1
         except ProviderAuthError as exc:
             connection.needs_reconnect = True

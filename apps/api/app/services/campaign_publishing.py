@@ -212,7 +212,7 @@ def publish_campaign(
 
 
 def sync_campaign_post_metrics(
-    db: Session, organization_id: int | None = None
+    db: Session, organization_id: int | None = None, publication_id: int | None = None
 ) -> dict[str, int]:
     """Refresh metrics for every retained campaign publication."""
     query = (
@@ -228,7 +228,9 @@ def sync_campaign_post_metrics(
     )
     if organization_id is not None:
         query = query.filter(SocialConnection.organization_id == organization_id)
-    rows = query.order_by(CampaignSocialAccount.id).all()
+    if publication_id is not None:
+        query = query.filter(CampaignPublication.id == publication_id)
+    rows = query.order_by(CampaignPublication.id).all()
     updated = failed = 0
     for row in rows:
         connection = db.get(SocialConnection, row.connection_id)

@@ -144,7 +144,7 @@ function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onS
     linkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${enc(url)}`,
   };
   const published = campaign.social_accounts.length > 0 && campaign.social_accounts.every((item) => item.publication.status === "published");
-  const engagement = campaign.social.engagement ?? { likes: 0, comments: 0, shares: 0, impressions: 0 };
+  const engagement = campaign.social.engagement ?? {};
 
   async function copy(value: string) {
     try {
@@ -292,19 +292,20 @@ function Detail({ campaign, by, onSaved }: { campaign: Campaign; by: string; onS
                 Combined engagement from the latest publication per connected account, alongside campaign mentions and reviews. Individual post statistics are listed above.
               </p>
             </div>
-            <dl className="grid grid-cols-4 gap-2">
-              {[
+            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {([
                 ["Likes", engagement.likes],
                 ["Comments", engagement.comments],
                 ["Shares", engagement.shares],
-                ["Views", engagement.impressions],
-              ].map(([label, value]) => (
+                ["Impressions", engagement.impressions],
+              ] as [string, number | undefined][]).filter(([, value]) => value !== undefined).map(([label, value]) => (
                 <div key={label} className="rounded-lg bg-[#f6f7f3] px-2.5 py-2">
                   <dd className="text-lg font-bold text-[#202923]">{Number(value).toLocaleString()}</dd>
                   <dt className="text-[10px] text-[#8a8f89]">{label}</dt>
                 </div>
               ))}
             </dl>
+            <p className="text-[10px] text-[#8a8f89]">Only available metrics are included. Totals combine the latest publication per connected account and may not be comparable across platforms.</p>
             <div className="flex flex-wrap gap-2 text-[11px] text-[#5f675f]">
               <span className="rounded-full bg-[#f0f3ef] px-2.5 py-1">{campaign.social.total} mentions</span>
               <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800">{campaign.social.positive} positive</span>

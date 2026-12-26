@@ -37,6 +37,21 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["connection_id"], ["social_connections.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
+    # Preserve existing latest-publication records when upgrading.
+    op.execute(
+        """
+        INSERT INTO campaign_publications (
+            campaign_id, connection_id, status, external_post_id, post_url,
+            content, published_at, last_synced_at, last_error, metrics,
+            created_at, updated_at
+        )
+        SELECT campaign_id, connection_id, status, external_post_id, post_url,
+               content, published_at, last_synced_at, last_error, metrics,
+               created_at, updated_at
+        FROM campaign_social_accounts
+        WHERE status = 'published' AND external_post_id IS NOT NULL
+        """
+    )
     op.create_index("ix_campaign_publications_campaign_id", "campaign_publications", ["campaign_id"])
     op.create_index("ix_campaign_publications_connection_id", "campaign_publications", ["connection_id"])
     op.create_index(

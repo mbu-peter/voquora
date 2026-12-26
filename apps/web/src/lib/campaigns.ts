@@ -51,10 +51,10 @@ export interface CampaignSocialMention {
 }
 
 export interface CampaignSocialMetrics {
-  likes: number;
-  comments: number;
-  shares: number;
-  impressions: number;
+  likes?: number;
+  comments?: number;
+  shares?: number;
+  impressions?: number;
 }
 
 export interface CampaignPublication {

@@ -33,6 +33,7 @@ import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { ChannelHealth } from "@/components/reputation/channel-health";
 import { listCampaigns, type Campaign } from "@/lib/campaigns";
+import { takeConnectReturn } from "@/lib/connect-return";
 import {
   disconnectConnection,
   getReputationSummary,
@@ -204,6 +205,10 @@ function Reputation() {
   useEffect(() => {
     void Promise.resolve().then(() => {
       const params = new URLSearchParams(window.location.search);
+      if ((params.has("connected") || params.has("connect_error")) && takeConnectReturn()) {
+        window.location.replace(`/publish${window.location.search}`);
+        return;
+      }
       const connected = params.get("connected");
       const added = params.get("added");
       const connectError = params.get("connect_error");

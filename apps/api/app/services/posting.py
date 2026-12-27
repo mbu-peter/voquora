@@ -7,6 +7,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.integrations import social_providers
@@ -80,7 +81,7 @@ def create_posts(db: Session, organization_id: int, user_id: int | None, connect
 
     group = secrets.token_hex(8)
     posts = [
-        SocialPost(organization_id=organization_id, group_id=group, connection_id=c.id, provider=c.provider, account_name=c.name, caption=caption.strip(), link=link or None, media_id=media_id, status="scheduled" if scheduled_at else "publishing", scheduled_at=aware(scheduled_at) if scheduled_at else None, created_by=user_id)
+        SocialPost(organization_id=organization_id, group_id=group, connection_id=c.id, provider=c.provider, account_name=c.name, caption=caption.strip(), link=link or None, media_id=media_id, status="scheduled" if scheduled_at else "publishing", scheduled_at=aware(scheduled_at) if scheduled_at else None, created_by=user_id, queued_at=None if scheduled_at else now())
         for c in connections
     ]
     db.add_all(posts)
@@ -88,10 +89,23 @@ def create_posts(db: Session, organization_id: int, user_id: int | None, connect
     return posts
 
 
+def transition(db: Session, post_id: int, from_status: str, *conditions: Any, **values: Any) -> bool:
+    """Change a post only if it is still in from_status. One UPDATE, so only one caller can win."""
+    changed = db.query(SocialPost).filter(SocialPost.id == post_id, SocialPost.status == from_status, *conditions).update(values, synchronize_session=False)
+    db.commit()
+    return changed == 1
+
+
+def publish_queued(db: Session, post_id: int) -> None:
+    """Publish a post waiting in the queue, unless someone else has already started it."""
+    if transition(db, post_id, "publishing", SocialPost.started_at.is_(None), started_at=now()):
+        publish_row(db, db.get(SocialPost, post_id))
+
+
 def publish_row(db: Session, post: SocialPost) -> None:
+    """Send one post. The caller must have claimed it first."""
     connection = db.get(SocialConnection, post.connection_id) if post.connection_id else None
     media = db.get(MediaAsset, post.media_id) if post.media_id else None
-    post.status, post.error = "publishing", ""
     try:
         if connection is None:
             raise ProviderError("This account has been disconnected.")
@@ -112,11 +126,18 @@ def publish_row(db: Session, post: SocialPost) -> None:
 
 def publish_due(db: Session) -> dict[str, int]:
     stats = {"published": 0, "failed": 0, "recovered": 0}
-    for post in db.query(SocialPost).filter(SocialPost.status == "publishing").all():
-        if now() - aware(post.created_at) > STUCK_AFTER and not post.external_id:
-            post.status, post.error = "failed", "Publishing was interrupted. Press Retry."
-            stats["recovered"] += 1
-    for post in db.query(SocialPost).filter(SocialPost.status == "scheduled", SocialPost.scheduled_at <= now()).order_by(SocialPost.scheduled_at).limit(20).all():
+    since = func.coalesce(SocialPost.started_at, SocialPost.queued_at, SocialPost.created_at)
+    stats["recovered"] = db.query(SocialPost).filter(SocialPost.status == "publishing", SocialPost.external_id.is_(None), since < now() - STUCK_AFTER).update(
+        {"status": "failed", "error": "Publishing was interrupted. Check the account first, then press Retry if the post is not there."},
+        synchronize_session=False,
+    )
+    db.commit()
+    due = db.query(SocialPost.id).filter(SocialPost.status == "scheduled", SocialPost.scheduled_at <= now()).order_by(SocialPost.scheduled_at).limit(20).all()
+    for (post_id,) in due:
+        # Claim one at a time, just before sending, so another run skips it.
+        if not transition(db, post_id, "scheduled", status="publishing", error="", queued_at=now(), started_at=now()):
+            continue
+        post = db.get(SocialPost, post_id)
         publish_row(db, post)
         stats["published" if post.status == "published" else "failed"] += 1
     db.commit()

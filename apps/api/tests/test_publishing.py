@@ -246,3 +246,76 @@ def test_facebook_photo_posts_use_the_photos_endpoint(monkeypatch):
     out = social_providers.publish_post(page, "t", text="Sale", link="https://voquora.test/c/1", media_url="https://x.test/a.jpg")
     assert seen["url"].endswith("/555/photos") and seen["payload"] == {"url": "https://x.test/a.jpg", "caption": "Sale\n\nhttps://voquora.test/c/1"}
     assert out["external_id"] == "555_9" and out["url"].endswith("/555_9")
+
+
+def due_post(db, org, connection, **extra):
+    values = {"status": "scheduled", "scheduled_at": datetime.now(timezone.utc) - timedelta(minutes=1), **extra}
+    post = SocialPost(organization_id=org, group_id="g", connection_id=connection.id, provider="facebook", caption="x", **values)
+    db.add(post)
+    db.commit()
+    return post
+
+
+def test_overlapping_runs_publish_a_scheduled_post_once(make_client, monkeypatch):
+    client = make_client("a@example.com")
+    db, org = session(client)
+    post = due_post(db, org, account(db, org))
+    sent = []
+
+    def publish(*args, **kwargs):
+        sent.append(1)
+        if len(sent) == 1:  # a second run starts while the first is still talking to Meta
+            other, _ = session(client)
+            posting.publish_due(other)
+        return {"external_id": "1", "url": None}
+
+    monkeypatch.setattr(social_providers, "publish_post", publish)
+    posting.publish_due(db)
+    db.refresh(post)
+    assert len(sent) == 1 and post.status == "published"
+
+
+def test_an_old_post_that_has_only_just_started_is_not_treated_as_stuck(make_client, monkeypatch):
+    client = make_client("a@example.com")
+    db, org = session(client)
+    post = due_post(db, org, account(db, org), created_at=datetime.now(timezone.utc) - timedelta(days=2))
+    recovered = []
+
+    def publish(*args, **kwargs):
+        other, _ = session(client)
+        recovered.append(posting.publish_due(other)["recovered"])
+        return {"external_id": "1", "url": None}
+
+    monkeypatch.setattr(social_providers, "publish_post", publish)
+    posting.publish_due(db)
+    db.refresh(post)
+    assert recovered == [0] and post.status == "published"
+
+
+def test_a_queued_post_is_only_started_once(make_client, monkeypatch):
+    client = make_client("a@example.com")
+    db, org = session(client)
+    post = due_post(db, org, account(db, org), status="publishing", scheduled_at=None)
+    sent = []
+
+    def publish(*args, **kwargs):
+        sent.append(1)
+        if len(sent) == 1:
+            other, _ = session(client)
+            posting.publish_queued(other, post.id)
+        return {"external_id": "1", "url": None}
+
+    monkeypatch.setattr(social_providers, "publish_post", publish)
+    posting.publish_queued(db, post.id)
+    posting.publish_queued(db, post.id)
+    assert len(sent) == 1
+
+
+def test_retrying_an_old_post_gives_it_a_fresh_stuck_timer(make_client, monkeypatch):
+    client = make_client("a@example.com")
+    db, org = session(client)
+    post = due_post(db, org, account(db, org), status="failed", created_at=datetime.now(timezone.utc) - timedelta(days=2))
+    monkeypatch.setattr(posting, "publish_queued", lambda *args: None)  # leave it waiting in the queue
+    assert client.post(f"{API}/publishing/posts/{post.id}/retry").status_code == 200
+    assert client.post(f"{API}/publishing/posts/{post.id}/retry").status_code == 409
+    assert posting.publish_due(db)["recovered"] == 0

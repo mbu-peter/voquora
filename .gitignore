@@ -8,3 +8,6 @@ __pycache__/
 *.db
 dist/
 build/
+
+# Uploaded post images
+apps/api/media/

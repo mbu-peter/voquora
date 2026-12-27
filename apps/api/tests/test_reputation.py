@@ -783,6 +783,8 @@ def test_publish_adapters_send_posts_to_provider_apis(monkeypatch):
         @staticmethod
         def get(url, params=None, headers=None, timeout=None):
             calls.append({"method": "get", "url": url, "params": params or {}, "headers": headers or {}})
+            if url.endswith("/creation-1"):
+                return FakeResponse(200, {"status_code": "FINISHED"})
             if "/media-1" in url:
                 return FakeResponse(200, {"permalink": "https://instagram.com/p/media-1"})
             if "/tweets/555" in url:

@@ -49,3 +49,4 @@ __all__ = [
 ]
 from app.models.loop import Action, LoopState, OutboxEmail, Rule, Signal
 from app.models.meta import ChannelSnapshot, MetaDeletionRequest
+from app.models.publishing import MediaAsset, SocialPost

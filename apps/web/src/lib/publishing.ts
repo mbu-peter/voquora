@@ -1,0 +1,27 @@
+import { request } from "@/lib/auth";
+
+export interface Account { id: number; provider: "facebook" | "instagram"; name: string; handle: string | null; ready: boolean; reason: string | null }
+export interface Readiness { accounts: Account[]; images_reachable: boolean; api_public_url: string }
+export interface Media { id: number; filename: string; width: number; height: number; url: string; instagram_ok: boolean }
+export interface Post {
+  id: number; group_id: string; provider: "facebook" | "instagram"; account_name: string; caption: string; link: string | null;
+  status: "scheduled" | "publishing" | "published" | "failed" | "cancelled"; scheduled_at: string | null; published_at: string | null;
+  url: string | null; error: string; metrics: { likes?: number; comments?: number; shares?: number } | null; engagement: number | null; image: string | null;
+}
+export interface Performance {
+  posts: number; needed: number;
+  top: { id: number; provider: string; account_name: string; caption: string; engagement: number; url: string | null }[];
+  by_weekday: { label: string; average: number; posts: number }[];
+  by_slot: { label: string; average: number; posts: number }[];
+}
+
+const send = (method: string, body?: unknown) => ({ method, body: body === undefined ? undefined : JSON.stringify(body) });
+
+export const getReadiness = () => request<Readiness>("/publishing/readiness");
+export const listMedia = () => request<Media[]>("/publishing/media");
+export const uploadMedia = (filename: string, data_url: string) => request<Media>("/publishing/media", send("POST", { filename, data_url }));
+export const listPosts = () => request<Post[]>("/publishing/posts");
+export const createPosts = (data: { connection_ids: number[]; caption: string; link: string | null; media_id: number | null; scheduled_at: string | null }) => request<Post[]>("/publishing/posts", send("POST", data));
+export const retryPost = (id: number) => request<Post>(`/publishing/posts/${id}/retry`, send("POST"));
+export const cancelPost = (id: number) => request<Post>(`/publishing/posts/${id}/cancel`, send("POST"));
+export const getPerformance = () => request<Performance>(`/publishing/performance?offset=${new Date().getTimezoneOffset()}`);

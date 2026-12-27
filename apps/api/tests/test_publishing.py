@@ -319,3 +319,25 @@ def test_retrying_an_old_post_gives_it_a_fresh_stuck_timer(make_client, monkeypa
     assert client.post(f"{API}/publishing/posts/{post.id}/retry").status_code == 200
     assert client.post(f"{API}/publishing/posts/{post.id}/retry").status_code == 409
     assert posting.publish_due(db)["recovered"] == 0
+
+
+def test_library_pages_searches_and_removes_without_breaking_history(make_client, monkeypatch):
+    client = make_client("a@example.com")
+    db, org = session(client)
+    used, unused = upload(client).json(), upload(client).json()
+    post = due_post(db, org, account(db, org), media_id=used["id"], status="published")
+
+    page = client.get(f"{API}/publishing/media?limit=1").json()
+    assert [m["id"] for m in page] == [unused["id"]]
+    assert [m["id"] for m in client.get(f"{API}/publishing/media?before={unused['id']}").json()] == [used["id"]]
+    assert client.get(f"{API}/publishing/media?q=nothing").json() == []
+
+    assert make_client("b@example.com").delete(f"{API}/publishing/media/{used['id']}").status_code == 404
+    for item in (used, unused):
+        assert client.delete(f"{API}/publishing/media/{item['id']}").status_code == 204
+    assert client.get(f"{API}/publishing/media").json() == []
+
+    path = lambda m: "/api/v1/public/media/" + m["url"].rsplit("/", 1)[1]
+    assert client.get(path(used)).status_code == 200  # History still shows it
+    assert client.get(path(unused)).status_code == 404
+    assert client.get(f"{API}/publishing/posts").json()[0]["image"] == used["url"]

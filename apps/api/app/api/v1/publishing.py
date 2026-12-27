@@ -66,9 +66,21 @@ def upload(body: Upload, membership: OrganizationMember = Depends(can_write), db
 
 
 @router.get("/media")
-def list_media(membership: OrganizationMember = Depends(get_current_membership), db: Session = Depends(get_db)):
-    rows = db.query(MediaAsset).filter_by(organization_id=membership.organization_id).order_by(MediaAsset.id.desc()).limit(60)
-    return [media_service.asset_data(a) for a in rows]
+def list_media(before: int | None = None, q: str = "", limit: int = Query(default=24, ge=1, le=60), membership: OrganizationMember = Depends(get_current_membership), db: Session = Depends(get_db)):
+    query = db.query(MediaAsset).filter(MediaAsset.organization_id == membership.organization_id, MediaAsset.removed_at.is_(None))
+    if q.strip():
+        query = query.filter(MediaAsset.filename.icontains(q.strip(), autoescape=True))
+    if before:
+        query = query.filter(MediaAsset.id < before)
+    return [media_service.asset_data(a) for a in query.order_by(MediaAsset.id.desc()).limit(limit)]
+
+
+@router.delete("/media/{media_id}", status_code=204)
+def delete_media(media_id: int, membership: OrganizationMember = Depends(can_write), db: Session = Depends(get_db)):
+    asset = db.query(MediaAsset).filter_by(id=media_id, organization_id=membership.organization_id, removed_at=None).first()
+    if asset is None:
+        raise HTTPException(404, "Image not found.")
+    media_service.remove_asset(db, asset)
 
 
 class NewPost(BaseModel):

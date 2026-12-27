@@ -6,6 +6,8 @@ import { AlertTriangle, AtSign, CalendarClock, Check, ExternalLink, ImagePlus, R
 import ProtectedRoute from "@/components/auth/protected-route";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { rememberConnectReturn } from "@/lib/connect-return";
+import { oauthStartUrl } from "@/lib/reputation";
 import { Account, cancelPost, createPosts, getPerformance, getReadiness, listMedia, listPosts, Media, Performance, Post, Readiness, retryPost, uploadMedia } from "@/lib/publishing";
 
 const field = "w-full rounded-xl border border-[#d9dbd3] bg-white px-4 py-3 text-sm outline-none focus:border-[#101815]";
@@ -89,7 +91,7 @@ function Composer({ readiness, onPublished }: { readiness: Readiness; onPublishe
     setDone("");
     try {
       await createPosts({ connection_ids: picked, caption, link: link.trim() || null, media_id: media?.id ?? null, scheduled_at: schedule ? new Date(at).toISOString() : null });
-      setDone(schedule ? "Scheduled. It will go out at the time you chose." : "Publishing now. Watch the queue below.");
+      setDone(schedule ? "Scheduled. It will go out at the time you chose." : "Publishing now. Check the Queue tab for progress.");
       setCaption("");
       setLink("");
       setMedia(null);
@@ -120,7 +122,7 @@ function Composer({ readiness, onPublished }: { readiness: Readiness; onPublishe
               </button>
             ))}
           </div>
-          {readiness.accounts.length === 0 && <p className="text-sm text-[#8a8f89]">Connect a Facebook Page or Instagram account first (Intelligence, Reputation & social).</p>}
+          {readiness.accounts.length === 0 && <p className="text-sm text-[#8a8f89]">No accounts connected yet. You can still write a post and send it to X.</p>}
         </div>
 
         <div>
@@ -165,7 +167,7 @@ function Composer({ readiness, onPublished }: { readiness: Readiness; onPublishe
   );
 }
 
-function Queue({ posts, reload }: { posts: Post[]; reload: () => void }) {
+function PostList({ title, empty, posts, reload }: { title: string; empty: string; posts: Post[]; reload: () => void }) {
   const [error, setError] = useState("");
   const act = async (task: () => Promise<unknown>) => {
     try {
@@ -178,10 +180,10 @@ function Queue({ posts, reload }: { posts: Post[]; reload: () => void }) {
 
   return (
     <section className="space-y-3">
-      <h2 className="font-serif text-2xl text-[#202923]">Queue and history</h2>
+      <h2 className="sr-only">{title}</h2>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      {posts.length === 0 && <p className="rounded-2xl border border-dashed border-[#d9dbd3] p-10 text-center text-sm text-[#8a8f89]">Nothing yet. Your published and scheduled posts appear here.</p>}
-      <ul className="divide-y divide-[#eceee8] overflow-hidden rounded-3xl border border-[#e5e6df] bg-white">
+      {posts.length === 0 && <p className="rounded-2xl border border-dashed border-[#d9dbd3] p-10 text-center text-sm text-[#8a8f89]">{empty}</p>}
+      {posts.length > 0 && <ul className="divide-y divide-[#eceee8] overflow-hidden rounded-3xl border border-[#e5e6df] bg-white">
         {posts.map((p) => (
           <li key={p.id} className="flex flex-wrap items-center gap-4 p-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -198,7 +200,7 @@ function Queue({ posts, reload }: { posts: Post[]; reload: () => void }) {
             {p.status === "scheduled" && <button onClick={() => act(() => cancelPost(p.id))} className="inline-flex items-center gap-1.5 rounded-full border border-[#d9dbd3] px-3 py-1.5 text-xs font-medium"><X size={12} />Cancel</button>}
           </li>
         ))}
-      </ul>
+      </ul>}
     </section>
   );
 }
@@ -235,11 +237,27 @@ function Works({ data }: { data: Performance }) {
   );
 }
 
+type Tab = "create" | "queue" | "history";
+const tabs: [Tab, string][] = [["create", "Create"], ["queue", "Queue"], ["history", "History"]];
+
 function Publish() {
   const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
   const [perf, setPerf] = useState<Performance | null>(null);
   const [error, setError] = useState("");
+  const [tab, setTab] = useState<Tab>("create");
+  const [connectNote, setConnectNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => {
+      const params = new URLSearchParams(window.location.search);
+      const failed = params.get("connect_error");
+      if (failed) setConnectNote({ ok: false, text: failed });
+      else if (params.has("connected")) setConnectNote({ ok: true, text: "Account connected. Choose it below and write your first post." });
+      else return;
+      window.history.replaceState({}, "", window.location.pathname);
+    });
+  }, []);
 
   const reload = useCallback(() => {
     listPosts().then(setPosts).catch((e) => setError(e.message));
@@ -251,6 +269,8 @@ function Publish() {
     reload();
   }, [reload]);
 
+  const queued = posts.filter((p) => p.status === "scheduled" || p.status === "publishing" || p.status === "failed");
+  const history = posts.filter((p) => p.status === "published" || p.status === "cancelled");
   const waiting = posts.some((p) => p.status === "publishing");
   useEffect(() => {
     if (!waiting) return;
@@ -265,15 +285,43 @@ function Publish() {
         <p className="mt-1 text-sm text-[#676d67]">Write once, post to Facebook and Instagram, and learn what your audience responds to.</p>
       </div>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      {readiness && !readiness.images_reachable && (
-        <div role="alert" className="flex gap-3 rounded-2xl bg-[#fff6e5] p-4 text-sm text-[#7a4d00]">
-          <AlertTriangle size={18} className="mt-0.5 shrink-0" />
-          <p><b>Instagram cannot download images from {readiness.api_public_url || "a local address"}.</b> Meta fetches your image from the internet, so Instagram posts need a public HTTPS address for the API (deploy, or use a tunnel such as ngrok and set <code>API_PUBLIC_URL</code>). Facebook posts and scheduling work either way.</p>
-        </div>
+      {connectNote && <p role={connectNote.ok ? "status" : "alert"} className={`rounded-xl p-3 text-sm ${connectNote.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"}`}>{connectNote.text}</p>}
+
+      <nav aria-label="Publish sections" className="flex gap-6 border-b border-[#e5e6df]">
+        {tabs.map(([key, label]) => (
+          <button key={key} type="button" aria-current={tab === key ? "page" : undefined} onClick={() => setTab(key)} className="-mb-px border-b-2 border-transparent pb-3 text-sm font-medium text-[#676d67] aria-[current=page]:border-[#101815] aria-[current=page]:text-[#101815]">
+            {label}{key === "queue" && queued.length > 0 ? ` (${queued.length})` : ""}
+          </button>
+        ))}
+      </nav>
+
+      {/* Hidden rather than removed, so a draft survives switching tabs. */}
+      <div hidden={tab !== "create"} className="space-y-5">
+        {readiness && readiness.accounts.length === 0 && (
+          <div className="flex flex-wrap items-center gap-4 rounded-3xl border border-[#e5e6df] bg-white p-6">
+            <div className="min-w-[220px] flex-1">
+              <h2 className="font-serif text-2xl text-[#202923]">Connect your first account</h2>
+              <p className="mt-1 text-sm text-[#676d67]">Link your Facebook Page to publish and schedule from here. An Instagram business account linked to the Page comes with it.</p>
+            </div>
+            <a href={oauthStartUrl("meta")} onClick={rememberConnectReturn} className="rounded-full bg-[#101815] px-6 py-3 text-sm font-semibold text-white">Connect Facebook and Instagram</a>
+          </div>
+        )}
+        {readiness && !readiness.images_reachable && readiness.accounts.some((a) => a.provider === "instagram") && (
+          <div role="alert" className="flex gap-3 rounded-2xl bg-[#fff6e5] p-4 text-sm text-[#7a4d00]">
+            <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+            <p>Instagram posting isn’t available right now. You can still post to Facebook. If this continues, contact support.</p>
+          </div>
+        )}
+        {readiness && <Composer readiness={readiness} onPublished={reload} />}
+      </div>
+
+      {tab === "queue" && <PostList title="Queue" empty="Nothing waiting. Posts you schedule appear here, along with any that need your attention." posts={queued} reload={reload} />}
+      {tab === "history" && (
+        <>
+          <PostList title="History" empty="No posts yet. Publish your first one from the Create tab." posts={history} reload={reload} />
+          {perf && <Works data={perf} />}
+        </>
       )}
-      {readiness && <Composer readiness={readiness} onPublished={reload} />}
-      {perf && <Works data={perf} />}
-      <Queue posts={posts} reload={reload} />
     </div>
   );
 }

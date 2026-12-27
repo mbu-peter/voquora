@@ -102,6 +102,11 @@ function Composer({ readiness, onPublished }: { readiness: Readiness; onPublishe
   }
 
   const previewAccount = chosen[0] ?? readiness.accounts[0];
+  const xText = [caption.trim(), link.trim()].filter(Boolean).join("\n\n");
+
+  function postOnX() {
+    window.open(`https://x.com/intent/post?text=${encodeURIComponent(xText)}`, "_blank", "noopener,noreferrer");
+  }
 
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -143,8 +148,10 @@ function Composer({ readiness, onPublished }: { readiness: Readiness; onPublishe
             {[[false, "Now"], [true, "Schedule"]].map(([v, l]) => <button key={String(l)} type="button" aria-pressed={schedule === v} onClick={() => setSchedule(Boolean(v))} className="rounded-full px-4 py-2 aria-pressed:bg-white aria-pressed:shadow">{String(l)}</button>)}
           </div>
           {schedule && <input aria-label="Publish at" type="datetime-local" min={earliest} value={at} onChange={(e) => setAt(e.target.value)} className="rounded-xl border border-[#d9dbd3] px-3 py-2 text-sm" />}
-          <button disabled={busy || !picked.length} onClick={publish} className="ml-auto inline-flex items-center gap-2 rounded-full bg-[#101815] px-6 py-3 text-sm font-semibold text-white disabled:opacity-40">{schedule ? <CalendarClock size={16} /> : <Send size={16} />}{busy ? "Working..." : schedule ? "Schedule post" : "Publish now"}</button>
+          <button type="button" disabled={!xText} onClick={postOnX} className="ml-auto inline-flex items-center gap-2 rounded-full border border-[#d9dbd3] px-5 py-3 text-sm font-semibold text-[#101815] hover:border-[#101815] disabled:opacity-40"><ExternalLink size={16} />Post on X</button>
+          <button disabled={busy || !picked.length} onClick={publish} className="inline-flex items-center gap-2 rounded-full bg-[#101815] px-6 py-3 text-sm font-semibold text-white disabled:opacity-40">{schedule ? <CalendarClock size={16} /> : <Send size={16} />}{busy ? "Working..." : schedule ? "Schedule post" : "Publish now"}</button>
         </div>
+        <p className="text-[11px] text-[#8a8f89]">Post on X opens X with your text and link filled in. You press Post there and add any image yourself. X posts are not scheduled or tracked here.</p>
         {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
         {done && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{done}</p>}
       </section>

@@ -41,5 +41,7 @@ class SocialPost(Base):
     error: Mapped[str] = mapped_column(Text, default="")
     metrics: Mapped[dict | None] = mapped_column(JSON)
     metrics_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

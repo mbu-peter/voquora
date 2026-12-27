@@ -83,9 +83,7 @@ class NewPost(BaseModel):
 
 def run_publish(post_id: int) -> None:
     with SessionLocal() as db:
-        post = db.get(SocialPost, post_id)
-        if post is not None and post.status == "publishing":
-            posting.publish_row(db, post)
+        posting.publish_queued(db, post_id)
 
 
 @router.post("/posts", status_code=201)
@@ -118,10 +116,9 @@ def find_post(post_id: int, organization_id: int, db: Session) -> SocialPost:
 @router.post("/posts/{post_id}/retry")
 def retry(post_id: int, background: BackgroundTasks, membership: OrganizationMember = Depends(can_write), db: Session = Depends(get_db)):
     post = find_post(post_id, membership.organization_id, db)
-    if post.status != "failed":
+    if not posting.transition(db, post.id, "failed", status="publishing", error="", queued_at=posting.now(), started_at=None):
         raise HTTPException(409, "Only failed posts can be retried.")
-    post.status, post.error = "publishing", ""
-    db.commit()
+    db.refresh(post)
     background.add_task(run_publish, post.id)
     return with_media(db, [post])[0]
 
@@ -129,10 +126,9 @@ def retry(post_id: int, background: BackgroundTasks, membership: OrganizationMem
 @router.post("/posts/{post_id}/cancel")
 def cancel(post_id: int, membership: OrganizationMember = Depends(can_write), db: Session = Depends(get_db)):
     post = find_post(post_id, membership.organization_id, db)
-    if post.status != "scheduled":
+    if not posting.transition(db, post.id, "scheduled", status="cancelled"):
         raise HTTPException(409, "Only scheduled posts can be cancelled.")
-    post.status = "cancelled"
-    db.commit()
+    db.refresh(post)
     return with_media(db, [post])[0]
 
 

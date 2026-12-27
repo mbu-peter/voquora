@@ -20,6 +20,7 @@ import {
   Settings2,
   UserRoundPlus,
   type LucideIcon,
+  SendHorizontal,
 } from "lucide-react";
 
 import { useAuth } from "@/components/auth/auth-provider";
@@ -65,6 +66,7 @@ const navigation: NavItem[] = [
   { label: "Leads", icon: UserRoundPlus, href: "/leads" },
   { label: "Lead capture", icon: UserRoundPlus, href: "/widgets" },
   { label: "Campaigns", icon: Megaphone, href: "/campaigns" },
+  { label: "Publish", icon: SendHorizontal, href: "/publish" },
   { label: "Content studio", icon: BookOpen, href: "/studio" },
   {
     label: "Settings",

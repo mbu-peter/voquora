@@ -1,0 +1,286 @@
+"use client";
+
+import { ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
+import { AlertTriangle, AtSign, CalendarClock, Check, ExternalLink, ImagePlus, RefreshCw, Send, X } from "lucide-react";
+
+import ProtectedRoute from "@/components/auth/protected-route";
+import { AppHeader } from "@/components/layout/app-header";
+import { AppSidebar } from "@/components/layout/app-sidebar";
+import { Account, cancelPost, createPosts, getPerformance, getReadiness, listMedia, listPosts, Media, Performance, Post, Readiness, retryPost, uploadMedia } from "@/lib/publishing";
+
+const field = "w-full rounded-xl border border-[#d9dbd3] bg-white px-4 py-3 text-sm outline-none focus:border-[#101815]";
+const badge: Record<Post["status"], string> = { scheduled: "bg-sky-50 text-sky-800", publishing: "bg-amber-50 text-amber-800", published: "bg-emerald-50 text-emerald-800", failed: "bg-rose-50 text-rose-800", cancelled: "bg-stone-100 text-stone-600" };
+const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+const when = (v: string | null) => (v ? new Date(v).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
+
+function Mark({ provider, size = 28 }: { provider: Account["provider"]; size?: number }) {
+  return <span style={{ width: size, height: size }} className={`flex shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white ${provider === "facebook" ? "bg-[#1d4ed8]" : "bg-[#be185d]"}`}>{provider === "facebook" ? "f" : <AtSign size={size * 0.55} />}</span>;
+}
+
+function Preview({ provider, name, caption, image, link }: { provider: Account["provider"]; name: string; caption: string; image: string | null; link: string }) {
+  const text = caption || "Your caption appears here.";
+  return provider === "facebook" ? (
+    <div className="overflow-hidden rounded-2xl border border-[#dddfe2] bg-white text-sm shadow">
+      <div className="flex items-center gap-3 p-4"><Mark provider="facebook" size={40} /><div><p className="font-semibold">{name}</p><p className="text-xs text-[#65676b]">Just now · Public</p></div></div>
+      <p className="px-4 pb-3 break-words whitespace-pre-wrap">{text}{link && !image ? <span className="block text-[#1d4ed8]">{link}</span> : null}</p>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {image && <img src={image} alt="" className="max-h-[420px] w-full object-cover" />}
+    </div>
+  ) : (
+    <div className="overflow-hidden rounded-2xl border border-[#dbdbdb] bg-white text-sm shadow">
+      <div className="flex items-center gap-3 p-3"><Mark provider="instagram" size={32} /><b>{name}</b></div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {image ? <img src={image} alt="" className="aspect-[4/5] w-full object-cover" /> : <div className="flex aspect-[4/5] items-center justify-center bg-[#f4f4f4] text-xs text-[#8e8e8e]">Instagram needs an image</div>}
+      <p className="p-3 break-words whitespace-pre-wrap"><b>{name}</b> {text}</p>
+    </div>
+  );
+}
+
+function Composer({ readiness, onPublished }: { readiness: Readiness; onPublished: () => void }) {
+  const [picked, setPicked] = useState<number[]>([]);
+  const [caption, setCaption] = useState("");
+  const [link, setLink] = useState("");
+  const [media, setMedia] = useState<Media | null>(null);
+  const [library, setLibrary] = useState<Media[]>([]);
+  const [schedule, setSchedule] = useState(false);
+  const [at, setAt] = useState(() => localInput(new Date(Date.now() + 3600000)));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+  const file = useRef<HTMLInputElement>(null);
+  const [earliest] = useState(() => localInput(new Date(Date.now() + 120000)));
+
+  useEffect(() => {
+    listMedia().then(setLibrary).catch(() => {});
+  }, []);
+
+  const chosen = readiness.accounts.filter((a) => picked.includes(a.id));
+  const hasIg = chosen.some((a) => a.provider === "instagram");
+  const hashtags = (caption.match(/#\w+/g) ?? []).length;
+
+  function toggle(a: Account) {
+    if (a.ready) setPicked((p) => (p.includes(a.id) ? p.filter((x) => x !== a.id) : [...p, a.id]));
+  }
+
+  async function choose(event: ChangeEvent<HTMLInputElement>) {
+    const f = event.target.files?.[0];
+    event.target.value = "";
+    if (!f) return;
+    if (f.size > 8 * 1024 * 1024) return setError("Choose an image under 8 MB.");
+    setError("");
+    const data = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsDataURL(f);
+    });
+    try {
+      const asset = await uploadMedia(f.name, data);
+      setMedia(asset);
+      setLibrary((l) => [asset, ...l]);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  async function publish() {
+    setBusy(true);
+    setError("");
+    setDone("");
+    try {
+      await createPosts({ connection_ids: picked, caption, link: link.trim() || null, media_id: media?.id ?? null, scheduled_at: schedule ? new Date(at).toISOString() : null });
+      setDone(schedule ? "Scheduled. It will go out at the time you chose." : "Publishing now. Watch the queue below.");
+      setCaption("");
+      setLink("");
+      setMedia(null);
+      onPublished();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const previewAccount = chosen[0] ?? readiness.accounts[0];
+
+  return (
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <section className="space-y-5 rounded-3xl border border-[#e5e6df] bg-white p-6">
+        <div>
+          <p className="mb-2 text-xs font-semibold text-[#676d67]">Post to</p>
+          <div className="flex flex-wrap gap-2">
+            {readiness.accounts.map((a) => (
+              <button key={a.id} type="button" disabled={!a.ready} aria-pressed={picked.includes(a.id)} title={a.reason ?? ""} onClick={() => toggle(a)} className="flex items-center gap-2.5 rounded-full border border-[#d9dbd3] py-1.5 pr-4 pl-1.5 text-sm transition aria-pressed:border-[#101815] aria-pressed:bg-[#101815] aria-pressed:text-white disabled:opacity-40">
+                <Mark provider={a.provider} />{a.name}{picked.includes(a.id) && <Check size={14} />}
+              </button>
+            ))}
+          </div>
+          {readiness.accounts.length === 0 && <p className="text-sm text-[#8a8f89]">Connect a Facebook Page or Instagram account first (Intelligence, Reputation & social).</p>}
+        </div>
+
+        <div>
+          <textarea aria-label="Caption" rows={6} value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="What do you want to say?" className={field} />
+          <p className="mt-1.5 flex justify-between text-[11px] text-[#8a8f89]"><span>{hasIg ? `Instagram: ${caption.length.toLocaleString()} / 2,200 characters · ${hashtags} / 30 hashtags` : `${caption.length.toLocaleString()} characters`}</span></p>
+        </div>
+
+        <div>
+          <p className="mb-2 text-xs font-semibold text-[#676d67]">Image {hasIg && <span className="font-normal text-[#be185d]">(required for Instagram)</span>}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={() => file.current?.click()} className="flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-[#d9dbd3] text-[11px] text-[#676d67] hover:border-[#101815]"><ImagePlus size={20} />Upload</button>
+            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Upload image" onChange={choose} />
+            {library.slice(0, 8).map((m) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <button key={m.id} type="button" aria-pressed={media?.id === m.id} aria-label={`Use ${m.filename}`} onClick={() => setMedia(media?.id === m.id ? null : m)} className="h-24 w-24 overflow-hidden rounded-2xl ring-offset-2 aria-pressed:ring-2 aria-pressed:ring-[#101815]"><img src={m.url} alt="" className="h-full w-full object-cover" /></button>
+            ))}
+          </div>
+          {media && <p className={`mt-2 text-xs ${hasIg && !media.instagram_ok ? "font-semibold text-[#be185d]" : "text-[#8a8f89]"}`}>{media.width} × {media.height}{hasIg && !media.instagram_ok ? ". Instagram needs a shape between 4:5 (portrait) and 1.91:1 (landscape)." : media.instagram_ok ? ". Works for Instagram and Facebook." : ""}</p>}
+        </div>
+
+        <input aria-label="Link" type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Link (optional). Facebook shows it; Instagram captions cannot hold clickable links." className={field} />
+
+        <div className="flex flex-wrap items-center gap-4 border-t border-[#eceee8] pt-5">
+          <div className="flex rounded-full bg-[#f1f3ef] p-1 text-xs font-medium">
+            {[[false, "Now"], [true, "Schedule"]].map(([v, l]) => <button key={String(l)} type="button" aria-pressed={schedule === v} onClick={() => setSchedule(Boolean(v))} className="rounded-full px-4 py-2 aria-pressed:bg-white aria-pressed:shadow">{String(l)}</button>)}
+          </div>
+          {schedule && <input aria-label="Publish at" type="datetime-local" min={earliest} value={at} onChange={(e) => setAt(e.target.value)} className="rounded-xl border border-[#d9dbd3] px-3 py-2 text-sm" />}
+          <button disabled={busy || !picked.length} onClick={publish} className="ml-auto inline-flex items-center gap-2 rounded-full bg-[#101815] px-6 py-3 text-sm font-semibold text-white disabled:opacity-40">{schedule ? <CalendarClock size={16} /> : <Send size={16} />}{busy ? "Working..." : schedule ? "Schedule post" : "Publish now"}</button>
+        </div>
+        {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+        {done && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{done}</p>}
+      </section>
+
+      <aside aria-label="Preview" className="space-y-3 xl:sticky xl:top-4 xl:self-start">
+        <p className="text-xs font-semibold text-[#676d67]">Preview</p>
+        {previewAccount ? <Preview provider={previewAccount.provider} name={previewAccount.name} caption={caption} image={media?.url ?? null} link={link} /> : <p className="rounded-2xl border border-dashed border-[#d9dbd3] p-8 text-center text-sm text-[#8a8f89]">Select an account to preview.</p>}
+        {chosen.length > 1 && <p className="text-[11px] text-[#8a8f89]">Previewing {chosen[0].name}. Each account gets the same post.</p>}
+      </aside>
+    </div>
+  );
+}
+
+function Queue({ posts, reload }: { posts: Post[]; reload: () => void }) {
+  const [error, setError] = useState("");
+  const act = async (task: () => Promise<unknown>) => {
+    try {
+      await task();
+      reload();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  return (
+    <section className="space-y-3">
+      <h2 className="font-serif text-2xl text-[#202923]">Queue and history</h2>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {posts.length === 0 && <p className="rounded-2xl border border-dashed border-[#d9dbd3] p-10 text-center text-sm text-[#8a8f89]">Nothing yet. Your published and scheduled posts appear here.</p>}
+      <ul className="divide-y divide-[#eceee8] overflow-hidden rounded-3xl border border-[#e5e6df] bg-white">
+        {posts.map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center gap-4 p-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {p.image ? <img src={p.image} alt="" className="h-14 w-14 rounded-xl object-cover" /> : <Mark provider={p.provider} size={56} />}
+            <div className="min-w-[200px] flex-1">
+              <p className="line-clamp-2 text-sm break-words">{p.caption || "Image post"}</p>
+              <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#8a8f89]"><Mark provider={p.provider} size={16} />{p.account_name} · {p.status === "scheduled" ? `goes out ${when(p.scheduled_at)}` : when(p.published_at ?? p.scheduled_at)}</p>
+              {p.error && <p className="mt-1 flex items-start gap-1.5 text-xs text-rose-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{p.error}</p>}
+            </div>
+            {p.status === "published" && p.metrics && <p className="text-xs text-[#4f5751]">{p.metrics.likes ?? 0} reactions · {p.metrics.comments ?? 0} comments · {p.metrics.shares ?? 0} shares</p>}
+            <span className={`rounded-full px-3 py-1 text-[11px] font-semibold capitalize ${badge[p.status]}`}>{p.status}</span>
+            {p.url && <a href={p.url} target="_blank" rel="noreferrer" aria-label="Open the post" className="rounded-lg p-2 text-[#676d67] hover:bg-[#f1f3ef]"><ExternalLink size={15} /></a>}
+            {p.status === "failed" && <button onClick={() => act(() => retryPost(p.id))} className="inline-flex items-center gap-1.5 rounded-full border border-[#d9dbd3] px-3 py-1.5 text-xs font-medium"><RefreshCw size={12} />Retry</button>}
+            {p.status === "scheduled" && <button onClick={() => act(() => cancelPost(p.id))} className="inline-flex items-center gap-1.5 rounded-full border border-[#d9dbd3] px-3 py-1.5 text-xs font-medium"><X size={12} />Cancel</button>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Works({ data }: { data: Performance }) {
+  const bars = (rows: Performance["by_weekday"]) => {
+    const peak = Math.max(1, ...rows.map((r) => r.average));
+    return rows.map((r) => (
+      <div key={r.label}>
+        <div className="mb-1 flex justify-between text-xs"><span>{r.label}</span><span className="text-[#8a8f89]">{r.average} avg · {r.posts} post{r.posts === 1 ? "" : "s"}</span></div>
+        <div className="h-2 rounded-full bg-[#eef0ea]"><div className="h-full rounded-full bg-[#29483d]" style={{ width: `${(r.average / peak) * 100}%` }} /></div>
+      </div>
+    ));
+  };
+
+  return (
+    <section className="space-y-4 rounded-3xl bg-[#101815] p-6 text-white">
+      <div>
+        <h2 className="font-serif text-2xl">What works for you</h2>
+        <p className="mt-1 text-xs text-white/60">Based on {data.posts} of your own published post{data.posts === 1 ? "" : "s"}. Engagement means reactions, comments and shares.</p>
+      </div>
+      {data.needed > 0 ? (
+        <p className="rounded-2xl bg-white/10 p-4 text-sm">Publish {data.needed} more post{data.needed === 1 ? "" : "s"} through Voquora to see which days and times work best. Patterns from fewer posts would mislead you.</p>
+      ) : (
+        <div className="grid gap-6 md:grid-cols-2"><div className="space-y-3 text-white [&_.bg-\[\#eef0ea\]]:bg-white/15 [&_.bg-\[\#29483d\]]:bg-[#f0a02a]"><p className="text-xs font-semibold text-white/60 uppercase">By day</p>{bars(data.by_weekday)}</div><div className="space-y-3 [&_.bg-\[\#eef0ea\]]:bg-white/15 [&_.bg-\[\#29483d\]]:bg-[#f0a02a]"><p className="text-xs font-semibold text-white/60 uppercase">By time of day</p>{bars(data.by_slot)}</div></div>
+      )}
+      {data.top.length > 0 && (
+        <div>
+          <p className="mb-2 text-xs font-semibold text-white/60 uppercase">Top posts</p>
+          <ol className="space-y-2">{data.top.map((t) => <li key={t.id} className="flex items-center gap-3 rounded-xl bg-white/10 px-4 py-2.5 text-sm"><span className="line-clamp-1 flex-1">{t.caption || "Image post"}</span><b>{t.engagement}</b></li>)}</ol>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Publish() {
+  const [readiness, setReadiness] = useState<Readiness | null>(null);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [perf, setPerf] = useState<Performance | null>(null);
+  const [error, setError] = useState("");
+
+  const reload = useCallback(() => {
+    listPosts().then(setPosts).catch((e) => setError(e.message));
+    getPerformance().then(setPerf).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    getReadiness().then(setReadiness).catch((e) => setError(e.message));
+    reload();
+  }, [reload]);
+
+  const waiting = posts.some((p) => p.status === "publishing");
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(reload, 4000);
+    return () => clearInterval(timer);
+  }, [waiting, reload]);
+
+  return (
+    <div className="mx-auto max-w-[1200px] space-y-6 px-5 py-9">
+      <div>
+        <h1 className="font-serif text-4xl tracking-tight text-[#202923]">Publish</h1>
+        <p className="mt-1 text-sm text-[#676d67]">Write once, post to Facebook and Instagram, and learn what your audience responds to.</p>
+      </div>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {readiness && !readiness.images_reachable && (
+        <div role="alert" className="flex gap-3 rounded-2xl bg-[#fff6e5] p-4 text-sm text-[#7a4d00]">
+          <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+          <p><b>Instagram cannot download images from {readiness.api_public_url || "a local address"}.</b> Meta fetches your image from the internet, so Instagram posts need a public HTTPS address for the API (deploy, or use a tunnel such as ngrok and set <code>API_PUBLIC_URL</code>). Facebook posts and scheduling work either way.</p>
+        </div>
+      )}
+      {readiness && <Composer readiness={readiness} onPublished={reload} />}
+      {perf && <Works data={perf} />}
+      <Queue posts={posts} reload={reload} />
+    </div>
+  );
+}
+
+export default function PublishPage() {
+  return (
+    <ProtectedRoute>
+      <main className="flex min-h-screen bg-[#faf9f6]">
+        <div className="hidden lg:block"><AppSidebar /></div>
+        <div className="min-w-0 flex-1">
+          <AppHeader title="Publish" />
+          <Publish />
+        </div>
+      </main>
+    </ProtectedRoute>
+  );
+}

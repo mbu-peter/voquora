@@ -34,7 +34,7 @@ def test_post_metrics_do_not_fill_unreturned_values_with_zero(monkeypatch):
         social_providers,
         "_get_json",
         lambda *args, **kwargs: {
-            "likes": {"summary": {"total_count": 4}},
+            "reactions": {"summary": {"total_count": 4}},
             "comments": {"summary": {"total_count": 2}},
         },
     )

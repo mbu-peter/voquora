@@ -7,6 +7,7 @@ from app.db.database import SessionLocal
 from app.services.digest import send_due_digests
 from app.services.enrichment import run_enrichment
 from app.services.mailer import send_pending
+from app.services.posting import publish_due, refresh_metrics
 from app.services.rules import run_rules
 from app.services.signals import sync_signals
 
@@ -19,6 +20,8 @@ def process(db) -> dict:
     result["enrichment"] = run_enrichment(db)
     result["rules_fired"] = run_rules(db)
     result["digests"] = send_due_digests(db)
+    result["posts"] = publish_due(db)
+    result["post_metrics"] = refresh_metrics(db)
     result["email"] = send_pending(db)
     last_run.update(at=datetime.now(timezone.utc), result=result)
     return result

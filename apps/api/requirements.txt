@@ -9,4 +9,5 @@ pwdlib[argon2]
 PyJWT
 google-auth
 requests
+pillow
 email-validator

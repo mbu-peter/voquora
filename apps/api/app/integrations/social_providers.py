@@ -6,6 +6,7 @@ receive a decrypted access token for the duration of a request.
 """
 
 import hashlib
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -925,6 +926,25 @@ def _fit_x_text(text: str, link: str | None) -> str:
     return text[:277].rstrip() + "..."
 
 
+def _wait_for_instagram_container(creation_id: str, access_token: str) -> None:
+    """Instagram processes the image asynchronously. Publishing too early fails with 'media not ready'."""
+    for attempt in range(12):
+        info = _get_json(
+            f"{GRAPH_API}/{creation_id}",
+            provider="instagram",
+            token=access_token,
+            params={"fields": "status_code,status"},
+        )
+        state = str(info.get("status_code") or "").upper()
+        if state == "FINISHED":
+            return
+        if state in {"ERROR", "EXPIRED"}:
+            detail = str(info.get("status") or state).strip()
+            raise ProviderError(f"Instagram could not process the image: {detail}")
+        time.sleep(min(2 + attempt // 3, 5))
+    raise ProviderError("Instagram is still processing the image. Try again in a minute.")
+
+
 def publish_post(
     connection: Any,
     access_token: str,
@@ -946,16 +966,27 @@ def publish_post(
 
     if provider == "facebook":
         page_id = str(meta.get("page_id") or connection.external_account_id)
-        payload: dict[str, Any] = {"message": text}
-        if link:
-            payload["link"] = link
-        result = _post_json(
-            f"{GRAPH_API}/{page_id}/feed",
-            provider="facebook",
-            token=access_token,
-            payload=payload,
-        )
-        post_id = str(result.get("id") or "")
+        if media_url and media_url.lower().startswith(("http://", "https://")):
+            # A photo post. The link goes in the caption because photo posts have no link field.
+            caption = f"{text}\n\n{link}" if link and link not in text else text
+            result = _post_json(
+                f"{GRAPH_API}/{page_id}/photos",
+                provider="facebook",
+                token=access_token,
+                payload={"url": media_url, "caption": caption},
+            )
+            post_id = str(result.get("post_id") or result.get("id") or "")
+        else:
+            payload: dict[str, Any] = {"message": text}
+            if link:
+                payload["link"] = link
+            result = _post_json(
+                f"{GRAPH_API}/{page_id}/feed",
+                provider="facebook",
+                token=access_token,
+                payload=payload,
+            )
+            post_id = str(result.get("id") or "")
         if not post_id:
             raise ProviderError("Facebook did not return the published post id.")
         return {
@@ -979,6 +1010,7 @@ def publish_post(
         creation_id = str(container.get("id") or "")
         if not creation_id:
             raise ProviderError("Instagram did not create the media container.")
+        _wait_for_instagram_container(creation_id, access_token)
         result = _post_json(
             f"{GRAPH_API}/{ig_user_id}/media_publish",
             provider="instagram",
@@ -1172,10 +1204,10 @@ def fetch_post_metrics(
             f"{GRAPH_API}/{external_post_id}",
             provider="facebook",
             token=access_token,
-            params={"fields": "likes.summary(true),comments.summary(true),shares"},
+            params={"fields": "reactions.summary(true).limit(0),comments.summary(true).limit(0),shares"},
         )
         result: dict[str, Any] = {}
-        likes = (payload.get("likes") or {}).get("summary") if isinstance(payload.get("likes"), dict) else None
+        likes = (payload.get("reactions") or {}).get("summary") if isinstance(payload.get("reactions"), dict) else None
         comments = (payload.get("comments") or {}).get("summary") if isinstance(payload.get("comments"), dict) else None
         shares = payload.get("shares") if isinstance(payload.get("shares"), dict) else None
         for key, value in (

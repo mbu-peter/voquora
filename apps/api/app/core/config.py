@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     LLM_API_KEY: str | None = None
     LLM_MODEL: str | None = None
     LLM_BASE_URL: str | None = None
+    MEDIA_DIR: str = "media"
+    MEDIA_MAX_MB: int = 8
     META_GRAPH_VERSION: str = "v25.0"
     META_WEBHOOK_VERIFY_TOKEN: str = ""
     META_FEATURES: str = ""

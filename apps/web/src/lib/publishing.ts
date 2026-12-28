@@ -22,7 +22,10 @@ export const MEDIA_PAGE = 24;
 export const listMedia = (q = "", before?: number) => request<Media[]>(`/publishing/media?${new URLSearchParams({ limit: String(MEDIA_PAGE), q, ...(before ? { before: String(before) } : {}) })}`);
 export const deleteMedia = (id: number) => request<void>(`/publishing/media/${id}`, send("DELETE"));
 export const uploadMedia = (filename: string, data_url: string) => request<Media>("/publishing/media", send("POST", { filename, data_url }));
-export const listPosts = () => request<Post[]>("/publishing/posts");
+export const POST_PAGE = 25;
+export interface PostFilter { view: "queue" | "history"; q: string; connectionId: number | null }
+export const listPosts = ({ view, q, connectionId }: PostFilter, offset: number) => request<Post[]>(`/publishing/posts?${new URLSearchParams({ view, q, offset: String(offset), limit: String(POST_PAGE), ...(connectionId ? { connection_id: String(connectionId) } : {}) })}`);
+export const getPostCounts = () => request<{ queue: number; publishing: number }>("/publishing/posts/counts");
 export const createPosts = (data: { connection_ids: number[]; caption: string; link: string | null; media_id: number | null; scheduled_at: string | null }) => request<Post[]>("/publishing/posts", send("POST", data));
 export const retryPost = (id: number) => request<Post>(`/publishing/posts/${id}/retry`, send("POST"));
 export const cancelPost = (id: number) => request<Post>(`/publishing/posts/${id}/cancel`, send("POST"));

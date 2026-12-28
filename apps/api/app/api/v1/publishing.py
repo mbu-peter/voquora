@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.v1.projects import can_write
@@ -110,12 +111,40 @@ def create_post(body: NewPost, background: BackgroundTasks, membership: Organiza
     return with_media(db, posts)
 
 
+VIEWS = {"queue": ("scheduled", "publishing", "failed"), "history": ("published", "cancelled")}
+
+
 @router.get("/posts")
-def list_posts(status: Literal["scheduled", "publishing", "published", "failed", "cancelled"] | None = None, membership: OrganizationMember = Depends(get_current_membership), db: Session = Depends(get_db)):
+def list_posts(
+    status: Literal["scheduled", "publishing", "published", "failed", "cancelled"] | None = None,
+    view: Literal["queue", "history"] | None = None,
+    connection_id: int | None = None,
+    q: str = "",
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=25, ge=1, le=100),
+    membership: OrganizationMember = Depends(get_current_membership),
+    db: Session = Depends(get_db),
+):
     query = db.query(SocialPost).filter_by(organization_id=membership.organization_id)
     if status:
         query = query.filter(SocialPost.status == status)
-    return with_media(db, query.order_by(SocialPost.created_at.desc(), SocialPost.id.desc()).limit(100).all())
+    if view:
+        query = query.filter(SocialPost.status.in_(VIEWS[view]))
+    if connection_id:
+        query = query.filter(SocialPost.connection_id == connection_id)
+    if q.strip():
+        query = query.filter(SocialPost.caption.icontains(q.strip(), autoescape=True))
+    if view == "queue":  # soonest first
+        order = (func.coalesce(SocialPost.scheduled_at, SocialPost.created_at), SocialPost.id)
+    else:
+        order = (SocialPost.created_at.desc(), SocialPost.id.desc())
+    return with_media(db, query.order_by(*order).offset(offset).limit(limit).all())
+
+
+@router.get("/posts/counts")
+def post_counts(membership: OrganizationMember = Depends(get_current_membership), db: Session = Depends(get_db)):
+    rows = dict(db.query(SocialPost.status, func.count(SocialPost.id)).filter(SocialPost.organization_id == membership.organization_id).group_by(SocialPost.status).all())
+    return {"queue": sum(rows.get(s, 0) for s in VIEWS["queue"]), "publishing": rows.get("publishing", 0)}
 
 
 def find_post(post_id: int, organization_id: int, db: Session) -> SocialPost:

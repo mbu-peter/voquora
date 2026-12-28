@@ -68,7 +68,7 @@ def validate(connection: SocialConnection, caption: str, link: str | None, media
 def create_posts(db: Session, organization_id: int, user_id: int | None, connection_ids: list[int], caption: str, link: str | None, media_id: int | None, scheduled_at: datetime | None) -> list[SocialPost]:
     media = None
     if media_id is not None:
-        media = db.query(MediaAsset).filter_by(id=media_id, organization_id=organization_id).first()
+        media = db.query(MediaAsset).filter_by(id=media_id, organization_id=organization_id, removed_at=None).first()
         if media is None:
             raise ValueError("That image was not found.")
     connections = db.query(SocialConnection).filter(SocialConnection.organization_id == organization_id, SocialConnection.id.in_(set(connection_ids))).all()

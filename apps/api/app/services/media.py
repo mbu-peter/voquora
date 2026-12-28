@@ -3,13 +3,14 @@ import binascii
 import io
 import re
 import secrets
+from datetime import datetime, timezone
 from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models.publishing import MediaAsset
+from app.models.publishing import MediaAsset, SocialPost
 
 DATA_URL = re.compile(r"^data:image/(png|jpeg|webp);base64,(?P<data>[A-Za-z0-9+/=\s]+)$")
 FILENAME = re.compile(r"^[A-Za-z0-9_-]{16,40}\.jpg$")
@@ -69,6 +70,18 @@ def store_image(db: Session, organization_id: int, filename: str, data_url: str)
     db.add(asset)
     db.commit()
     return asset
+
+
+def remove_asset(db: Session, asset: MediaAsset) -> None:
+    """Take an image out of the library. The file is deleted only if no post has ever used it."""
+    if db.query(SocialPost.id).filter(SocialPost.media_id == asset.id).first():
+        asset.removed_at = datetime.now(timezone.utc)
+        db.commit()
+        return
+    path = media_dir() / f"{asset.token}.jpg"
+    db.delete(asset)
+    db.commit()
+    path.unlink(missing_ok=True)
 
 
 def asset_data(asset: MediaAsset) -> dict:

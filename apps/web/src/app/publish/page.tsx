@@ -3,12 +3,13 @@
 import { ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, AtSign, CalendarClock, Check, ExternalLink, ImagePlus, RefreshCw, Send, X } from "lucide-react";
 
+import { MediaLibrary } from "@/components/publishing/media-library";
 import ProtectedRoute from "@/components/auth/protected-route";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { rememberConnectReturn } from "@/lib/connect-return";
 import { oauthStartUrl } from "@/lib/reputation";
-import { Account, cancelPost, createPosts, getPerformance, getReadiness, listMedia, listPosts, Media, Performance, Post, Readiness, retryPost, uploadMedia } from "@/lib/publishing";
+import { Account, cancelPost, createPosts, getPerformance, getReadiness, listPosts, Media, Performance, Post, Readiness, retryPost, uploadMedia } from "@/lib/publishing";
 
 const field = "w-full rounded-xl border border-[#d9dbd3] bg-white px-4 py-3 text-sm outline-none focus:border-[#101815]";
 const badge: Record<Post["status"], string> = { scheduled: "bg-sky-50 text-sky-800", publishing: "bg-amber-50 text-amber-800", published: "bg-emerald-50 text-emerald-800", failed: "bg-rose-50 text-rose-800", cancelled: "bg-stone-100 text-stone-600" };
@@ -43,7 +44,7 @@ function Composer({ readiness, onPublished }: { readiness: Readiness; onPublishe
   const [caption, setCaption] = useState("");
   const [link, setLink] = useState("");
   const [media, setMedia] = useState<Media | null>(null);
-  const [library, setLibrary] = useState<Media[]>([]);
+  const [browsing, setBrowsing] = useState(false);
   const [schedule, setSchedule] = useState(false);
   const [at, setAt] = useState(() => localInput(new Date(Date.now() + 3600000)));
   const [busy, setBusy] = useState(false);
@@ -51,10 +52,6 @@ function Composer({ readiness, onPublished }: { readiness: Readiness; onPublishe
   const [done, setDone] = useState("");
   const file = useRef<HTMLInputElement>(null);
   const [earliest] = useState(() => localInput(new Date(Date.now() + 120000)));
-
-  useEffect(() => {
-    listMedia().then(setLibrary).catch(() => {});
-  }, []);
 
   const chosen = readiness.accounts.filter((a) => picked.includes(a.id));
   const hasIg = chosen.some((a) => a.provider === "instagram");
@@ -79,7 +76,7 @@ function Composer({ readiness, onPublished }: { readiness: Readiness; onPublishe
     try {
       const asset = await uploadMedia(f.name, data);
       setMedia(asset);
-      setLibrary((l) => [asset, ...l]);
+      setBrowsing(false);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -132,14 +129,21 @@ function Composer({ readiness, onPublished }: { readiness: Readiness; onPublishe
 
         <div>
           <p className="mb-2 text-xs font-semibold text-[#676d67]">Image {hasIg && <span className="font-normal text-[#be185d]">(required for Instagram)</span>}</p>
+          <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Upload image" onChange={choose} />
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={() => file.current?.click()} className="flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-[#d9dbd3] text-[11px] text-[#676d67] hover:border-[#101815]"><ImagePlus size={20} />Upload</button>
-            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Upload image" onChange={choose} />
-            {library.slice(0, 8).map((m) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <button key={m.id} type="button" aria-pressed={media?.id === m.id} aria-label={`Use ${m.filename}`} onClick={() => setMedia(media?.id === m.id ? null : m)} className="h-24 w-24 overflow-hidden rounded-2xl ring-offset-2 aria-pressed:ring-2 aria-pressed:ring-[#101815]"><img src={m.url} alt="" className="h-full w-full object-cover" /></button>
-            ))}
+            {media ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={media.url} alt="Attached image" className="h-24 w-24 rounded-2xl object-cover" />
+                <button type="button" onClick={() => file.current?.click()} className="rounded-full border border-[#d9dbd3] px-4 py-2 text-xs font-medium">Replace</button>
+                <button type="button" onClick={() => setMedia(null)} className="inline-flex items-center gap-1.5 rounded-full border border-[#d9dbd3] px-4 py-2 text-xs font-medium"><X size={12} />Remove</button>
+              </>
+            ) : (
+              <button type="button" onClick={() => file.current?.click()} className="flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-[#d9dbd3] text-[11px] text-[#676d67] hover:border-[#101815]"><ImagePlus size={20} />Upload</button>
+            )}
+            <button type="button" aria-expanded={browsing} onClick={() => setBrowsing((open) => !open)} className="text-xs font-medium text-[#29483d] underline">{browsing ? "Close previous uploads" : "Choose from previous uploads"}</button>
           </div>
+          {browsing && <MediaLibrary onPick={(m) => { setMedia(m); setBrowsing(false); }} onDeleted={(id) => setMedia((current) => (current?.id === id ? null : current))} />}
           {media && <p className={`mt-2 text-xs ${hasIg && !media.instagram_ok ? "font-semibold text-[#be185d]" : "text-[#8a8f89]"}`}>{media.width} × {media.height}{hasIg && !media.instagram_ok ? ". Instagram needs a shape between 4:5 (portrait) and 1.91:1 (landscape)." : media.instagram_ok ? ". Works for Instagram and Facebook." : ""}</p>}
         </div>
 

@@ -18,7 +18,9 @@ export interface Performance {
 const send = (method: string, body?: unknown) => ({ method, body: body === undefined ? undefined : JSON.stringify(body) });
 
 export const getReadiness = () => request<Readiness>("/publishing/readiness");
-export const listMedia = () => request<Media[]>("/publishing/media");
+export const MEDIA_PAGE = 24;
+export const listMedia = (q = "", before?: number) => request<Media[]>(`/publishing/media?${new URLSearchParams({ limit: String(MEDIA_PAGE), q, ...(before ? { before: String(before) } : {}) })}`);
+export const deleteMedia = (id: number) => request<void>(`/publishing/media/${id}`, send("DELETE"));
 export const uploadMedia = (filename: string, data_url: string) => request<Media>("/publishing/media", send("POST", { filename, data_url }));
 export const listPosts = () => request<Post[]>("/publishing/posts");
 export const createPosts = (data: { connection_ids: number[]; caption: string; link: string | null; media_id: number | null; scheduled_at: string | null }) => request<Post[]>("/publishing/posts", send("POST", data));

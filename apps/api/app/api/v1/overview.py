@@ -238,6 +238,16 @@ def build_actions(
     return [action for _, action in actions[:5]]
 
 
+def locations(db: Session, org: int, cutoff: datetime) -> list[dict]:
+    """Website visitors and leads per country since the cutoff. Unknown countries are left out."""
+    found: dict[str, dict] = {}
+    for key, model, counted in (("visitors", WebsiteEvent, func.count(func.distinct(WebsiteEvent.session_id))), ("leads", Lead, func.count(Lead.id))):
+        rows = db.query(model.country, counted).filter(model.organization_id == org, model.created_at >= cutoff, model.country.isnot(None)).group_by(model.country)
+        for country, total in rows:
+            found.setdefault(country, {"country": country, "visitors": 0, "leads": 0})[key] = total
+    return sorted(found.values(), key=lambda row: (row["visitors"] + row["leads"], row["country"]), reverse=True)
+
+
 @router.get("")
 def overview(
     membership: OrganizationMember = Depends(get_current_membership),
@@ -524,6 +534,7 @@ def overview(
         "reputation": reputation,
         "website": website,
         "audience": audience,
+        "locations": locations(db, org, cutoff),
         "business": business,
         "actions": actions,
         "topics": topics,

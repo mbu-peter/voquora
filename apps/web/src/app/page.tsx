@@ -2,8 +2,11 @@
 
 import { ReactNode, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Building2, Folder, Globe, LucideIcon, Megaphone, MessageSquare, MousePointerClick, Plus, Search, Send, Share2, UserCheck, UserPlus, Users, FileText, Magnet, Lightbulb, BarChart3, Inbox } from "lucide-react";
+import { AlertTriangle, CalendarClock, Building2, Folder, Globe, LucideIcon, Megaphone, MessageSquare, MousePointerClick, Plus, Search, Send, Share2, UserCheck, UserPlus, Users, FileText, Magnet, Lightbulb, BarChart3, Inbox } from "lucide-react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
+import type { Location } from "@/components/overview/audience-map";
+import { listPosts, Post } from "@/lib/publishing";
 
 import { listProjects, Project } from "@/lib/projects";
 import ProtectedRoute from "@/components/auth/protected-route";
@@ -28,7 +31,10 @@ interface LatestMention {
   sentiment: string; status: string; rating: number | null; published_at: string;
 }
 interface Business { description: string; industry: string; audience: string; offerings: string; website: string; complete: boolean }
+const AudienceMap = dynamic(() => import("@/components/overview/audience-map"), { ssr: false, loading: () => <p className="p-10 text-center text-sm text-muted">Loading map...</p> });
+
 interface Summary {
+  locations?: Location[];
   responses: number; quotable: number; published_forms: number; rating_percent: number | null; unhappy: number;
   activity: { date: string; count: number }[];
   channels: Channel[]; topics: Topic[]; complaints: Topic[]; attention: Reply[]; recent: Reply[];
@@ -129,12 +135,14 @@ function Dashboard() {
   const [data, setData] = useState<Summary | null>(null);
   const [notice, setNotice] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
+  const [upcoming, setUpcoming] = useState<Post[]>([]);
   const [reload, setReload] = useState(0);
   const router = useRouter();
 
   useEffect(() => {
     let active = true;
     listProjects().then((items) => active && setProjects(items)).catch(() => {});
+    listPosts({ view: "queue", q: "", connectionId: null }, 0).then((items) => active && setUpcoming(items)).catch(() => {});
     request<Summary>("/overview")
       .then((summary) => {
         if (!active) return;
@@ -226,9 +234,34 @@ function Dashboard() {
                 </div>
               )}
             </Panel>
+
+            <Panel title="Where people are, last 30 days" icon={Globe} href="/analytics" link="Website performance">
+              {data.locations?.length ? <AudienceMap rows={data.locations} /> : <p className="px-4 py-8 text-center text-sm text-muted">No country data yet. It appears for visitors and leads once your live site runs behind a host that reports location, such as Cloudflare or Vercel.</p>}
+            </Panel>
           </div>
 
           <div className="space-y-5">
+            <Panel title="Coming up" icon={CalendarClock} href="/publish" link="Publish">
+              {upcoming.length === 0 ? <p className="px-4 py-4 text-sm text-muted">No posts scheduled. <Link href="/publish" className="text-link">Schedule one</Link>.</p> : (
+                <ul>{upcoming.slice(0, 4).map((post) => (
+                  <li key={post.id} className="border-b border-line last:border-0">
+                    <Peek preview={post.caption || "Image only post."}>
+                      <Link href="/publish" className="block px-4 py-2.5 hover:bg-subtle"><span className="block truncate text-sm">{post.caption || "Image post"}</span><span className={`text-xs ${post.status === "failed" ? "font-medium text-rose-700" : "text-muted"}`}>{post.status === "failed" ? "Failed to publish" : post.scheduled_at ? new Date(post.scheduled_at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "Publishing"} on {post.provider}</span></Link>
+                    </Peek>
+                  </li>
+                ))}</ul>
+              )}
+            </Panel>
+            {data.audience.sources.length > 0 && (
+              <Panel title="Traffic sources" icon={MousePointerClick} href="/analytics" link="Details">
+                <ul className="space-y-3 px-4 py-3">{data.audience.sources.slice(0, 5).map((source) => (
+                  <li key={source.source} className="text-sm">
+                    <span className="flex justify-between gap-3"><span className="truncate">{source.source}</span><span className="tabular-nums text-muted">{source.visits.toLocaleString()}</span></span>
+                    <span className="mt-1 block h-1.5 rounded-full bg-subtle"><span className="block h-1.5 rounded-full bg-blue-600" style={{ width: `${(100 * source.visits) / Math.max(1, data.audience.sources[0].visits)}%` }} /></span>
+                  </li>
+                ))}</ul>
+              </Panel>
+            )}
             <Panel title="Projects" icon={Folder} href="/projects" link="Manage">
               {projects.length === 0 ? <p className="px-4 py-4 text-sm text-muted">No projects yet. <Link href="/projects" className="text-link">Create one</Link>.</p> : (
                 <ul>{projects.slice(0, 5).map((p) => <li key={p.id} className="border-b border-line last:border-0"><Peek preview={p.description || "No description yet."}><Link href="/projects" className="flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-subtle"><Folder size={15} className="shrink-0 text-muted" /><span className="truncate">{p.name}</span></Link></Peek></li>)}</ul>

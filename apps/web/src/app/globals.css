@@ -18,7 +18,7 @@
   --color-line: var(--border);
   --color-subtle: var(--subtle);
   --color-link: var(--link);
-  --font-sans: "Plus Jakarta Sans Variable", Arial, sans-serif;
+  --font-sans: "Inter Variable", Arial, sans-serif;
 }
 
 * {
@@ -49,7 +49,7 @@ body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font-family: "Plus Jakarta Sans Variable", Arial, sans-serif;
+  font-family: "Inter Variable", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 

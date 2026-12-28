@@ -48,8 +48,8 @@ export function getWebsiteAnalytics(days = 30) {
   return request<WebsiteAnalytics>(`/website-analytics?days=${days}`);
 }
 
-export function getLeads(status?: string) {
-  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+export function getLeads(status?: string, limit?: number) {
+  const query = status ? `?status=${encodeURIComponent(status)}${limit ? `&limit=${limit}` : ""}` : "";
   return request<Lead[]>(`/leads${query}`);
 }
 

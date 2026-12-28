@@ -73,14 +73,16 @@ const toneLabel: Record<Action["tone"], string> = {
 
 function Box({ title, href, action, children, className = "" }: { title: string; href?: string; action?: string; children: ReactNode; className?: string }) {
   return (
-    <section className={`flex flex-col rounded-md bg-white p-5 shadow-sm ${className}`}>
-      <h2 className="mb-4 text-lg font-bold tracking-tight text-[#111]">{title}</h2>
+    <section className={`flex flex-col rounded-lg border border-line p-5 ${className}`}>
+      <div className="mb-4 flex items-baseline justify-between gap-3">
+        <h2 className="text-base font-bold tracking-tight">{title}</h2>
+        {href && action && (
+          <Link href={href} className="flex shrink-0 items-center text-[13px] font-semibold text-link hover:underline">
+            {action} <ChevronRight size={14} />
+          </Link>
+        )}
+      </div>
       <div className="flex-1">{children}</div>
-      {href && action && (
-        <Link href={href} className="mt-4 flex items-center text-[13px] text-[#1f6f5c] hover:text-[#b45309] hover:underline">
-          {action} <ChevronRight size={14} />
-        </Link>
-      )}
     </section>
   );
 }
@@ -102,7 +104,7 @@ const Stars = ({ score }: { score: number }) => (
   </span>
 );
 
-const Nothing = ({ children }: { children: string }) => <p className="text-sm text-[#777]">{children}</p>;
+const Nothing = ({ children }: { children: string }) => <p className="text-sm text-muted">{children}</p>;
 
 const sentimentStyle: Record<string, string> = {
   positive: "bg-emerald-50 text-emerald-800",
@@ -178,14 +180,14 @@ function Dashboard() {
     };
   }, [reload]);
 
-  if (!data) return <p className="p-10 text-sm text-[#777]">Loading your dashboard...</p>;
+  if (!data) return <p className="p-10 text-sm text-muted">Loading your dashboard...</p>;
 
   const peak = Math.max(1, ...data.activity.map((a) => a.count));
   const topics = data.complaints.length ? data.complaints : data.topics;
   const leadTotal = Math.max(1, data.leads.total);
 
   return (
-    <div className="min-h-[calc(100vh-76px)] bg-[#eaeded]">
+    <div className="min-h-[calc(100vh-76px)] bg-background">
       {notice && (
         <div role="status" className="flex flex-wrap items-center justify-center gap-2 bg-amber-50 px-5 py-2 text-center text-xs text-amber-900">
           <span>Showing zero values because live data could not be loaded. {notice}</span>
@@ -202,49 +204,53 @@ function Dashboard() {
           </button>
         </div>
       )}
-      <div className="bg-[#14241e] px-5 pt-5 pb-24 text-white">
-        <form
-          role="search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            router.push(`/responses?q=${encodeURIComponent(String(new FormData(e.currentTarget).get("q")))}`);
-          }}
-          className="mx-auto flex max-w-2xl overflow-hidden rounded-md bg-white focus-within:ring-4 focus-within:ring-[#f0a02a]"
-        >
-          <input name="q" aria-label="Search what people said" placeholder="Search what people said" maxLength={100} className="min-w-0 flex-1 px-4 py-2.5 text-sm text-[#111] outline-none" />
-          <button aria-label="Search" className="bg-[#f0a02a] px-5 text-[#14241e]"><Search size={18} /></button>
-        </form>
-        <dl className="mx-auto mt-5 flex max-w-5xl flex-wrap justify-center gap-x-10 gap-y-3 text-center">
+      <div className="mx-auto max-w-[1400px] space-y-5 px-5 pt-6">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="mr-auto text-2xl font-extrabold tracking-tight">Overview</h1>
+          <form
+            role="search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              router.push(`/responses?q=${encodeURIComponent(String(new FormData(e.currentTarget).get("q")))}`);
+            }}
+            className="flex w-full max-w-xs items-center gap-2 rounded-lg border border-line px-3 focus-within:border-foreground"
+          >
+            <Search size={16} className="text-muted" />
+            <input name="q" aria-label="Search what people said" placeholder="Search what people said" maxLength={100} className="min-w-0 flex-1 py-2.5 text-sm outline-none" />
+          </form>
+          <Link href="/publish" className="rounded-lg bg-foreground px-4 py-2.5 text-sm font-bold text-white">New post</Link>
+        </div>
+        <dl className="grid grid-cols-2 gap-y-4 rounded-lg border border-line py-4 md:grid-cols-3 xl:grid-cols-6">
           {[
-            ["Website visits (30d)", data.website.sessions],
-            ["Leads", data.leads.total],
-            ["Campaign visits", data.campaigns.visits],
-            ["Voices heard", data.responses],
-            ["Satisfaction", data.rating_percent === null ? "—" : `${data.rating_percent}%`],
-            ["Need attention", data.unhappy],
-          ].map(([label, value]) => (
-            <div key={label}>
-              <dd className="text-2xl font-bold">{typeof value === "number" ? value.toLocaleString() : value}</dd>
-              <dt className="text-[11px] text-white/60">{label}</dt>
+            ["Website visits (30d)", data.website.sessions, "/analytics"],
+            ["Leads", data.leads.total, "/leads"],
+            ["Campaign visits", data.campaigns.visits, "/campaigns"],
+            ["Voices heard", data.responses, "/responses"],
+            ["Satisfaction", data.rating_percent === null ? "—" : `${data.rating_percent}%`, "/insights"],
+            ["Need attention", data.unhappy, "/responses"],
+          ].map(([label, value, href]) => (
+            <div key={label} className="border-l border-line px-5 first:border-l-0">
+              <dt className="text-xs text-muted">{label}</dt>
+              <dd className="text-2xl font-extrabold"><Link href={String(href)} className="hover:text-link">{typeof value === "number" ? value.toLocaleString() : value}</Link></dd>
             </div>
           ))}
         </dl>
       </div>
 
-      <div className="mx-auto -mt-16 grid max-w-[1400px] gap-5 px-5 pb-10 md:grid-cols-2 xl:grid-cols-4">
-        <Box title="Next best actions" href="/insights" action="Explore all insights" className="md:col-span-2">
+      <div className="mx-auto grid max-w-[1400px] gap-5 px-5 pt-5 pb-10 md:grid-cols-2 xl:grid-cols-4">
+        <Box title="Needs your attention now" href="/insights" action="Explore all insights" className="md:col-span-2">
           {data.actions.length === 0 ? (
             <Nothing>Nothing needs attention right now. Keep sharing tracked links and collecting feedback.</Nothing>
           ) : (
             <ul className="space-y-2.5">
               {data.actions.map((action) => (
                 <li key={action.title}>
-                  <Link href={action.href} className="group flex items-start gap-3 rounded-xl border border-[#eceee8] p-3 transition hover:border-[#cdd9d0] hover:bg-[#fafbf9]">
+                  <Link href={action.href} className="group flex items-start gap-3 rounded-xl border border-line p-3 transition hover:bg-subtle">
                     <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${toneStyle[action.tone]}`}>{toneLabel[action.tone]}</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-[#202923]">{action.title}</span>
-                      <span className="mt-0.5 block text-xs leading-5 text-[#6d756e]">{action.detail}</span>
-                      <span className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-[#1f6f5c] group-hover:underline">{action.action_label} <ArrowRight size={12} /></span>
+                      <span className="block text-sm font-semibold text-foreground">{action.title}</span>
+                      <span className="mt-0.5 block text-xs leading-5 text-muted">{action.detail}</span>
+                      <span className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-link group-hover:underline">{action.action_label} <ArrowRight size={12} /></span>
                     </span>
                   </Link>
                 </li>
@@ -265,9 +271,9 @@ function Dashboard() {
                   ["Qualified", data.leads.qualified, "text-sky-700"],
                   ["Converted", data.leads.converted, "text-emerald-700"],
                 ].map(([label, value, color]) => (
-                  <div key={String(label)} className="rounded-lg bg-[#f7f8f8] p-2.5">
+                  <div key={String(label)} className="rounded-lg bg-subtle p-2.5">
                     <div className={`text-xl font-bold ${color}`}>{value}</div>
-                    <div className="text-[11px] text-[#777]">{label}</div>
+                    <div className="text-[11px] text-muted">{label}</div>
                   </div>
                 ))}
               </div>
@@ -278,12 +284,12 @@ function Dashboard() {
                   {data.leads.converted > 0 && <span className="bg-emerald-500" style={{ width: `${(100 * data.leads.converted) / leadTotal}%` }} />}
                 </div>
               </div>
-              <ul className="divide-y divide-[#eee]">
+              <ul className="divide-y divide-line">
                 {data.leads.recent.slice(0, 4).map((lead) => (
                   <li key={lead.id} className="flex items-center justify-between gap-3 py-2">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-[#202923]">{lead.name}</p>
-                      <p className="truncate text-[11px] text-[#777]">
+                      <p className="truncate text-sm font-medium text-foreground">{lead.name}</p>
+                      <p className="truncate text-[11px] text-muted">
                         {lead.utm_source ? `via ${lead.utm_source}` : "Direct / untagged"}
                         {lead.utm_campaign ? ` · ${lead.utm_campaign}` : ""}
                         {" · "}{new Date(lead.created_at).toLocaleDateString()}
@@ -299,12 +305,12 @@ function Dashboard() {
 
         <Box title="Needs your attention" href="/responses" action="See all replies">
           {data.attention.length === 0 && <Nothing>No unhappy replies. Nicely done.</Nothing>}
-          <ul className="divide-y divide-[#eee]">
+          <ul className="divide-y divide-line">
             {data.attention.map((r) => (
               <li key={r.id} className="flex gap-3 py-2.5">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0 text-[#c7511f]" />
                 <div className="min-w-0">
-                  <Pop label={<span className="line-clamp-1 text-sm text-[#1f6f5c] hover:underline">{r.text || r.form}</span>}>
+                  <Pop label={<span className="line-clamp-1 text-sm text-link hover:underline">{r.text || r.form}</span>}>
                     <b>{r.name}</b> · {r.form}<br />{r.text || "Rating only"}
                   </Pop>
                   <Stars score={r.score ?? 0} />
@@ -318,7 +324,7 @@ function Dashboard() {
           {topics.length === 0 && <Nothing>Appears once two replies mention the same word.</Nothing>}
           <div className="grid grid-cols-2 gap-3">
             {topics.slice(0, 4).map((t) => (
-              <div key={t.word} className="rounded-md bg-[#f7f8f8] p-3">
+              <div key={t.word} className="rounded-md bg-subtle p-3">
                 <Pop label={<><b className="block text-2xl">{t.count}</b><span className="text-sm capitalize">{t.word}</span></>}>“{t.example}”</Pop>
               </div>
             ))}
@@ -335,13 +341,13 @@ function Dashboard() {
           ) : (
             <div className="space-y-3 text-sm">
               <div className="grid grid-cols-2 gap-2 text-center">
-                <div className="rounded-md bg-[#f7f8f8] p-2">
+                <div className="rounded-md bg-subtle p-2">
                   <div className="text-xl font-bold">{data.website.sessions.toLocaleString()}</div>
-                  <div className="text-[11px] text-[#777]">sessions (30d)</div>
+                  <div className="text-[11px] text-muted">sessions (30d)</div>
                 </div>
-                <div className="rounded-md bg-[#f7f8f8] p-2">
+                <div className="rounded-md bg-subtle p-2">
                   <div className="text-xl font-bold">{data.website.bounce_rate}%</div>
-                  <div className="text-[11px] text-[#777]">bounce rate</div>
+                  <div className="text-[11px] text-muted">bounce rate</div>
                 </div>
               </div>
               {data.audience.sources.length > 0 && (
@@ -351,7 +357,7 @@ function Dashboard() {
                     {data.audience.sources.slice(0, 3).map((source) => (
                       <li key={source.source} className="flex justify-between gap-2 text-xs">
                         <span className="truncate text-[#384039]">{source.source}</span>
-                        <span className="shrink-0 font-medium text-[#6d756e]">{source.visits}</span>
+                        <span className="shrink-0 font-medium text-muted">{source.visits}</span>
                       </li>
                     ))}
                   </ul>
@@ -386,14 +392,14 @@ function Dashboard() {
                   ["Neutral", data.reputation.neutral, "text-stone-600"],
                   ["Negative", data.reputation.negative, "text-rose-700"],
                 ].map(([label, value, color]) => (
-                  <div key={String(label)} className="rounded-md bg-[#f7f8f8] p-2">
+                  <div key={String(label)} className="rounded-md bg-subtle p-2">
                     <div className={`text-xl font-bold ${color}`}>{value}</div>
-                    <div className="text-[11px] text-[#777]">{label}</div>
+                    <div className="text-[11px] text-muted">{label}</div>
                   </div>
                 ))}
               </div>
               {data.reputation.average_rating !== null && (
-                <p className="text-xs text-[#6d756e]">Average rating from reviews: <b className="text-[#202923]">{data.reputation.average_rating} / 5</b></p>
+                <p className="text-xs text-muted">Average rating from reviews: <b className="text-foreground">{data.reputation.average_rating} / 5</b></p>
               )}
               {data.reputation.needs_reconnect > 0 && (
                 <p className="rounded-md bg-rose-50 px-2.5 py-2 text-xs text-rose-800">
@@ -406,7 +412,7 @@ function Dashboard() {
                     <span className="truncate text-xs font-medium text-[#384039]">{data.reputation.latest.author_name ?? "Someone"} · {data.reputation.latest.provider}</span>
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${sentimentStyle[data.reputation.latest.sentiment] ?? sentimentStyle.neutral}`}>{data.reputation.latest.sentiment}</span>
                   </div>
-                  <p className="line-clamp-3 text-xs leading-5 text-[#6d756e]">{data.reputation.latest.content}</p>
+                  <p className="line-clamp-3 text-xs leading-5 text-muted">{data.reputation.latest.content}</p>
                   {data.reputation.negative_new > 0 && (
                     <p className="mt-2 text-[11px] font-medium text-rose-700">{data.reputation.negative_new} new negative mention{data.reputation.negative_new === 1 ? "" : "s"} to review</p>
                   )}
@@ -417,7 +423,7 @@ function Dashboard() {
         </Box>
 
         <Box title="Channel scoreboard" href="/campaigns" action="Open campaigns" className="md:col-span-2 xl:col-span-3">
-          <p className="-mt-2 mb-3 text-xs text-[#777]">
+          <p className="-mt-2 mb-3 text-xs text-muted">
             Live first-party numbers counted automatically from tracked links, button clicks, form submissions and UTM-tagged leads.
             {data.campaigns.total > 0 && ` ${data.campaigns.live} live, ${data.campaigns.scheduled} scheduled, ${data.campaigns.ended} ended.`}
           </p>
@@ -426,7 +432,7 @@ function Dashboard() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[700px] text-right text-sm">
-                <thead className="text-xs text-[#777]">
+                <thead className="text-xs text-muted">
                   <tr>
                     <th className="pb-2 text-left font-medium">Channel</th>
                     {["Campaigns", "Visits", "CTA clicks", "Form starts", "Responses", "Leads", "Response rate"].map((h) => <th key={h} className="pb-2 font-medium">{h}</th>)}
@@ -434,7 +440,7 @@ function Dashboard() {
                 </thead>
                 <tbody>
                   {data.channels.map((c) => (
-                    <tr key={c.channel} className="border-t border-[#eee] hover:bg-[#f7f8f8]">
+                    <tr key={c.channel} className="border-t border-[#eee] hover:bg-subtle">
                       <td className="py-2.5 text-left font-medium"><Megaphone size={14} className="mr-2 inline text-[#c7511f]" />{channelNames[c.channel] ?? c.channel}</td>
                       <td>{c.campaigns}</td>
                       <td>{c.visits.toLocaleString()}</td>
@@ -463,8 +469,8 @@ function Dashboard() {
           {data.business.complete ? (
             <div className="space-y-2.5 text-sm">
               <p className="line-clamp-3 text-[#4c564f]">{data.business.description}</p>
-              <p className="text-xs text-[#6d756e]"><Target size={13} className="mr-1.5 inline text-[#1f6f5c]" /><b>Audience:</b> {data.business.audience}</p>
-              {data.business.offerings && <p className="text-xs text-[#6d756e]"><Sparkles size={13} className="mr-1.5 inline text-[#1f6f5c]" /><b>Offers:</b> {data.business.offerings}</p>}
+              <p className="text-xs text-muted"><Target size={13} className="mr-1.5 inline text-link" /><b>Audience:</b> {data.business.audience}</p>
+              {data.business.offerings && <p className="text-xs text-muted"><Sparkles size={13} className="mr-1.5 inline text-link" /><b>Offers:</b> {data.business.offerings}</p>}
             </div>
           ) : (
             <Nothing>Describe what your business does and who it serves. Campaigns and recommendations use this to tailor copy and audiences.</Nothing>
@@ -494,8 +500,8 @@ function Dashboard() {
               <li key={r.id} className="flex items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#14241e] text-xs font-bold text-white">{r.name.charAt(0)}</span>
                 <div className="min-w-0">
-                  <Pop label={<span className="text-sm text-[#1f6f5c] hover:underline">{r.name}</span>}>{r.text || "Rating only"}<br /><i>{r.form}</i></Pop>
-                  <p className="text-[11px] text-[#777]">{new Date(r.at).toLocaleDateString()}</p>
+                  <Pop label={<span className="text-sm text-link hover:underline">{r.name}</span>}>{r.text || "Rating only"}<br /><i>{r.form}</i></Pop>
+                  <p className="text-[11px] text-muted">{new Date(r.at).toLocaleDateString()}</p>
                 </div>
               </li>
             ))}

@@ -15,6 +15,7 @@ import {
   Globe2,
   LayoutDashboard,
   LogOut,
+  Magnet,
   Megaphone,
   MessageSquare,
   Settings2,
@@ -64,7 +65,7 @@ const navigation: NavItem[] = [
   { label: "Website setup", icon: Globe2, href: "/websites" },
   { label: "Website performance", icon: BarChart3, href: "/analytics" },
   { label: "Leads", icon: UserRoundPlus, href: "/leads" },
-  { label: "Lead capture", icon: UserRoundPlus, href: "/widgets" },
+  { label: "Lead capture", icon: Magnet, href: "/widgets" },
   { label: "Campaigns", icon: Megaphone, href: "/campaigns" },
   { label: "Publish", icon: SendHorizontal, href: "/publish" },
   { label: "Content studio", icon: BookOpen, href: "/studio" },
@@ -77,8 +78,8 @@ const navigation: NavItem[] = [
 
 const row =
   "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] transition";
-const idle = "text-[#4f5751] hover:bg-[#faf9f6]";
-const current = "bg-[#edf1ed] font-semibold text-[#29483d]";
+const idle = "text-[#3f424c] hover:bg-[#f4f4f7]";
+const current = "bg-[#edeef2] font-semibold text-[#17181c]";
 
 function Soon() {
   return <span className="ml-auto text-[10px] text-[#a0a29c]">Soon</span>;
@@ -130,18 +131,18 @@ export function AppSidebar() {
     .join("");
 
   return (
-    <aside className="sticky top-0 flex h-screen w-[250px] shrink-0 flex-col border-r border-[#e9e8e2] bg-white">
-      <div className="flex h-[76px] shrink-0 items-center gap-3 border-b border-[#e9e8e2] px-5">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#243b35] text-white">
+    <aside className="sticky top-0 flex h-screen w-[250px] shrink-0 flex-col border-r border-[#e9eaef] bg-[#fbfbfd]">
+      <div className="flex h-[76px] shrink-0 items-center gap-3 border-b border-[#e9eaef] px-5">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#17181c] text-white">
           <Activity size={20} strokeWidth={2.2} />
         </div>
         <div className="min-w-0">
-          <div className="text-[19px] font-semibold tracking-[-0.8px] text-[#202321]">
+          <div className="text-[19px] font-semibold tracking-[-0.8px] text-[#17181c]">
             voquora
           </div>
           <div
             title={workspace?.name}
-            className="truncate text-xs text-[#92958f]"
+            className="truncate text-xs text-[#646875]"
           >
             {workspace?.name ?? "My workspace"}
           </div>
@@ -165,18 +166,18 @@ export function AppSidebar() {
                   type="button"
                   aria-expanded={open}
                   onClick={() => setOpenGroup(open ? null : item.label)}
-                  className={`${row} ${idle} ${active ? "font-semibold text-[#29483d]" : ""}`}
+                  className={`${row} ${idle} ${active ? "font-semibold text-[#17181c]" : ""}`}
                 >
                   {icon}
                   {item.label}
                   <ChevronDown
                     size={15}
-                    className={`ml-auto text-[#92958f] transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+                    className={`ml-auto text-[#646875] transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
                   />
                 </button>
 
                 {open && (
-                  <div className="mt-1 ml-5 space-y-1 border-l border-[#e9e8e2] pl-3">
+                  <div className="mt-1 ml-5 space-y-1 border-l border-[#e9eaef] pl-3">
                     {item.children.map((child) =>
                       child.href ? (
                         <Link
@@ -189,7 +190,7 @@ export function AppSidebar() {
                       ) : (
                         <div
                           key={child.label}
-                          className={`${row} text-[#92958f]`}
+                          className={`${row} text-[#646875]`}
                         >
                           {child.label}
                           <Soon />
@@ -212,7 +213,7 @@ export function AppSidebar() {
               {item.label}
             </Link>
           ) : (
-            <div key={item.label} className={`${row} text-[#92958f]`}>
+            <div key={item.label} className={`${row} text-[#646875]`}>
               {icon}
               {item.label}
               <Soon />
@@ -221,13 +222,13 @@ export function AppSidebar() {
         })}
       </nav>
 
-      <div ref={menuRef} className="relative border-t border-[#e9e8e2] p-3">
+      <div ref={menuRef} className="relative border-t border-[#e9eaef] p-3">
         {menuOpen && (
-          <div className="absolute right-3 bottom-full left-3 mb-2 rounded-xl border border-[#e9e8e2] bg-white p-1 shadow-lg">
-            <p className="truncate px-3 py-2 text-xs text-[#92958f]">
+          <div className="absolute right-3 bottom-full left-3 mb-2 rounded-xl border border-[#e9eaef] bg-[#fbfbfd] p-1 shadow-lg">
+            <p className="truncate px-3 py-2 text-xs text-[#646875]">
               {user?.email}
             </p>
-            <div className={`${row} text-[#92958f]`}>
+            <div className={`${row} text-[#646875]`}>
               <CircleHelp size={16} />
               Help & support
               <Soon />
@@ -243,20 +244,20 @@ export function AppSidebar() {
           type="button"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen(!menuOpen)}
-          className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-[#faf9f6]"
+          className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-[#f4f4f7]"
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e9e6dd] text-xs font-semibold text-[#514b3f]">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#edeef2] text-xs font-semibold text-[#17181c]">
             {initials}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium text-[#202321]">
+            <span className="block truncate text-sm font-medium text-[#17181c]">
               {user?.full_name}
             </span>
-            <span className="block truncate text-xs text-[#92958f] capitalize">
+            <span className="block truncate text-xs text-[#646875] capitalize">
               {workspace?.role}
             </span>
           </span>
-          <ChevronsUpDown size={15} className="text-[#92958f]" />
+          <ChevronsUpDown size={15} className="text-[#646875]" />
         </button>
       </div>
     </aside>

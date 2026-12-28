@@ -16,17 +16,31 @@
 .app { display: grid; justify-items: center; gap: 10px; font-size: 13px; text-align: center; }
 .app span { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 16px; background: #fff; box-shadow: 0 6px 18px rgb(23 24 28 / .1); transition: transform .2s; }
 .app:hover span { transform: translateY(-6px) rotate(-4deg); }
-.step { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; align-items: center; min-height: 75vh; padding: 70px max(20px, calc(50% - 500px)); }
+.step { display: grid; grid-template-columns: 2fr 3fr; gap: 60px; align-items: center; min-height: 75vh; padding: 70px max(20px, calc(50% - 500px)); }
 .step:nth-of-type(odd) { background: #f3f6fb; }
+.step:nth-of-type(odd) { grid-template-columns: 3fr 2fr; }
 .step:nth-of-type(odd) > div { order: 2; }
 .step h2, .end h2 { font-size: clamp(30px, 4vw, 48px); letter-spacing: -.035em; line-height: 1.1; font-weight: 700; }
 .step > div p { margin-top: 18px; font-size: 18px; color: #646875; max-width: 420px; }
 .shot { display: grid; gap: 18px; padding: 30px; border-radius: 14px; background: #fff; border: 1px solid #e9eaef; box-shadow: 0 30px 60px rgb(23 24 28 / .13); transform: rotate(1.5deg); }
-.stars { display: flex; gap: 8px; color: #ffb300; }
-.field { padding: 14px; border: 1px solid #e9eaef; border-radius: 8px; }
+.screen { display: block; width: 100%; height: auto; }
+.stage { padding: 36px 28px; border-radius: 28px; background: linear-gradient(135deg, #cfeee3, #dbe6ff 55%, #ffeaa8); perspective: 1200px; }
+.frame { overflow: hidden; border-radius: 12px; background: #fff; box-shadow: 0 35px 60px -15px rgb(23 24 28 / .35); transform: rotateY(-7deg) rotateX(3deg); transition: transform .5s; }
+.stage:hover .frame { transform: none; }
+.chrome { display: flex; align-items: center; gap: 6px; padding: 10px 14px; background: #17181c; color: #b9bdc9; font-size: 12px; }
+.chrome i { width: 10px; height: 10px; border-radius: 50%; background: #ff6b5f; }
+.chrome i:nth-child(2) { background: #ffc928; }
+.chrome i:nth-child(3) { background: #35c46a; }
+.chrome span { margin-left: 10px; }
+.showcase { max-width: 1040px; margin: 0 auto; padding: 0 20px 90px; text-align: center; }
+.showcase small { display: block; margin-top: 12px; color: #646875; }
+.dash { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 24px; text-align: left; font-size: 13px; color: #646875; }
+.dash p { padding: 14px; border: 1px solid #e9eaef; border-radius: 8px; }
+.dash b { display: block; font-size: 28px; color: #17181c; }
+.dash table { grid-column: 1 / -1; width: 100%; border-collapse: collapse; }
+.dash th, .dash td { padding: 10px; border-bottom: 1px solid #e9eaef; text-align: right; }
+.dash th:first-child, .dash td:first-child { text-align: left; }
 .row { display: flex; align-items: center; gap: 12px; color: #646875; font-size: 14px; }
-.bar { display: grid; gap: 6px; font-size: 14px; }
-.bar i { height: 12px; border-radius: 6px; background: #2563c9; }
 .quote { background: #ffd84d; transform: rotate(-2deg); }
 .quote p { font-size: 34px; line-height: 1.2; font-weight: 700; }
 .quote .row { color: #17181c; }
@@ -66,16 +80,20 @@
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .shot, .app { animation: rise both linear; animation-timeline: view(); animation-range: entry 0% entry 80%; }
+    .shot, .stage, .app { animation: rise both linear; animation-timeline: view(); animation-range: entry 0% entry 80%; }
   }
 }
 @keyframes rise { from { opacity: 0; translate: 0 50px; } }
 
 @media (max-width: 760px) {
+  .stage { padding: 14px; border-radius: 16px; }
+  .frame { transform: none; }
+  .dash { grid-template-columns: 1fr 1fr; padding: 12px; }
+  .dash th, .dash td { padding: 8px 4px; }
   .nav nav a[href^="#"] { display: none; }
   .nav nav { gap: 14px; }
   .apps { grid-template-columns: repeat(3, 1fr); }
-  .step { grid-template-columns: 1fr; min-height: 0; gap: 36px; }
+  .step, .step:nth-of-type(odd) { grid-template-columns: 1fr; min-height: 0; gap: 36px; }
   .step:nth-of-type(odd) > div { order: 0; }
   .places { grid-template-columns: 1fr; }
   .footer { grid-template-columns: 1fr 1fr; }

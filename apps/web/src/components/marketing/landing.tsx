@@ -1,5 +1,6 @@
+import Image from "next/image";
 import Link from "next/link";
-import { BarChart3, BookOpen, CalendarClock, Check, Coffee, Dumbbell, GraduationCap, Hotel, ShoppingBag, Stethoscope, Bot, ClipboardList, Inbox, Lightbulb, Magnet, Megaphone, MessageCircleQuestion, QrCode, SendHorizontal, Star, Workflow } from "lucide-react";
+import { BarChart3, BookOpen, CalendarClock, Check, Coffee, Dumbbell, GraduationCap, Hotel, ShoppingBag, Stethoscope, ClipboardList, Inbox, Lightbulb, Magnet, Megaphone, MessageCircleQuestion, SendHorizontal, Star, Workflow } from "lucide-react";
 import s from "./landing.module.css";
 
 const apps = [
@@ -48,26 +49,46 @@ const footer = [
   ["Help", [["Questions", "#faq"], ["Back to top", "#top"]]],
 ] as const;
 
-function FormShot() {
+function Screen({ name, width, height, alt }: { name: string; width: number; height: number; alt: string }) {
   return (
-    <div className={s.shot}>
-      <b>How was your visit?</b>
-      <div className={s.stars}>{[1, 2, 3, 4, 5].map((n) => <Star key={n} size={30} fill={n < 5 ? "currentColor" : "none"} />)}</div>
-      <p className={s.field}>The staff were lovely, but I waited 25 minutes.</p>
-      <span className={s.row}><QrCode size={44} /> Share by link or QR code</span>
+    <Frame title="Voquora">
+      <Image className={s.screen} src={`/landing/${name}.png`} width={width} height={height} alt={alt} sizes="(max-width: 760px) 100vw, 640px" />
+    </Frame>
+  );
+}
+
+const FormShot = () => <Screen name="form" width={1050} height={565} alt="Voquora form builder with a rating question" />;
+const InsightShot = () => <Screen name="ask" width={1065} height={290} alt="Ask Voquora with suggested questions about customer feedback" />;
+const CampaignShot = () => <Screen name="campaign" width={1095} height={540} alt="Voquora campaign studio, choosing an objective" />;
+
+function Frame({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className={s.stage}>
+      <div className={s.frame}>
+        <div className={s.chrome}><i /><i /><i /><span>{title}</span></div>
+        {children}
+      </div>
     </div>
   );
 }
 
-function InsightShot() {
+function Dashboard() {
   return (
-    <div className={s.shot}>
-      <b>What people keep mentioning</b>
-      {[["Waiting time", 82], ["Friendly staff", 64], ["Parking", 31]].map(([label, width]) => (
-        <div key={label} className={s.bar}><span>{label}</span><i style={{ width: `${width}%` }} /></div>
-      ))}
-      <span className={s.row}><Bot size={28} /> “Why are ratings lower on Fridays?”</span>
-    </div>
+    <Frame title="Voquora · Overview (sample data)">
+      <div className={s.dash}>
+        {[["Website sessions", "1,284"], ["Campaign visits", "342"], ["Leads received", "57"], ["Leads converted", "18"]].map(([label, value]) => (
+          <p key={label}>{label}<b>{value}</b></p>
+        ))}
+        <table>
+          <thead><tr><th>Channel</th><th>Visits</th><th>Responses</th><th>Leads</th></tr></thead>
+          <tbody>
+            {[["WhatsApp", 128, 41, 22], ["Instagram", 96, 23, 14], ["Poster & QR", 71, 38, 12], ["Facebook", 47, 11, 9]].map((row) => (
+              <tr key={row[0]}>{row.map((cell, i) => <td key={i}>{cell}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Frame>
   );
 }
 
@@ -85,6 +106,7 @@ const steps = [
   { id: "collect", title: "Ask while it’s fresh", text: "Build a form, share it as a link or QR code, and watch the answers arrive in one place.", Shot: FormShot },
   { id: "understand", title: "See what keeps coming up", text: "Group feedback into themes, spot complaints and ask questions about your own data in plain words.", Shot: InsightShot },
   { id: "share", title: "Turn praise into posts", text: "Pick a customer quote, design it in the content studio and send it to your publishing queue.", Shot: ShareShot },
+  { id: "campaigns", title: "Plan a campaign step by step", text: "Start with the big idea, explore concepts, make the design yours and choose where it goes.", Shot: CampaignShot },
 ];
 
 export default function Landing() {
@@ -115,6 +137,11 @@ export default function Landing() {
         <Link href="/register" className={s.button}>Create your workspace</Link>
       </section>
 
+      <section className={s.showcase} aria-label="Dashboard preview">
+        <Dashboard />
+        <small>Dashboard shown with sample data.</small>
+      </section>
+
       <section id="apps" className={s.apps} aria-label="What’s inside">
         {apps.map(([name, Icon, color]) => (
           <div key={name} className={s.app}>
@@ -130,7 +157,7 @@ export default function Landing() {
             <h2>{title}</h2>
             <p>{text}</p>
           </div>
-          <figure aria-label={`Example: ${title}`}><Shot /></figure>
+          <figure><Shot /></figure>
         </section>
       ))}
 

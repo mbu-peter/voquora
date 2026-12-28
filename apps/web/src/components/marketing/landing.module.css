@@ -34,6 +34,36 @@
 .end p { margin: 16px 0 28px; color: #646875; }
 .footer { padding: 30px; text-align: center; font-size: 13px; color: #646875; border-top: 1px solid #e9eaef; }
 
+.block { max-width: 1040px; margin: auto; padding: 90px 20px; }
+.block h2 { text-align: center; line-height: 1.1; letter-spacing: -.035em; font-size: clamp(30px, 4vw, 48px); font-weight: 700; margin-bottom: 50px; }
+.places { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px 40px; }
+.places svg { color: #0f6b57; }
+.places h3 { margin: 16px 0 8px; font-size: 20px; font-weight: 650; }
+.places p, .faq p { color: #646875; }
+.faq { max-width: 860px; }
+.faq details { border-bottom: 1px solid #e9eaef; padding: 26px 0; }
+.faq summary { cursor: pointer; font-size: 18px; font-weight: 600; }
+.faq p { margin-top: 14px; }
+.end { background: #0f6b57; color: #fff; padding: 110px 20px; }
+.end p { color: #d5ebe4; font-size: 18px; }
+.end .button { background: #ffd84d; color: #17181c; }
+
+.footer { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 40px; padding: 90px max(24px, calc(50% - 520px)) 40px; background: #17181c; color: #fff; }
+.footer strong { font-size: 24px; letter-spacing: -.04em; }
+.footer p { margin-top: 12px; max-width: 300px; color: #b9bdc9; }
+.footer nav { display: grid; align-content: start; gap: 14px; }
+.footer h3 { font-weight: 650; }
+.footer a { color: #b9bdc9; }
+.footer a:hover { color: #fff; }
+.footer small { grid-column: 1 / -1; margin-top: 40px; padding-top: 24px; border-top: 1px solid #343640; color: #b9bdc9; }
+
+.places ul { margin-top: 14px; display: grid; gap: 8px; font-size: 14px; }
+.places li { display: flex; gap: 8px; align-items: center; }
+.places li svg { flex: none; }
+.digest { display: flex; gap: 32px; justify-content: center; align-items: center; padding: 70px 20px; background: #ffd84d; }
+.digest h2 { font-size: clamp(24px, 3vw, 34px); font-weight: 700; letter-spacing: -.03em; }
+.digest div { max-width: 620px; }
+
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .shot, .app { animation: rise both linear; animation-timeline: view(); animation-range: entry 0% entry 80%; }
@@ -47,4 +77,8 @@
   .apps { grid-template-columns: repeat(3, 1fr); }
   .step { grid-template-columns: 1fr; min-height: 0; gap: 36px; }
   .step:nth-of-type(odd) > div { order: 0; }
+  .places { grid-template-columns: 1fr; }
+  .footer { grid-template-columns: 1fr 1fr; }
+  .footer > div { grid-column: 1 / -1; }
+  .digest { flex-direction: column; text-align: center; }
 }

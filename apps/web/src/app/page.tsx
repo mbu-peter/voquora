@@ -2,11 +2,10 @@
 
 import { ReactNode, useEffect, useState } from "react";
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { AlertTriangle, Building2, Folder, Globe, LucideIcon, Megaphone, MessageSquare, MousePointerClick, Plus, Search, Send, Share2, UserCheck, UserPlus, Users, FileText, Magnet, Lightbulb, BarChart3, Inbox } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { listProjects, Project } from "@/lib/projects";
-import { AiInsightsPanel } from "@/components/analytics/ai-insights";
 import ProtectedRoute from "@/components/auth/protected-route";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
@@ -49,11 +48,21 @@ interface Summary {
 const day = (value: string) => new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
 
-function Panel({ title, href, link, children }: { title: string; href?: string; link?: string; children: ReactNode }) {
+// Quick look on mouse hover or keyboard focus. Clicking the item still opens its page.
+function Peek({ children, preview, className = "" }: { children: ReactNode; preview: ReactNode; className?: string }) {
+  return (
+    <span className={`group/peek relative block ${className}`}>
+      {children}
+      <span role="tooltip" className="pointer-events-none invisible absolute top-full left-0 z-20 mt-1 hidden w-72 md:block max-w-[75vw] rounded-lg border border-line bg-white p-3 text-left text-xs leading-5 font-normal break-words whitespace-normal text-muted opacity-0 shadow-xl transition-[opacity,visibility] group-focus-within/peek:visible group-focus-within/peek:opacity-100 group-hover/peek:visible group-hover/peek:opacity-100 group-hover/peek:delay-300">{preview}</span>
+    </span>
+  );
+}
+
+function Panel({ title, icon: Icon, href, link, children }: { title: string; icon: LucideIcon; href?: string; link?: string; children: ReactNode }) {
   return (
     <section className="min-w-0 rounded-lg border border-line bg-white">
       <div className="flex items-baseline justify-between gap-3 border-b border-line px-4 py-3">
-        <h2 className="text-sm font-semibold">{title}</h2>
+        <h2 className="flex items-center gap-2 text-sm font-semibold"><Icon size={16} className="text-muted" />{title}</h2>
         {href && <Link href={href} className="shrink-0 text-xs font-medium text-link hover:underline">{link}</Link>}
       </div>
       {children}
@@ -61,12 +70,14 @@ function Panel({ title, href, link, children }: { title: string; href?: string; 
   );
 }
 
-function Row({ kind, color, title, detail, href, action }: { kind: string; color: string; title: string; detail: string; href: string; action: string }) {
+function Row({ icon: Icon, color, title, detail, preview, href, action }: { icon: LucideIcon; color: string; title: string; detail: string; preview: ReactNode; href: string; action: string }) {
   const style = "shrink-0 rounded-md border border-line px-3 py-1.5 text-xs font-medium hover:border-foreground";
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3 last:border-0 hover:bg-subtle">
-      <span className={`w-16 text-xs font-semibold ${color}`}>{kind}</span>
-      <span className="min-w-[180px] flex-1"><span className="block text-sm font-medium">{title}</span><span className="line-clamp-1 text-xs text-muted">{detail}</span></span>
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${color}`}><Icon size={16} /></span>
+      <Peek preview={preview} className="min-w-[180px] flex-1">
+        <span tabIndex={0} className="block cursor-default"><span className="block text-sm font-medium">{title}</span><span className="line-clamp-1 text-xs text-muted">{detail}</span></span>
+      </Peek>
       {href.startsWith("mailto:") ? <a href={href} className={style}>{action}</a> : <Link href={href} className={style}>{action}</Link>}
     </li>
   );
@@ -147,18 +158,18 @@ function Dashboard() {
   const setup = data.actions.filter((action) => action.tone === "setup" || action.tone === "opportunity");
   const problems = data.actions.filter((action) => (action.tone === "urgent" || action.tone === "attention") && !(waiting.length && action.href.startsWith("/leads")));
   const nothing = !waiting.length && !data.attention.length && !problems.length;
-  const create = [["Campaign", "/campaigns"], ["Social post", "/publish"], ["Survey or form", "/forms"], ["Lead capture widget", "/widgets"]];
+  const create = [["Campaign", "/campaigns", Megaphone], ["Social post", "/publish", Send], ["Survey or form", "/forms", FileText], ["Lead capture widget", "/widgets", Magnet]] as const;
   const connections = [
-    { name: "Social accounts", state: reputation.needs_reconnect ? `${reputation.needs_reconnect} to reconnect` : reputation.sources ? `${reputation.sources} connected` : "Not connected", ok: reputation.sources > 0 && !reputation.needs_reconnect, href: "/reputation" },
-    { name: "Website tracking", state: website.websites ? count(website.websites, "website") : "Not set up", ok: website.websites > 0, href: "/websites" },
-    { name: "Business profile", state: data.business.complete ? "Complete" : "Incomplete", ok: data.business.complete, href: "/settings" },
+    { name: "Social accounts", state: reputation.needs_reconnect ? `${reputation.needs_reconnect} to reconnect` : reputation.sources ? `${reputation.sources} connected` : "Not connected", ok: reputation.sources > 0 && !reputation.needs_reconnect, href: "/reputation", icon: Share2 },
+    { name: "Website tracking", state: website.websites ? count(website.websites, "website") : "Not set up", ok: website.websites > 0, href: "/websites", icon: Globe },
+    { name: "Business profile", state: data.business.complete ? "Complete" : "Incomplete", ok: data.business.complete, href: "/settings", icon: Building2 },
   ];
   const results = [
-    ["Website sessions, 30 days", website.sessions, "/analytics"],
-    ["Visits from campaigns", campaigns.visits, "/campaigns"],
-    ["Leads received", leads.total, "/leads"],
-    ["Leads converted", leads.converted, "/leads"],
-  ] as const;
+    { label: "Website sessions, 30 days", value: website.sessions, href: "/analytics", icon: Globe, preview: `${count(website.page_views, "page view")}, ${website.bounce_rate}% bounce rate, ${count(website.leads, "website lead")}.` },
+    { label: "Visits from campaigns", value: campaigns.visits, href: "/campaigns", icon: MousePointerClick, preview: `${campaigns.live} live, ${campaigns.scheduled} scheduled, ${campaigns.ended} ended. ${count(campaigns.cta_clicks, "button click")}.` },
+    { label: "Leads received", value: leads.total, href: "/leads", icon: Users, preview: `${leads.new} new, ${leads.contacted} contacted, ${leads.qualified} qualified.` },
+    { label: "Leads converted", value: leads.converted, href: "/leads", icon: UserCheck, preview: leads.total ? `${Math.round((100 * leads.converted) / leads.total)}% of the leads counted here.` : "No leads yet." },
+  ];
 
   return (
     <div className="min-h-[calc(100vh-76px)] px-4 py-6 sm:px-6">
@@ -178,37 +189,39 @@ function Dashboard() {
             <input name="q" aria-label="Search customer feedback" placeholder="Search feedback" maxLength={100} className="min-w-0 flex-1 py-2 text-sm outline-none" />
           </form>
           <details className="relative">
-            <summary className="cursor-pointer list-none rounded-md bg-foreground px-4 py-2 text-sm font-medium text-white">Create</summary>
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-white"><Plus size={15} />Create</summary>
             <ul className="absolute right-0 z-10 mt-1 w-52 rounded-lg border border-line bg-white p-1 shadow-lg">
-              {create.map(([label, href]) => <li key={href}><Link href={href} className="block rounded-md px-3 py-2 text-sm hover:bg-subtle">{label}</Link></li>)}
+              {create.map(([label, href, Icon]) => <li key={href}><Link href={href} className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-subtle"><Icon size={15} className="text-muted" />{label}</Link></li>)}
             </ul>
           </details>
         </div>
 
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0 space-y-5">
-            <Panel title="Waiting on you" href="/leads" link="All leads">
+            <Panel title="Waiting on you" icon={Inbox} href="/leads" link="All leads">
               {nothing ? <p className="px-4 py-10 text-center text-sm text-muted">You’re caught up. New leads and unhappy feedback appear here.</p> : (
                 <ul>
-                  {waiting.slice(0, 5).map((lead) => <Row key={`l${lead.id}`} kind="Lead" color="text-link" title={lead.name} detail={`${lead.utm_source ? `Came from ${lead.utm_source}` : "Came directly"} on ${day(lead.created_at)}`} href={lead.email ? `mailto:${lead.email}` : "/leads"} action={lead.email ? "Email" : "Open"} />)}
-                  {data.attention.slice(0, 3).map((r) => <Row key={`r${r.id}`} kind="Feedback" color="text-rose-700" title={`${r.name}${r.score ? `, rated ${r.score}` : ""}`} detail={r.text || r.form} href="/responses" action="Read" />)}
-                  {problems.map((a) => <Row key={a.title} kind="Alert" color="text-amber-700" title={a.title} detail={a.detail} href={a.href} action={a.action_label} />)}
+                  {waiting.slice(0, 5).map((lead) => <Row key={`l${lead.id}`} icon={UserPlus} color="bg-blue-50 text-blue-700" preview={<><b className="block text-foreground">{lead.name}</b>{lead.email || "No email given"}<br />Source: {lead.utm_source || "direct"}{lead.utm_campaign ? <><br />Campaign: {lead.utm_campaign}</> : null}<br />Received {day(lead.created_at)}</>} title={lead.name} detail={`${lead.utm_source ? `Came from ${lead.utm_source}` : "Came directly"} on ${day(lead.created_at)}`} href={lead.email ? `mailto:${lead.email}` : "/leads"} action={lead.email ? "Email" : "Open"} />)}
+                  {data.attention.slice(0, 3).map((r) => <Row key={`r${r.id}`} icon={MessageSquare} color="bg-rose-50 text-rose-700" preview={<><b className="block text-foreground">{r.name} on {r.form}</b>{r.text || "Rating only, no comment."}</>} title={`${r.name}${r.score ? `, rated ${r.score}` : ""}`} detail={r.text || r.form} href="/responses" action="Read" />)}
+                  {problems.map((a) => <Row key={a.title} icon={AlertTriangle} color="bg-amber-50 text-amber-700" preview={<><b className="block text-foreground">{a.title}</b>{a.detail}</>} title={a.title} detail={a.detail} href={a.href} action={a.action_label} />)}
                 </ul>
               )}
               {leads.new > Math.min(5, waiting.length) && <Link href="/leads" className="block border-t border-line px-4 py-2.5 text-xs font-medium text-link hover:bg-subtle">{count(leads.new - Math.min(5, waiting.length), "more new lead")} in Leads</Link>}
             </Panel>
 
-            <Panel title="Results" href="/insights" link="Full insights">
+            <Panel title="Results" icon={BarChart3} href="/insights" link="Full insights">
               <dl className="grid grid-cols-2 md:grid-cols-4">
-                {results.map(([label, value, href]) => (
-                  <Link key={label} href={href} className="px-4 py-3 hover:bg-subtle"><dt className="text-xs text-muted">{label}</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{value.toLocaleString()}</dd></Link>
+                {results.map(({ label, value, href, icon: Icon, preview }) => (
+                  <Peek key={label} preview={preview}>
+                    <Link href={href} className="block h-full px-4 py-3 hover:bg-subtle"><dt className="flex items-center gap-1.5 text-xs text-muted"><Icon size={14} />{label}</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{value.toLocaleString()}</dd></Link>
+                  </Peek>
                 ))}
               </dl>
               {data.channels.length > 0 && (
-                <div className="overflow-x-auto border-t border-line">
-                  <table className="w-full min-w-[460px] text-right text-sm tabular-nums">
+                <div className="border-t border-line">
+                  <table className="w-full text-right text-sm tabular-nums">
                     <thead className="text-xs text-muted"><tr><th className="px-4 py-2 text-left font-medium">Campaign channel</th><th className="px-4 py-2 font-medium">Visits</th><th className="px-4 py-2 font-medium">Responses</th><th className="px-4 py-2 font-medium">Leads</th></tr></thead>
-                    <tbody>{data.channels.map((c) => <tr key={c.channel} className="border-t border-line"><td className="px-4 py-2 text-left">{channelNames[c.channel] ?? c.channel}</td><td className="px-4 py-2">{c.visits.toLocaleString()}</td><td className="px-4 py-2">{c.responses.toLocaleString()}</td><td className="px-4 py-2">{c.leads.toLocaleString()}</td></tr>)}</tbody>
+                    <tbody>{data.channels.map((c) => <tr key={c.channel} className="border-t border-line"><td className="px-4 py-2 text-left"><Peek preview={`${count(c.campaigns, "campaign")}, ${count(c.cta_clicks, "button click")}, ${count(c.form_starts, "form start")}, ${c.response_rate}% response rate.`} className="w-fit"><Link href="/campaigns" className="flex items-center gap-2 hover:text-link"><Send size={13} className="text-muted" />{channelNames[c.channel] ?? c.channel}</Link></Peek></td><td className="px-4 py-2">{c.visits.toLocaleString()}</td><td className="px-4 py-2">{c.responses.toLocaleString()}</td><td className="px-4 py-2">{c.leads.toLocaleString()}</td></tr>)}</tbody>
                   </table>
                 </div>
               )}
@@ -216,22 +229,21 @@ function Dashboard() {
           </div>
 
           <div className="space-y-5">
-            <Panel title="Projects" href="/projects" link="Manage">
+            <Panel title="Projects" icon={Folder} href="/projects" link="Manage">
               {projects.length === 0 ? <p className="px-4 py-4 text-sm text-muted">No projects yet. <Link href="/projects" className="text-link">Create one</Link>.</p> : (
-                <ul>{projects.slice(0, 5).map((p) => <li key={p.id}><Link href="/projects" className="block truncate border-b border-line px-4 py-2.5 text-sm last:border-0 hover:bg-subtle">{p.name}</Link></li>)}</ul>
+                <ul>{projects.slice(0, 5).map((p) => <li key={p.id} className="border-b border-line last:border-0"><Peek preview={p.description || "No description yet."}><Link href="/projects" className="flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-subtle"><Folder size={15} className="shrink-0 text-muted" /><span className="truncate">{p.name}</span></Link></Peek></li>)}</ul>
               )}
             </Panel>
-            <Panel title="Account setup" href="/settings" link="Settings">
-              <ul>{connections.map((c) => <li key={c.name}><Link href={c.href} className="flex justify-between gap-3 border-b border-line px-4 py-2.5 text-sm last:border-0 hover:bg-subtle"><span>{c.name}</span><span className={c.ok ? "text-muted" : "font-medium text-amber-700"}>{c.state}</span></Link></li>)}</ul>
+            <Panel title="Account setup" icon={Building2} href="/settings" link="Settings">
+              <ul>{connections.map((c) => <li key={c.name}><Link href={c.href} className="flex justify-between gap-3 border-b border-line px-4 py-2.5 text-sm last:border-0 hover:bg-subtle"><span className="flex items-center gap-2"><c.icon size={15} className="text-muted" />{c.name}</span><span className={c.ok ? "text-muted" : "font-medium text-amber-700"}>{c.state}</span></Link></li>)}</ul>
             </Panel>
             {setup.length > 0 && (
-              <Panel title="Suggested next">
+              <Panel title="Suggested next" icon={Lightbulb}>
                 <ul>{setup.slice(0, 3).map((a) => <li key={a.title}><Link href={a.href} className="block border-b border-line px-4 py-2.5 last:border-0 hover:bg-subtle"><span className="block text-sm font-medium">{a.title}</span><span className="text-xs text-link">{a.action_label}</span></Link></li>)}</ul>
               </Panel>
             )}
           </div>
         </div>
-        <AiInsightsPanel days={30} />
       </div>
     </div>
   );

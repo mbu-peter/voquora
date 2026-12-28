@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
-import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { AlertTriangle, ArrowRight, Clock, Lightbulb, ListChecks, MapPin, Printer, Smile, ThumbsUp, TrendingDown, TrendingUp } from "lucide-react";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import "flag-icons/css/flag-icons.min.css";
 
 import { AiInsightsPanel } from "@/components/analytics/ai-insights";
 import ProtectedRoute from "@/components/auth/protected-route";
@@ -46,28 +47,8 @@ interface Data {
   worth_looking_into: WorthLookingIntoItem[];
 }
 
-const card = "rounded-3xl border border-[#e5e6df] bg-white p-6";
-const colors = ["#29483d", "#d99a3d", "#be4b49", "#6b8f7f", "#b7bfb6"];
 const percent = (part: number, whole: number) => (whole ? Math.min(100, Math.round((100 * part) / whole)) : 0);
 const day = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-
-const noteTone: Record<WorthLookingIntoItem["tone"], { chip: string; label: string }> = {
-  urgent: { chip: "bg-rose-50 text-rose-800", label: "Urgent" },
-  attention: { chip: "bg-amber-50 text-amber-800", label: "Look into" },
-  opportunity: { chip: "bg-sky-50 text-sky-800", label: "Opportunity" },
-  good: { chip: "bg-emerald-50 text-emerald-800", label: "Working well" },
-};
-
-function Title({ children, hint }: { children: string; hint: string }) {
-  return (
-    <div className="mb-4">
-      <h2 className="font-serif text-xl text-[#202923]">{children}</h2>
-      <p className="text-xs text-[#8a8f89]">{hint}</p>
-    </div>
-  );
-}
-
-const Empty = () => <p className="py-10 text-center text-sm text-[#8a8f89]">Nothing to show yet.</p>;
 
 const names: [string, string][] = [["instagram", "Instagram"], ["facebook", "Facebook"], ["wa.me", "WhatsApp"], ["whatsapp", "WhatsApp"], ["linkedin", "LinkedIn"], ["t.co", "X"], ["google", "Google"]];
 
@@ -96,45 +77,6 @@ function placeLabel(row: LocationRow) {
   return [row.city, country].filter(Boolean).join(", ") || "Unknown location";
 }
 
-function Donut({ rows }: { rows: [string, number][] }) {
-  const total = rows.reduce((sum, [, n]) => sum + n, 0);
-  if (!total) return <Empty />;
-
-  return (
-    <div className="flex items-center gap-5">
-      <div className="h-40 w-40 shrink-0">
-        <ResponsiveContainer>
-          <PieChart>
-            <Pie data={rows.map(([name, value]) => ({ name, value }))} dataKey="value" innerRadius={48} outerRadius={74} paddingAngle={3} stroke="none">
-              {rows.map(([name], i) => <Cell key={name} fill={colors[i % colors.length]} />)}
-            </Pie>
-            <Tooltip />
-          </PieChart>
-        </ResponsiveContainer>
-      </div>
-      <ul className="min-w-0 flex-1 space-y-2 text-sm">
-        {rows.map(([name, n], i) => (
-          <li key={name} className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colors[i % colors.length] }} />
-            <span className="truncate">{friendly(name)}</span>
-            <b className="ml-auto">{percent(n, total)}%</b>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function Metric({ label, value, detail }: { label: string; value: string | number; detail: string }) {
-  return (
-    <div className={`${card} !p-5`}>
-      <p className="text-xs font-medium text-[#7b857c]">{label}</p>
-      <p className="mt-2 font-serif text-3xl text-[#202923]">{value}</p>
-      <p className="mt-1.5 text-[11px] leading-4 text-[#8a8f89]">{detail}</p>
-    </div>
-  );
-}
-
 function trend(current: number, previous: number, noun: string) {
   if (!previous) return current ? `No ${noun} in the previous period` : "";
   const change = current - previous;
@@ -142,67 +84,123 @@ function trend(current: number, previous: number, noun: string) {
   return `${Math.abs(change)} ${change > 0 ? "more" : "fewer"} than the previous period`;
 }
 
-function LocationBars({
-  rows,
-  total,
-  unit,
-}: {
-  rows: { label: string; value: number }[];
-  total: number;
-  unit: string;
-}) {
-  const max = Math.max(1, ...rows.map((row) => row.value));
+const tones = {
+  urgent: [AlertTriangle, "border-l-rose-600", "text-rose-700", "Do this first"],
+  attention: [AlertTriangle, "border-l-amber-500", "text-amber-700", "Look into"],
+  opportunity: [Lightbulb, "border-l-blue-600", "text-blue-700", "Opportunity"],
+  good: [ThumbsUp, "border-l-emerald-600", "text-emerald-700", "Keep doing"],
+} as const;
+const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const slots = ["midnight to 4am", "4am to 8am", "8am to noon", "noon to 4pm", "4pm to 8pm", "8pm to midnight"];
+const questions = [["do", "What to do", ListChecks], ["interest", "Is interest growing?", TrendingUp], ["happy", "Are customers happy?", Smile], ["time", "When do they respond?", Clock], ["where", "Where are they?", MapPin]] as const;
+
+function Question({ id, title, answer, children }: { id: string; title: string; answer: string; children: ReactNode }) {
   return (
-    <div className="space-y-3">
-      {rows.map((row) => (
-        <div key={row.label}>
-          <div className="mb-1 flex items-center justify-between gap-3 text-xs">
-            <span className="truncate font-medium text-[#344239]">{row.label}</span>
-            <span className="shrink-0 tabular-nums text-[#7b857c]">
-              {row.value} {unit}{row.value === 1 ? "" : "s"} · {percent(row.value, total)}%
-            </span>
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-[#eef0ea]">
-            <div className="h-full rounded-full bg-[#29483d]" style={{ width: `${Math.max(4, (100 * row.value) / max)}%` }} />
-          </div>
-        </div>
-      ))}
-    </div>
+    <section id={id} className="scroll-mt-4 border-b border-line py-8 last:border-0 print:break-inside-avoid">
+      <p className="text-sm text-muted">{title}</p>
+      <h2 className="mt-1 mb-5 text-xl font-semibold tracking-tight">{answer}</h2>
+      {children}
+    </section>
   );
 }
 
-function headline(d: Data) {
-  if (!d.replies && !d.leads) return "No leads or replies in this period yet. Share your website or a form link to start learning from customers.";
-  const parts: string[] = [];
-  if (d.leads) parts.push(`captured ${d.leads} lead${d.leads === 1 ? "" : "s"}`);
-  if (d.replies) parts.push(`received ${d.replies} repl${d.replies === 1 ? "y" : "ies"}`);
-  const change = d.replies - d.previous_replies;
-  const changeText = !d.previous_replies || !d.replies
-    ? ""
-    : change === 0
-      ? ", about the same as the period before"
-      : `, ${Math.abs(change)} ${change > 0 ? "more" : "fewer"} replies than the period before`;
-  return `You ${parts.join(" and ")}${changeText}.`;
+function Bars({ rows, empty }: { rows: { label: string; value: number; flag?: string; color?: string }[]; empty: string }) {
+  const total = rows.reduce((n, r) => n + r.value, 0);
+  if (!total) return <p className="text-sm text-muted">{empty}</p>;
+  return (
+    <ul className="space-y-3">
+      {rows.map((row) => (
+        <li key={row.label} title={`${row.value.toLocaleString()} of ${total.toLocaleString()}`} className="text-sm">
+          <span className="flex items-center justify-between gap-3"><span className="truncate">{row.flag && <span className={`fi fi-${row.flag} mr-2 rounded-sm`} aria-hidden="true" />}{row.label}</span><span className="shrink-0 tabular-nums text-muted">{percent(row.value, total)}%</span></span>
+          <span className="mt-1 block h-2 rounded-full bg-subtle"><span className="block h-2 rounded-full" style={{ width: `${percent(row.value, total)}%`, background: row.color ?? "#2563eb" }} /></span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
-function Heatmap({ heat }: { heat: number[][] }) {
-  const peak = Math.max(1, ...heat.flat());
+const flagOf = (country: string) => (/^[A-Z]{2}$/.test(country) ? country.toLowerCase() : undefined);
+const pairs = (rows: [string, number][]) => rows.map(([name, value]) => ({ label: friendly(name), value }));
+
+function Briefing({ data, days }: { data: Data; days: number }) {
+  const change = data.replies - data.previous_replies;
+  const growth = !data.replies && !data.leads ? "Not enough activity yet to tell."
+    : data.previous_replies ? (change > 0 ? `Yes. ${change} more replies than the ${days} days before.` : change < 0 ? `No. ${-change} fewer replies than the ${days} days before.` : "It’s holding steady.")
+    : `${data.leads} leads and ${data.replies} replies in the last ${days} days.`;
+  const mood = data.happiness === null ? "No ratings yet." : `${data.happiness >= 75 ? "Mostly, yes" : data.happiness >= 50 ? "It’s mixed" : "Not enough of them"}: ${data.happiness}% satisfaction from ${data.ratings} rating${data.ratings === 1 ? "" : "s"}.`;
+  let best = { count: 0, day: 0, slot: 0 };
+  data.heat.forEach((row, d) => row.forEach((count, i) => { if (count > best.count) best = { count, day: d, slot: i }; }));
+  const answered = data.heat.flat().reduce((n, v) => n + v, 0);
+  const timing = answered >= 5 ? `Most often on ${weekdays[best.day]}, ${slots[best.slot]}.` : "Too few replies to see a pattern yet.";
+  const places = data.lead_locations.length ? data.lead_locations.map((r) => ({ label: placeLabel(r), value: r.leads, flag: flagOf(r.country) })) : data.visitor_locations.map((r) => ({ label: placeLabel(r), value: r.sessions, flag: flagOf(r.country) }));
+  const where = places.length ? `Mostly ${places[0].label}.` : "No locations yet.";
 
   return (
-    <div className="grid grid-cols-[36px_repeat(6,1fr)] gap-1.5 text-[10px] text-[#8a8f89]">
-      <span />
-      {["12am", "4am", "8am", "12pm", "4pm", "8pm"].map((h) => <span key={h}>{h}</span>)}
-      {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name, d) => (
-        <div key={name} className="contents">
-          <span className="self-center">{name}</span>
-          {heat[d].map((n, i) => (
-            <span key={i} title={`${name}: ${n} replies`} className="flex h-8 items-center justify-center rounded-md text-[11px] font-semibold text-white" style={{ background: n ? `color-mix(in srgb, #29483d ${35 + (65 * n) / peak}%, #cfd8d0)` : "#eef0ea" }}>
-              {n || ""}
-            </span>
+    <>
+      <Question id="do" title="What to do" answer={data.worth_looking_into.length ? `${data.worth_looking_into.length} thing${data.worth_looking_into.length === 1 ? "" : "s"} worth your time` : "Nothing urgent right now."}>
+        <ol className="space-y-3">
+          {data.worth_looking_into.map((item) => {
+            const [Icon, edge, text, label] = tones[item.tone];
+            return (
+              <li key={item.title} className={`flex flex-wrap items-center gap-4 rounded-md border border-l-4 border-line ${edge} p-4`}>
+                <Icon size={18} className={`shrink-0 ${text}`} />
+                <span className="min-w-[220px] flex-1"><span className={`text-xs font-semibold ${text}`}>{label}</span><span className="block font-semibold">{item.title}</span><span className="block text-sm leading-6 text-muted">{item.detail}</span></span>
+                <Link href={item.href} className="inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-xs font-medium hover:border-foreground print:hidden">{item.action_label}<ArrowRight size={13} /></Link>
+              </li>
+            );
+          })}
+        </ol>
+      </Question>
+
+      <Question id="interest" title="Is interest growing?" answer={growth}>
+        <p className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+          <span className="flex items-center gap-1.5">{data.leads >= data.previous_leads ? <TrendingUp size={15} className="text-emerald-700" /> : <TrendingDown size={15} className="text-rose-700" />}{data.leads} new leads. {trend(data.leads, data.previous_leads, "leads")}</span>
+          {data.leads_waiting > 0 && <Link href="/leads" className="font-medium text-amber-700">{data.leads_waiting} still waiting for follow-up</Link>}
+        </p>
+        <div className="h-64" role="img" aria-label="Visits and replies per day">
+          <ResponsiveContainer>
+            <AreaChart data={data.series} margin={{ left: -24, right: 8 }}>
+              <CartesianGrid vertical={false} stroke="#eef0f3" />
+              <XAxis dataKey="date" tickFormatter={day} tickLine={false} axisLine={false} fontSize={11} minTickGap={28} />
+              <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} />
+              <Tooltip labelFormatter={(v) => day(String(v))} />
+              <Area type="monotone" dataKey="opened" name="Visits" stroke="#2563eb" strokeWidth={2} fill="#2563eb" fillOpacity={0.08} />
+              <Area type="monotone" dataKey="replies" name="Replies" stroke="#d6338a" strokeWidth={2} fill="#d6338a" fillOpacity={0.08} />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </Question>
+
+      <Question id="happy" title="Are customers happy?" answer={mood}>
+        <div className="grid gap-8 md:grid-cols-2">
+          <Bars empty="Ask for a rating in your forms to see this." rows={data.moods.map(([name, value]) => ({ label: friendly(name), value, color: name === "Happy" ? "#15803d" : name === "Okay" ? "#d97706" : "#be123c" }))} />
+          <div className="text-sm">
+            <p>{data.negative_mentions} negative of {data.mentions} comments and reviews.</p>
+            <Link href="/reputation" className="mt-2 inline-flex items-center gap-1 font-medium text-link print:hidden">Read what people said<ArrowRight size={13} /></Link>
+          </div>
+        </div>
+      </Question>
+
+      <Question id="time" title="When do they respond?" answer={timing}>
+        <div className="grid grid-cols-[36px_repeat(6,minmax(0,1fr))] gap-1 text-[11px] text-muted">
+          <span />{["12am", "4am", "8am", "12pm", "4pm", "8pm"].map((h) => <span key={h}>{h}</span>)}
+          {weekdays.map((name, d) => (
+            <div key={name} className="contents">
+              <span className="self-center">{name.slice(0, 3)}</span>
+              {data.heat[d].map((n, i) => <span key={i} title={`${name}, ${slots[i]}: ${n} replies`} className="flex h-8 items-center justify-center rounded font-semibold" style={{ background: n ? `rgba(37, 99, 235, ${0.15 + (0.85 * n) / Math.max(1, best.count)})` : "var(--subtle)", color: n > best.count / 2 ? "#fff" : "var(--foreground)" }}>{n || ""}</span>)}
+            </div>
           ))}
         </div>
-      ))}
-    </div>
+      </Question>
+
+      <Question id="where" title="Where are they?" answer={where}>
+        <div className="grid gap-8 md:grid-cols-3">
+          <div><h3 className="mb-3 text-sm font-semibold">{data.lead_locations.length ? "Where leads are" : "Where visitors are"}</h3><Bars rows={places} empty="No locations yet." /></div>
+          <div><h3 className="mb-3 text-sm font-semibold">How they found you</h3><Bars rows={pairs(data.sources)} empty="Nothing yet." /></div>
+          <div><h3 className="mb-3 text-sm font-semibold">What they use</h3><Bars rows={pairs(data.devices)} empty="Nothing yet." /></div>
+        </div>
+      </Question>
+    </>
   );
 }
 
@@ -214,151 +212,25 @@ function Insights() {
   useEffect(() => {
     let current = true;
     request<Data>(`/insights?days=${days}&offset=${new Date().getTimezoneOffset()}`)
-      .then((next) => current && setData(next))
+      .then((next) => { if (current) { setData(next); setError(""); } })
       .catch((e) => current && setError(e.message));
     return () => {
       current = false;
     };
   }, [days]);
 
-  if (!data) return <p className="p-10 text-sm text-[#8a8f89]">{error || "Loading your insights..."}</p>;
-
-  const leadLocations = data.lead_locations.map((row) => ({ label: placeLabel(row), value: row.leads }));
-  const visitorLocations = data.visitor_locations.map((row) => ({ label: placeLabel(row), value: row.sessions }));
-  const leadsDetail = data.leads_waiting
-    ? `${data.leads_waiting} still waiting for follow-up · ${trend(data.leads, data.previous_leads, "leads")}`
-    : data.leads
-      ? trend(data.leads, data.previous_leads, "leads")
-      : "Leads from your website and enquiry forms will appear here.";
-  const repliesDetail = data.replies
-    ? trend(data.replies, data.previous_replies, "replies")
-    : "Feedback and survey replies will appear here.";
-  const satisfactionDetail = data.happiness === null
-    ? "No customer ratings yet."
-    : `Based on ${data.ratings} customer rating${data.ratings === 1 ? "" : "s"} in replies.`;
-
   return (
-    <div className="mx-auto max-w-[1150px] space-y-5 px-5 py-9">
-      <section className="flex flex-wrap items-end justify-between gap-4 rounded-3xl bg-[#1d332b] p-7 text-white">
-        <div className="max-w-2xl">
-          <p className="text-xs font-semibold tracking-[2px] text-white/60 uppercase">Insights</p>
-          <h1 className="mt-3 font-serif text-3xl leading-tight">{headline(data)}</h1>
-          <p className="mt-2 text-xs text-white/60">Growth signals from your leads, feedback, reviews and website over the last {days} days.</p>
-        </div>
-        <div className="flex gap-1 rounded-full bg-white/10 p-1">
-          {[7, 30, 90].map((d) => (
-            <button key={d} aria-pressed={days === d} onClick={() => setDays(d)} className="rounded-full px-4 py-1.5 text-xs font-medium text-white/70 aria-pressed:bg-white aria-pressed:text-[#1d332b]">
-              {d} days
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="grid gap-4 md:grid-cols-3">
-        <Metric label="New leads" value={data.leads} detail={leadsDetail} />
-        <Metric label="Customer replies" value={data.replies} detail={repliesDetail} />
-        <Metric label="Customer satisfaction" value={data.happiness === null ? "—" : `${data.happiness}%`} detail={satisfactionDetail} />
-      </section>
-
-      <section className={card}>
-        <Title hint="Visits to your forms and campaigns, against replies received">Interest over time</Title>
-        <div className="h-72">
-          <ResponsiveContainer>
-            <AreaChart data={data.series} margin={{ left: -24, right: 8 }}>
-              <defs>
-                {[["o", "#d99a3d"], ["r", "#29483d"]].map(([id, color]) => (
-                  <linearGradient key={id} id={id} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={color} stopOpacity={0.35} />
-                    <stop offset="100%" stopColor={color} stopOpacity={0} />
-                  </linearGradient>
-                ))}
-              </defs>
-              <CartesianGrid vertical={false} stroke="#eef0ea" />
-              <XAxis dataKey="date" tickFormatter={day} tickLine={false} axisLine={false} fontSize={11} minTickGap={28} />
-              <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} />
-              <Tooltip labelFormatter={(v) => day(String(v))} />
-              <Area type="monotone" dataKey="opened" name="Visits" stroke="#d99a3d" strokeWidth={2.5} fill="url(#o)" />
-              <Area type="monotone" dataKey="replies" name="Replies" stroke="#29483d" strokeWidth={2.5} fill="url(#r)" />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      </section>
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        <section className={card}>
-          <Title hint="Signals from your leads, feedback and reviews that may need a decision">Worth looking into</Title>
-          {data.worth_looking_into.length ? (
-            <ul className="space-y-3">
-              {data.worth_looking_into.map((item, index) => (
-                <li key={`${item.title}-${index}`} className="rounded-2xl border border-[#e8ece4] bg-[#fcfdfb] p-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${noteTone[item.tone].chip}`}>{noteTone[item.tone].label}</span>
-                    <p className="text-sm font-semibold text-[#29352d]">{item.title}</p>
-                  </div>
-                  <p className="mt-1.5 text-xs leading-5 text-[#68756b]">{item.detail}</p>
-                  <Link href={item.href} className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-[#29483d] hover:underline">
-                    {item.action_label} <ArrowRight size={12} />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-[#dfe5dc] px-4 py-8 text-center">
-              <p className="text-sm font-medium text-[#344239]">Nothing urgent standing out</p>
-              <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-[#8a8f89]">Keep collecting leads, feedback and reviews. Patterns worth acting on will appear here as the data grows.</p>
-            </div>
-          )}
-        </section>
-
-        <section className={card}>
-          <Title hint="Where leads and website visitors are coming from">Locations where you get the most leads</Title>
-          {leadLocations.length > 0 ? (
-            <>
-              <LocationBars rows={leadLocations} total={data.leads} unit="lead" />
-              {data.leads_with_location < data.leads && (
-                <p className="mt-4 text-[11px] leading-4 text-[#8a8f89]">
-                  {data.leads_with_location} of {data.leads} leads had a detected location. Location comes from edge headers when your site runs behind Vercel, Cloudflare or CloudFront.
-                </p>
-              )}
-            </>
-          ) : visitorLocations.length > 0 ? (
-            <>
-              <p className="mb-3 rounded-xl bg-[#f7faf6] px-3 py-2 text-[11px] leading-4 text-[#6f7c71]">
-                No geo-located leads yet, so this shows where your website visitors are in this period. New leads will show their own locations once captured behind Vercel, Cloudflare or CloudFront.
-              </p>
-              <LocationBars rows={visitorLocations} total={data.website_sessions} unit="visit" />
-            </>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-[#dfe5dc] px-4 py-8 text-center">
-              <p className="text-sm font-medium text-[#344239]">No location data yet</p>
-              <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-[#8a8f89]">Location is captured from edge headers when your website runs behind Vercel, Cloudflare or CloudFront. No raw IP addresses are stored.</p>
-            </div>
-          )}
-        </section>
-      </div>
-
-      <AiInsightsPanel key={days} days={days} />
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        <section className={card}>
-          <Title hint="Based on the star and number ratings people gave in replies">How customers rate you</Title>
-          <Donut rows={data.moods} />
-        </section>
-
-        <section className={card}>
-          <Title hint="Darker squares mean more replies, in your local time">Best time to reach customers</Title>
-          <Heatmap heat={data.heat} />
-        </section>
-
-        <section className={card}>
-          <Title hint="The site or app people arrived from">Where customers find you</Title>
-          <Donut rows={data.sources} />
-        </section>
-
-        <section className={card}>
-          <Title hint="Phones, tablets and computers used to open your forms and links">Devices customers use</Title>
-          <Donut rows={data.devices} />
-        </section>
+    <div className="mx-auto grid max-w-[1150px] gap-8 px-5 lg:grid-cols-[200px_minmax(0,1fr)]">
+      <aside className="space-y-4 py-6 lg:sticky lg:top-0 lg:self-start print:hidden">
+        <h1 className="text-lg font-semibold">Insights</h1>
+        <div className="flex gap-1">{[7, 30, 90].map((d) => <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)} className="rounded-md border border-line px-2.5 py-1.5 text-xs font-medium whitespace-nowrap aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-white">{d} days</button>)}</div>
+        <nav aria-label="Sections" className="hidden space-y-1 lg:block">{questions.map(([id, name, Icon]) => <a key={id} href={`#${id}`} className="flex items-center gap-2 rounded-md px-2 py-2 text-sm text-muted hover:bg-subtle hover:text-foreground"><Icon size={15} />{name}</a>)}</nav>
+        <button type="button" onClick={() => window.print()} className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-xs font-medium hover:border-foreground"><Printer size={14} />Print or save PDF</button>
+      </aside>
+      <div className="min-w-0">
+        {error && <p role="alert" className="mt-4 rounded-md bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+        {data ? <Briefing data={data} days={days} /> : !error && <p className="py-10 text-sm text-muted">Loading your insights...</p>}
+        <div className="pb-8 print:hidden"><AiInsightsPanel key={days} days={days} /></div>
       </div>
     </div>
   );
@@ -367,12 +239,12 @@ function Insights() {
 export default function InsightsPage() {
   return (
     <ProtectedRoute>
-      <main className="flex min-h-screen bg-[#faf9f6]">
-        <div className="hidden lg:block">
+      <main className="flex min-h-screen bg-white">
+        <div className="hidden lg:block print:!hidden">
           <AppSidebar />
         </div>
         <div className="min-w-0 flex-1">
-          <AppHeader title="Insights" />
+          <div className="print:hidden"><AppHeader title="Insights" /></div>
           <Insights />
         </div>
       </main>

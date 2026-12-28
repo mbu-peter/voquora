@@ -1,32 +1,8 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  AtSign,
-  BadgeCheck,
-  Briefcase,
-  Check,
-  Clock3,
-  ExternalLink,
-  Link2,
-  LoaderCircle,
-  MapPin,
-  MessageSquare,
-  Pause,
-  Play,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  Star,
-  ThumbsDown,
-  ThumbsUp,
-  Unplug,
-  Users,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { FaFacebook, FaGoogle, FaInstagram, FaLinkedin, FaXTwitter } from "react-icons/fa6";
+import { AlertTriangle, Archive, ArrowLeft, Check, ExternalLink, Frown, HeartPulse, Link2, Meh, Pause, Play, RefreshCw, Search, Send, Smile, Star, Unplug, Users, X } from "lucide-react";
 
 import ProtectedRoute from "@/components/auth/protected-route";
 import { AppHeader } from "@/components/layout/app-header";
@@ -35,720 +11,320 @@ import { ChannelHealth } from "@/components/reputation/channel-health";
 import { listCampaigns, type Campaign } from "@/lib/campaigns";
 import { takeConnectReturn } from "@/lib/connect-return";
 import {
-  disconnectConnection,
-  getReputationSummary,
-  listConnectionProviders,
-  listConnections,
-  listReputationMentions,
-  oauthStartUrl,
-  syncAllConnections,
-  syncConnection,
-  updateConnection,
-  updateMentionStatus,
-  getMentionReplyInfo,
-  sendMentionReply,
-  type MentionReplyInfo,
-  type AutomationInfo,
-  type MentionSentiment,
-  type MentionStatus,
-  type OAuthProviderInfo,
-  type ReputationMention,
-  type ReputationSummary,
-  type SocialConnection,
+  disconnectConnection, getMentionReplyInfo, getReputationSummary, listConnectionProviders, listConnections, listReputationMentions,
+  oauthStartUrl, sendMentionReply, syncAllConnections, syncConnection, updateConnection, updateMentionStatus,
+  type MentionReplyInfo, type MentionSentiment, type MentionStatus, type OAuthProviderInfo, type ReputationMention, type ReputationSummary, type SocialConnection,
 } from "@/lib/reputation";
 
-const card = "rounded-2xl border border-[#e8e9e2] bg-white";
-const secondary = "inline-flex items-center justify-center gap-2 rounded-xl border border-[#e3e5de] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#4c5a50] transition hover:bg-[#f7f8f5] disabled:opacity-50";
-const primary = "inline-flex items-center justify-center gap-2 rounded-xl bg-[#29483d] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#203a31] disabled:opacity-50";
+const PAGE = 50;
+const tabs: [MentionStatus | "all", string][] = [["new", "New"], ["reviewed", "Seen"], ["actioned", "Done"], ["archived", "Archived"], ["all", "All"]];
+const moods = { positive: [Smile, "text-emerald-700", "Positive"], neutral: [Meh, "text-muted", "Neutral"], negative: [Frown, "text-rose-700", "Negative"] } as const;
+const platforms: Record<string, [typeof FaFacebook, string, string]> = {
+  facebook: [FaFacebook, "#1877f2", "Facebook"], instagram: [FaInstagram, "#d62976", "Instagram"], x: [FaXTwitter, "#111111", "X"],
+  linkedin: [FaLinkedin, "#0a66c2", "LinkedIn"], google: [FaGoogle, "#ea4335", "Google"], meta: [FaFacebook, "#1877f2", "Facebook and Instagram"],
+};
+const button = "inline-flex items-center justify-center gap-1.5 rounded-md border border-line bg-white px-3 py-2 text-xs font-medium hover:border-foreground disabled:opacity-40";
 
-const sentiments: MentionSentiment[] = ["negative", "neutral", "positive"];
-const statuses: MentionStatus[] = ["new", "reviewed", "actioned", "archived"];
-const statusLabels: Record<MentionStatus, string> = {
-  new: "New", reviewed: "Reviewed", actioned: "Actioned", archived: "Archived",
-};
-const sentimentLabel: Record<MentionSentiment, string> = {
-  positive: "Positive", neutral: "Neutral", negative: "Negative",
-};
-const sentimentStyle: Record<MentionSentiment, string> = {
-  positive: "bg-emerald-50 text-emerald-800",
-  neutral: "bg-stone-100 text-stone-600",
-  negative: "bg-rose-50 text-rose-800",
-};
-const sentimentDot: Record<MentionSentiment, string> = {
-  positive: "bg-emerald-500", neutral: "bg-stone-400", negative: "bg-rose-500",
-};
-
-const providerLabels: Record<string, string> = {
-  facebook: "Facebook", instagram: "Instagram", x: "X", linkedin: "LinkedIn",
-  google: "Google Business Profile", tiktok: "TikTok", youtube: "YouTube", trustpilot: "Trustpilot", other: "Other",
-};
-
-const oauthProviders: Record<string, { description: string; icon: LucideIcon; accent: string }> = {
-  meta: {
-    description: "Facebook Page comments, recommendations and Instagram comments & tagged posts.",
-    icon: Users,
-    accent: "bg-[#eaf1fb] text-[#2f5f9e]",
-  },
-  x: {
-    description: "Posts and replies from customers mentioning your X account.",
-    icon: AtSign,
-    accent: "bg-[#f1f2f4] text-[#252b31]",
-  },
-  linkedin: {
-    description: "Comments from customers on your LinkedIn organization page posts.",
-    icon: Briefcase,
-    accent: "bg-[#e9f3f7] text-[#1f6f8b]",
-  },
-  google: {
-    description: "Customer reviews and star ratings for each Google Business Profile location.",
-    icon: MapPin,
-    accent: "bg-[#fdf2e7] text-[#a45a12]",
-  },
-};
-
-const connectionStatusStyle: Record<string, string> = {
-  active: "bg-emerald-50 text-emerald-800",
-  paused: "bg-stone-100 text-stone-600",
-  error: "bg-amber-50 text-amber-800",
-  reconnect: "bg-rose-50 text-rose-800",
-};
-const connectionStatusLabel: Record<string, string> = {
-  active: "Connected", paused: "Paused", error: "Needs attention", reconnect: "Reconnect",
-};
-
-function providerLabel(provider: string) {
-  return providerLabels[provider] ?? provider;
+function Platform({ name, size = 14 }: { name: string; size?: number }) {
+  const [Icon, color, label] = platforms[name] ?? [Link2, "#646875", name];
+  return <Icon size={size} color={color} aria-label={label} className="shrink-0" />;
 }
 
-function oauthKeyForProvider(provider: string) {
-  if (provider === "facebook" || provider === "instagram") return "meta";
-  return provider;
-}
+const label = (name: string) => platforms[name]?.[2] ?? name;
 
-function ConnectionIcon({ provider, size = 16 }: { provider: string; size?: number }) {
-  const key = oauthKeyForProvider(provider);
-  const Icon = oauthProviders[key]?.icon ?? Link2;
-  return <Icon size={size} />;
-}
-
-function when(value: string | null) {
-  if (!value) return "Never";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return "Unknown";
-  return parsed.toLocaleString();
-}
-
-function safeExternalUrl(value: string | null) {
-  return value && /^https?:\/\//i.test(value) ? value : undefined;
+function ago(value: string) {
+  const minutes = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 60000));
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 1440) return `${Math.round(minutes / 60)}h`;
+  if (minutes < 10080) return `${Math.round(minutes / 1440)}d`;
+  return new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
 function Stars({ rating }: { rating: number }) {
-  return (
-    <span className="inline-flex items-center gap-0.5 align-middle" aria-label={`${rating} out of 5`}>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <Star key={n} size={12} className={n <= rating ? "fill-[#e7a33a] text-[#e7a33a]" : "text-[#d5d9d9]"} />
-      ))}
-    </span>
-  );
-}
-
-function SummaryCard({ label, value, hint, icon: Icon }: {
-  label: string; value: number | null; hint: string; icon: LucideIcon;
-}) {
-  return (
-    <article className={`${card} p-5`}>
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-[#727a72]">{label}</p>
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f0f3ef] text-[#29483d]"><Icon size={17} /></span>
-      </div>
-      <p className="mt-4 text-[30px] font-semibold tracking-[-1.2px] text-[#202923]">{value === null ? "—" : value}</p>
-      <p className="mt-1 text-xs text-[#8a9189]">{hint}</p>
-    </article>
-  );
+  return <span className="inline-flex gap-0.5" aria-label={`${rating} out of 5`}>{[1, 2, 3, 4, 5].map((n) => <Star key={n} size={12} className={n <= rating ? "fill-amber-500 text-amber-500" : "text-line"} />)}</span>;
 }
 
 function Reputation() {
-  const [connections, setConnections] = useState<SocialConnection[]>([]);
-  const [providers, setProviders] = useState<OAuthProviderInfo[]>([]);
-  const [automation, setAutomation] = useState<AutomationInfo | null>(null);
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [summary, setSummary] = useState<ReputationSummary | null>(null);
-  const [mentions, setMentions] = useState<ReputationMention[]>([]);
+  const [items, setItems] = useState<ReputationMention[]>([]);
   const [total, setTotal] = useState(0);
-  const [overviewLoaded, setOverviewLoaded] = useState(false);
-  const [mentionsLoading, setMentionsLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-
-  const [sentiment, setSentiment] = useState<"all" | MentionSentiment>("all");
-  const [status, setStatus] = useState<"all" | MentionStatus>("all");
-  const [providerFilter, setProviderFilter] = useState("all");
-  const [campaignFilter, setCampaignFilter] = useState("all");
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
-
-  const [syncingId, setSyncingId] = useState<number | null>(null);
-  const [syncingAll, setSyncingAll] = useState(false);
-  const [updatingId, setUpdatingId] = useState<number | null>(null);
-  const [disconnectingId, setDisconnectingId] = useState<number | null>(null);
-  const [savingMentionId, setSavingMentionId] = useState<number | null>(null);
-  const [replyOpenId, setReplyOpenId] = useState<number | null>(null);
+  const [limit, setLimit] = useState(PAGE);
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<MentionStatus | "all">("new");
+  const [sentiment, setSentiment] = useState<MentionSentiment | "">("");
+  const [provider, setProvider] = useState("");
+  const [campaign, setCampaign] = useState("");
+  const [q, setQ] = useState("");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [opened, setOpened] = useState(false); // small screens show one pane at a time
   const [replyInfo, setReplyInfo] = useState<Record<number, MentionReplyInfo>>({});
-  const [replyDrafts, setReplyDrafts] = useState<Record<number, string>>({});
-  const [loadingReplyId, setLoadingReplyId] = useState<number | null>(null);
-  const [sendingReplyId, setSendingReplyId] = useState<number | null>(null);
-  const [replyErrors, setReplyErrors] = useState<Record<number, string>>({});
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const [sending, setSending] = useState(false);
+  const [summary, setSummary] = useState<ReputationSummary | null>(null);
+  const [accounts, setAccounts] = useState<SocialConnection[]>([]);
+  const [providers, setProviders] = useState<OAuthProviderInfo[]>([]);
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [panel, setPanel] = useState(false);
+  const [view, setView] = useState<"inbox" | "health">("inbox");
+  const [busy, setBusy] = useState<number | "all" | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const latest = useRef(0);
+  const replyBox = useRef<HTMLTextAreaElement>(null);
 
+  const fail = (e: unknown) => setMessage({ ok: false, text: (e as Error).message });
+  const selected = items.find((m) => m.id === selectedId) ?? items[0];
+  const info = selected ? replyInfo[selected.id] : undefined;
 
-  const mentionRequestId = useRef(0);
+  const loadAccounts = useCallback(async () => {
+    try {
+      const [connections, options, totals, all] = await Promise.all([listConnections(), listConnectionProviders(), getReputationSummary(), listCampaigns()]);
+      setAccounts(connections.items);
+      setProviders(options.providers);
+      setSummary(totals);
+      setCampaigns(all);
+    } catch (e) {
+      fail(e);
+    }
+  }, []);
+
+  const loadItems = useCallback(async () => {
+    const current = ++latest.current;
+    try {
+      const result = await listReputationMentions({ status: tab === "all" ? undefined : tab, sentiment: sentiment || undefined, provider: provider || undefined, campaign_id: Number(campaign) || undefined, q, limit });
+      if (current !== latest.current) return;
+      setItems(result.items);
+      setTotal(result.total);
+    } catch (e) {
+      if (current === latest.current) fail(e);
+    } finally {
+      if (current === latest.current) setLoading(false);
+    }
+  }, [tab, sentiment, provider, campaign, q, limit]);
+
+  useEffect(() => {
+    void Promise.resolve().then(loadAccounts);
+  }, [loadAccounts]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => void loadItems(), 200);
+    return () => clearTimeout(timer);
+  }, [loadItems]);
 
   useEffect(() => {
     void Promise.resolve().then(() => {
       const params = new URLSearchParams(window.location.search);
-      if ((params.has("connected") || params.has("connect_error")) && takeConnectReturn()) {
-        window.location.replace(`/publish${window.location.search}`);
-        return;
-      }
       const connected = params.get("connected");
-      const added = params.get("added");
-      const connectError = params.get("connect_error");
-      if (connectError) {
-        setError(connectError);
-      } else if (connected) {
-        const count = Number(connected);
-        const pulled = added ? ` and pulled ${added} real mention${Number(added) === 1 ? "" : "s"}` : "";
-        setNotice(
-          `Connected ${Number.isFinite(count) && count > 0 ? count : ""} account${connected === "1" ? "" : "s"}${pulled}. Choose it in a campaign to send promotions and collect its results automatically.`.replace("Connected  account", "Connected account"),
-        );
-      }
-      if (connected || connectError) {
-        const url = new URL(window.location.href);
-        ["connected", "added", "provider", "connect_error"].forEach((key) => url.searchParams.delete(key));
-        window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
-      }
+      const error = params.get("connect_error");
+      if (!connected && !error) return;
+      if (takeConnectReturn()) return window.location.replace(`/publish${window.location.search}`);
+      setMessage(error ? { ok: false, text: error } : { ok: true, text: "Account connected. New comments will appear here." });
+      window.history.replaceState({}, "", window.location.pathname);
     });
   }, []);
 
-  const loadOverview = useCallback(async () => {
-    try {
-      const [nextConnections, nextProviders, nextSummary, nextCampaigns] = await Promise.all([
-        listConnections(), listConnectionProviders(), getReputationSummary(), listCampaigns(),
-      ]);
-      setConnections(nextConnections.items);
-      setAutomation(nextConnections.automation);
-      setProviders(nextProviders.providers);
-      setSummary(nextSummary);
-      setCampaigns(nextCampaigns);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setOverviewLoaded(true);
-    }
-  }, []);
+  const selectedKey = selected?.id;
+  useEffect(() => {
+    if (!selectedKey || replyInfo[selectedKey]) return;
+    getMentionReplyInfo(selectedKey)
+      .then((next) => setReplyInfo((all) => ({ ...all, [selectedKey]: next })))
+      .catch((e) => setReplyInfo((all) => ({ ...all, [selectedKey]: { can_reply: false, reason: (e as Error).message, replied: null } })));
+  }, [selectedKey, replyInfo]);
 
-  const loadMentions = useCallback(async () => {
-    const currentRequest = ++mentionRequestId.current;
-    setMentionsLoading(true);
+  const move = useCallback((step: number) => {
+    const index = items.findIndex((m) => m.id === selected?.id);
+    const next = items[index + step];
+    if (next) setSelectedId(next.id);
+  }, [items, selected]);
+
+  const setStatus = useCallback(async (mention: ReputationMention, status: MentionStatus) => {
+    const index = items.findIndex((m) => m.id === mention.id);
     try {
-      const result = await listReputationMentions({
-        sentiment: sentiment === "all" ? undefined : sentiment,
-        status: status === "all" ? undefined : status,
-        provider: providerFilter === "all" ? undefined : providerFilter,
-        campaign_id: campaignFilter === "all" ? undefined : Number(campaignFilter),
-        q: search || undefined,
-        limit: 100,
-      });
-      if (currentRequest !== mentionRequestId.current) return;
-      setMentions(result.items);
-      setTotal(result.total);
+      await updateMentionStatus(mention.id, status);
+      setSelectedId((items[index + 1] ?? items[index - 1])?.id ?? null); // go straight to the next one
+      await Promise.all([loadItems(), loadAccounts()]);
     } catch (e) {
-      if (currentRequest !== mentionRequestId.current) return;
-      setError((e as Error).message);
-    } finally {
-      if (currentRequest === mentionRequestId.current) setMentionsLoading(false);
+      fail(e);
     }
-  }, [sentiment, status, providerFilter, campaignFilter, search]);
+  }, [items, loadItems, loadAccounts]);
 
   useEffect(() => {
-    void Promise.resolve().then(() => loadOverview());
-  }, [loadOverview]);
-
-  useEffect(() => {
-    void Promise.resolve().then(() => loadMentions());
-  }, [loadMentions]);
-
-  async function refreshAll() {
-    setError("");
-    await Promise.all([loadOverview(), loadMentions()]);
-  }
-
-  async function toggleReply(mention: ReputationMention) {
-    if (replyOpenId === mention.id) {
-      setReplyOpenId(null);
-      return;
-    }
-    setReplyOpenId(mention.id);
-    setReplyErrors((current) => ({ ...current, [mention.id]: "" }));
-    if (replyInfo[mention.id]) return;
-    setLoadingReplyId(mention.id);
-    try {
-      const info = await getMentionReplyInfo(mention.id);
-      setReplyInfo((current) => ({ ...current, [mention.id]: info }));
-    } catch (e) {
-      setReplyErrors((current) => ({ ...current, [mention.id]: (e as Error).message }));
-    } finally {
-      setLoadingReplyId(null);
-    }
-  }
-
-  async function submitReply(mention: ReputationMention) {
-    const message = (replyDrafts[mention.id] || "").trim();
-    if (!message || sendingReplyId !== null) return;
-    setSendingReplyId(mention.id);
-    setReplyErrors((current) => ({ ...current, [mention.id]: "" }));
-    try {
-      const sent = await sendMentionReply(mention.id, message);
-      setReplyInfo((current) => ({ ...current, [mention.id]: { can_reply: false, reason: null, replied: sent } }));
-      setReplyDrafts((current) => ({ ...current, [mention.id]: "" }));
-      setNotice("Your reply was sent to " + (mention.author_name || "the commenter") + ".");
-    } catch (e) {
-      setReplyErrors((current) => ({ ...current, [mention.id]: (e as Error).message }));
-    } finally {
-      setSendingReplyId(null);
-    }
-  }
-
-  async function syncEveryAccount() {
-    if (syncingAll) return;
-    setSyncingAll(true);
-    setError("");
-    setNotice("");
-    try {
-      const result = await syncAllConnections();
-      if (result.failed > 0) {
-        setError(
-          `${result.failed} account${result.failed === 1 ? "" : "s"} could not be checked: ${result.errors.map((item) => `${item.name} — ${item.detail}`).join("; ")}`,
-        );
+    function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement;
+      if (panel || view !== "inbox" || event.ctrlKey || event.metaKey || event.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      const key = event.key.toLowerCase();
+      if (key === "j") move(1);
+      else if (key === "k") move(-1);
+      else if (key === "e" && selected && !event.repeat) void setStatus(selected, "actioned");
+      else if (key === "r" && replyBox.current) {
+        event.preventDefault();
+        replyBox.current.focus();
       }
-      setNotice(
-        `Checked ${result.synced} active account${result.synced === 1 ? "" : "s"}: ${result.added} new mention${result.added === 1 ? "" : "s"}, ${result.updated} refreshed.`,
-      );
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSyncingAll(false);
-      await Promise.all([loadOverview(), loadMentions()]);
     }
-  }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panel, view, selected, move, setStatus]);
 
-  async function syncOne(connection: SocialConnection) {
-    setSyncingId(connection.id);
-    setError("");
-    setNotice("");
+  async function reply() {
+    const text = selected ? (drafts[selected.id] ?? "").trim() : "";
+    if (!selected || !text || sending) return;
+    setSending(true);
     try {
-      const result = await syncConnection(connection.id);
-      setNotice(`Checked ${connection.name}: ${result.added} new and ${result.updated} refreshed.`);
+      const sent = await sendMentionReply(selected.id, text);
+      setReplyInfo((all) => ({ ...all, [selected.id]: { can_reply: false, reason: null, replied: sent } }));
+      setMessage({ ok: true, text: `Reply sent to ${selected.author_name || "the commenter"}.` });
+      await setStatus(selected, "actioned");
     } catch (e) {
-      setError((e as Error).message);
+      fail(e);
     } finally {
-      setSyncingId(null);
-      await Promise.all([loadOverview(), loadMentions()]);
+      setSending(false);
     }
   }
 
-  async function toggleConnection(connection: SocialConnection) {
-    setUpdatingId(connection.id);
-    setError("");
-    setNotice("");
+  async function account(id: number | "all", work: () => Promise<unknown>) {
+    setBusy(id);
     try {
-      const updated = await updateConnection(connection.id, { is_active: !connection.is_active });
-      setConnections((current) => current.map((item) => item.id === updated.id ? updated : item));
-      setNotice(
-        updated.is_active
-          ? `${updated.name} is monitoring again.`
-          : `${updated.name} is paused. Voquora will stop pulling mentions from it.`,
-      );
+      await work();
     } catch (e) {
-      setError((e as Error).message);
+      fail(e);
     } finally {
-      setUpdatingId(null);
+      setBusy(null);
+      await Promise.all([loadAccounts(), loadItems()]);
     }
   }
 
-  async function removeConnection(connection: SocialConnection) {
-    if (!window.confirm(`Disconnect ${connection.name}? Voquora will stop monitoring it and revoke its stored token. Existing mentions stay in your inbox.`)) {
-      return;
-    }
-    setDisconnectingId(connection.id);
-    setError("");
-    setNotice("");
-    try {
-      await disconnectConnection(connection.id);
-      setNotice(`${connection.name} disconnected.`);
-      await Promise.all([loadOverview(), loadMentions()]);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setDisconnectingId(null);
-    }
-  }
-
-  async function changeStatus(mention: ReputationMention, nextStatus: MentionStatus) {
-    setSavingMentionId(mention.id);
-    setError("");
-    try {
-      await updateMentionStatus(mention.id, nextStatus);
-      await Promise.all([loadOverview(), loadMentions()]);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSavingMentionId(null);
-    }
-  }
-
-  function applySearch(event: FormEvent) {
-    event.preventDefault();
-    setError("");
-    setSearch(searchInput.trim());
-  }
-
-  function clearFilters() {
-    setSentiment("all");
-    setStatus("all");
-    setProviderFilter("all");
-    setCampaignFilter("all");
-    setSearchInput("");
-    setSearch("");
-    setError("");
-  }
-
-  const activeConnections = connections.filter((item) => item.is_active && !item.needs_reconnect).length;
-  const hasFilters = sentiment !== "all" || status !== "all" || providerFilter !== "all" || campaignFilter !== "all" || Boolean(search);
-  const campaignName = (id: number | null) => campaigns.find((item) => item.id === id)?.brief.name ?? null;
-  const connectionName = (id: number | null) => connections.find((item) => item.id === id)?.name ?? null;
-  const connectionCampaigns = (connection: SocialConnection) => {
-    const names = campaigns
-      .filter((campaign) => campaign.social_accounts?.some((account) => account.id === connection.id))
-      .map((campaign) => campaign.brief.name);
-    const legacy = connection.campaign_id ? campaignName(connection.campaign_id) : null;
-    if (legacy && !names.includes(legacy)) names.push(legacy);
-    return names;
+  const reconnect = accounts.filter((a) => a.needs_reconnect).length;
+  const platformOptions = Array.from(new Set([...accounts.map((a) => a.provider), ...(summary?.by_provider.map((p) => p.provider) ?? [])]));
+  const filtered = Boolean(q || sentiment || provider || campaign);
+  const filter = (apply: () => void) => {
+    apply();
+    setLimit(PAGE);
+    setSelectedId(null);
   };
-  const providerOptions = Array.from(new Set([
-    ...connections.map((item) => item.provider),
-    ...(summary?.by_provider.map((item) => item.provider) ?? []),
-  ]));
-  const automationText = automation?.enabled
-    ? `Automatic sync runs every ${automation.interval_minutes} minutes`
-    : "Automatic sync is disabled on the server";
 
   return (
-    <div className="mx-auto max-w-[1240px] space-y-6 px-5 py-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#829087]">Always-on reputation intelligence</p>
-          <h1 className="mt-1 font-serif text-[34px] tracking-[-1px] text-[#202923]">Reputation &amp; social</h1>
-          <p className="mt-1 max-w-3xl text-sm leading-6 text-[#727a72]">
-            Connect the accounts your customers already use. Voquora pulls real comments, mentions and reviews automatically,
-            classifies sentiment, alerts you the moment negative feedback appears, and links every signal to your campaigns
-            so you can protect trust and grow revenue. Choose connected accounts when you create a campaign and their results show up here and on the campaign.
-          </p>
+    <div className="flex flex-col bg-white lg:h-[calc(100vh-76px)]">
+      <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
+        <div className="mr-auto">
+          <h1 className="text-lg font-semibold">Reputation &amp; social</h1>
+          <p className="text-xs text-muted">{summary ? `${summary.new} new, ${summary.negative_new} of them negative` : "Loading..."}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void syncEveryAccount()}
-            disabled={syncingAll || activeConnections === 0}
-            className={secondary}
-          >
-            {syncingAll ? <LoaderCircle className="animate-spin" size={14} /> : <Zap size={14} />}
-            {syncingAll ? "Checking all..." : "Sync all now"}
-          </button>
-          <button type="button" onClick={() => void refreshAll()} aria-label="Refresh reputation data" className="rounded-xl border border-[#e3e5de] bg-white p-2.5 text-[#667168] transition hover:bg-[#f5f6f2]">
-            <RefreshCw size={15} />
-          </button>
-        </div>
-      </div>
+        <button type="button" className={button} aria-pressed={view === "health"} onClick={() => setView(view === "health" ? "inbox" : "health")}>{view === "health" ? <><ArrowLeft size={14} />Inbox</> : <><HeartPulse size={14} />Channel health</>}</button>
+        <button type="button" className={button} disabled={busy !== null || !accounts.length} onClick={() => void account("all", async () => { const r = await syncAllConnections(); setMessage({ ok: !r.failed, text: r.failed ? `${r.failed} account(s) could not be checked.` : `${r.added} new since last check.` }); })}><RefreshCw size={14} className={busy === "all" ? "animate-spin" : ""} />Check now</button>
+        <button type="button" className={button} onClick={() => setPanel(true)}><Users size={14} />Accounts ({accounts.length}){reconnect > 0 && <AlertTriangle size={13} className="text-amber-600" aria-label={`${reconnect} need reconnecting`} />}</button>
+      </header>
+      {message && (
+        <p role={message.ok ? "status" : "alert"} className={`flex items-center justify-between gap-3 px-4 py-2 text-sm ${message.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"}`}>
+          {message.text}<button type="button" aria-label="Dismiss" onClick={() => setMessage(null)}><X size={14} /></button>
+        </p>
+      )}
 
-      <section className="overflow-hidden rounded-2xl bg-[#213a31] p-5 text-white shadow-sm sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#d7e8dd]">
-              <ShieldCheck size={12} /> Automation working for you
+      {view === "health" && <div className="min-h-0 flex-1 overflow-y-auto p-4"><ChannelHealth /></div>}
+      <div hidden={view !== "inbox"} className="grid min-h-0 flex-1 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)_260px]">
+        <section aria-label="Comments and reviews" className={`min-h-0 flex-col border-r border-line lg:flex ${opened ? "hidden" : "flex"}`}>
+          <nav className="flex gap-4 border-b border-line px-4 text-sm">
+            {tabs.map(([key, name]) => <button key={key} type="button" aria-current={tab === key ? "page" : undefined} onClick={() => filter(() => setTab(key))} className="-mb-px border-b-2 border-transparent py-2.5 text-muted aria-[current=page]:border-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground">{name}</button>)}
+          </nav>
+          <div className="space-y-2 border-b border-line p-3">
+            <label className="flex items-center gap-2 rounded-md border border-line px-2.5 focus-within:border-foreground"><Search size={14} className="text-muted" /><input type="search" value={q} onChange={(e) => filter(() => setQ(e.target.value))} placeholder="Search" aria-label="Search comments and reviews" className="min-w-0 flex-1 py-1.5 text-sm outline-none" /></label>
+            <div className="flex flex-wrap gap-2 text-xs">
+              {(Object.keys(moods) as MentionSentiment[]).map((key) => { const [Icon, color, name] = moods[key]; return <button key={key} type="button" aria-pressed={sentiment === key} aria-label={name} title={name} onClick={() => filter(() => setSentiment(sentiment === key ? "" : key))} className="rounded-md border border-line p-1.5 aria-pressed:border-foreground aria-pressed:bg-subtle"><Icon size={15} className={color} /></button>; })}
+              <select aria-label="Platform" value={provider} onChange={(e) => filter(() => setProvider(e.target.value))} className="min-w-0 flex-1 rounded-md border border-line bg-white px-2"><option value="">All platforms</option>{platformOptions.map((p) => <option key={p} value={p}>{label(p)}</option>)}</select>
+              {campaigns.length > 0 && <select aria-label="Campaign" value={campaign} onChange={(e) => filter(() => setCampaign(e.target.value))} className="min-w-0 flex-1 rounded-md border border-line bg-white px-2"><option value="">All campaigns</option>{campaigns.map((c) => <option key={c.id} value={c.id}>{c.brief.name}</option>)}</select>}
             </div>
-            <h2 className="mt-3 font-serif text-2xl tracking-[-0.5px]">Your reputation runs on autopilot</h2>
-            <p className="mt-1.5 text-sm leading-6 text-[#c8d9cf]">
-              {automationText}. New negative feedback creates an alert immediately, and every mention becomes evidence for your
-              next-best actions and AI recommendations — so small issues are caught before they cost customers.
-            </p>
           </div>
-          <div className="grid min-w-[240px] flex-1 grid-cols-2 gap-2.5 sm:max-w-[430px]">
-            {[
-              { icon: Clock3, title: automation?.enabled ? `Every ${automation.interval_minutes} min` : "Sync paused", note: `Last check ${when(automation?.last_synced_at ?? null)}` },
-              { icon: AlertTriangle, title: "Instant risk alerts", note: "Negative mentions notify your team" },
-              { icon: Link2, title: "Campaign attribution", note: "Pick accounts when creating campaigns" },
-              { icon: Sparkles, title: "AI-ready evidence", note: "Cited in insights and actions" },
-            ].map(({ icon: Icon, title, note }) => (
-              <div key={title} className="rounded-xl bg-white/[0.07] p-3">
-                <Icon size={15} className="text-[#a9d0ba]" />
-                <p className="mt-2 text-xs font-semibold text-white">{title}</p>
-                <p className="mt-0.5 text-[10px] leading-4 text-[#a9bdb0]">{note}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+          <ul className="min-h-0 flex-1 overflow-y-auto">
+            {items.map((m) => { const [Mood, color, mood] = moods[m.sentiment]; return (
+              <li key={m.id}>
+                <button type="button" aria-current={selected?.id === m.id} onClick={() => { setSelectedId(m.id); setOpened(true); }} ref={(el) => { if (selectedId === m.id) el?.scrollIntoView({ block: "nearest" }); }} className="flex w-full gap-3 border-b border-l-2 border-line border-l-transparent px-4 py-3 text-left hover:bg-subtle aria-[current=true]:border-l-blue-600 aria-[current=true]:bg-blue-50/60">
+                  <span className="pt-0.5"><Platform name={m.provider} size={16} /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex justify-between gap-2 text-sm"><b className="truncate font-semibold">{m.author_name || "Someone"}</b><span className="shrink-0 text-xs text-muted">{ago(m.published_at)}</span></span>
+                    <span className="line-clamp-2 text-xs leading-5 text-muted">{m.content || "Rating only"}</span>
+                    <span className="mt-1 flex items-center gap-2"><Mood size={13} className={color} aria-label={mood} />{m.rating ? <Stars rating={m.rating} /> : null}</span>
+                  </span>
+                </button>
+              </li>
+            ); })}
+            {!items.length && <li className="px-4 py-10 text-center text-sm text-muted">{loading ? "Loading..." : filtered ? "Nothing matches these filters." : tab === "new" ? "You’re all caught up." : "Nothing here yet."}</li>}
+            {items.length < Math.min(total, 100) && <li><button type="button" onClick={() => setLimit(100)} className="w-full py-3 text-xs font-medium text-link">Load more</button></li>}
+          </ul>
+        </section>
 
-      {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"><AlertTriangle size={16} className="mt-0.5 shrink-0" /><span>{error}</span></div>}
-      {notice && <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"><Check size={15} className="shrink-0" />{notice}</div>}
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard label="Connected accounts" value={summary?.connections ?? null} hint={summary ? `${summary.active_connections} monitoring automatically${summary.needs_reconnect ? ` · ${summary.needs_reconnect} need reconnect` : ""}` : "Loading your channels"} icon={BadgeCheck} />
-        <SummaryCard label="Needs review" value={summary?.new ?? null} hint={summary ? `${summary.negative_new} negative still new` : "Loading your inbox"} icon={AtSign} />
-        <SummaryCard label="Negative" value={summary?.negative ?? null} hint="Every new negative triggers an alert" icon={ThumbsDown} />
-        <SummaryCard label="Positive" value={summary?.positive ?? null} hint="Rules-based sentiment from real text and ratings" icon={ThumbsUp} />
-      </div>
-
-      <ChannelHealth />
-
-      <div className="grid gap-5 xl:grid-cols-[390px_minmax(0,1fr)]">
-        <div className="space-y-5">
-          <section className={`${card} p-5`}>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-semibold text-[#2d392f]">Connected accounts</h2>
-                <p className="mt-1 text-xs leading-5 text-[#899087]">Authorized accounts Voquora monitors on your behalf.</p>
-              </div>
-              <span className="rounded-full bg-[#f0f3ef] px-2.5 py-1 text-[10px] font-semibold text-[#506357]">{activeConnections} monitoring</span>
-            </div>
-            {!overviewLoaded ? (
-              <div className="mt-4 space-y-3">{[1, 2].map((i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-[#f0f1ec]" />)}</div>
-            ) : connections.length === 0 ? (
-              <div className="mt-4 rounded-xl border border-dashed border-[#dfe2da] px-4 py-5 text-xs leading-5 text-[#7d877f]">
-                No accounts connected yet. Choose a social network below and select Connect — Voquora starts collecting and analyzing mentions immediately.
-              </div>
-            ) : (
-              <div className="mt-4 space-y-3">
-                {connections.map((connection) => {
-                  const statusKey = connectionStatusLabel[connection.status] ? connection.status : "active";
-                  const oauthKey = oauthKeyForProvider(connection.provider);
-                  return (
-                    <article key={connection.id} className="rounded-xl border border-[#e9ece5] p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex min-w-0 items-start gap-2.5">
-                          <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${oauthProviders[oauthKey]?.accent ?? "bg-[#f0f3ef] text-[#29483d]"}`}>
-                            <ConnectionIcon provider={connection.provider} />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-[#344239]">{connection.name}</p>
-                            <p className="mt-0.5 truncate text-xs text-[#7f887f]">
-                              {providerLabel(connection.provider)}{connection.handle ? ` · ${connection.handle}` : ""}
-                            </p>
-                          </div>
-                        </div>
-                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${connectionStatusStyle[statusKey] ?? "bg-stone-100 text-stone-600"}`}>
-                          {connectionStatusLabel[statusKey] ?? connection.status}
-                        </span>
-                      </div>
-
-                      <p className="mt-2 text-[11px] text-[#9aa198]">Last checked {when(connection.last_synced_at)}</p>
-                      {connection.last_error && (
-                        <p role="alert" className="mt-2 rounded-lg bg-rose-50 px-2.5 py-2 text-[11px] leading-4 text-rose-700">{connection.last_error}</p>
-                      )}
-
-                      {connectionCampaigns(connection).length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {connectionCampaigns(connection).map((name) => (
-                            <span key={name} className="inline-flex rounded-full bg-[#eef3fb] px-2.5 py-1 text-[10px] font-medium text-[#3f5d7a]">
-                              Campaign: {name}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        {connection.needs_reconnect ? (
-                          <a href={oauthStartUrl(oauthKey)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#29483d] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#203a31]">
-                            <RefreshCw size={12} /> Reconnect
-                          </a>
-                        ) : (
-                          <button type="button" disabled={syncingId === connection.id || !connection.is_active} onClick={() => void syncOne(connection)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#29483d] px-3 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50">
-                            {syncingId === connection.id ? <LoaderCircle className="animate-spin" size={12} /> : <RefreshCw size={12} />}
-                            {syncingId === connection.id ? "Checking..." : "Sync now"}
-                          </button>
-                        )}
-                        {!connection.needs_reconnect && (
-                          <button type="button" disabled={updatingId === connection.id} onClick={() => void toggleConnection(connection)} className="inline-flex items-center gap-1.5 rounded-lg border border-[#e3e5de] px-3 py-1.5 text-[11px] font-semibold text-[#59645b] disabled:opacity-50">
-                            {connection.is_active ? <Pause size={12} /> : <Play size={12} />}
-                            {connection.is_active ? "Pause" : "Resume"}
-                          </button>
-                        )}
-                        <button type="button" disabled={disconnectingId === connection.id} onClick={() => void removeConnection(connection)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[#e3e5de] px-3 py-1.5 text-[11px] font-semibold text-[#8a4a42] hover:bg-[#fdf4f2] disabled:opacity-50">
-                          {disconnectingId === connection.id ? <LoaderCircle className="animate-spin" size={12} /> : <Unplug size={12} />}
-                          Disconnect
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          <section className={`${card} p-5`}>
-            <h2 className="text-sm font-semibold text-[#2d392f]">Connect your socials</h2>
-            <p className="mt-1 text-xs leading-5 text-[#899087]">
-              Connect the accounts your customers follow you on. Once connected, choose them as channels in a campaign and Voquora will automatically collect and analyze the comments, mentions and reviews that come in.
-            </p>
-            <div className="mt-4 space-y-3">
-              {providers.length === 0 && !overviewLoaded ? (
-                <div className="h-24 animate-pulse rounded-xl bg-[#f0f1ec]" />
-              ) : providers.map((provider) => {
-                const copy = oauthProviders[provider.key];
-                const Icon = copy?.icon ?? Link2;
-                return (
-                  <article key={provider.key} className="rounded-xl border border-[#e9ece5] p-4">
-                    <div className="flex items-start gap-2.5">
-                      <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${copy?.accent ?? "bg-[#f0f3ef] text-[#29483d]"}`}>
-                        <Icon size={16} />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-[#344239]">{provider.label}</p>
-                        <p className="mt-0.5 text-xs leading-5 text-[#7f887f]">{copy?.description}</p>
-                        <a href={oauthStartUrl(provider.key)} aria-label={`Connect ${provider.label}`} className={`${primary} mt-3 w-full`}>
-                          <Link2 size={14} /> Connect
-                        </a>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-            <p className="mt-3 flex items-start gap-2 text-[11px] leading-5 text-[#8a9189]">
-              <ShieldCheck size={14} className="mt-0.5 shrink-0 text-[#5d7d6c]" />
-              We use each network&apos;s secure sign-in, so Voquora never sees your password. Disconnecting stops monitoring immediately.
-            </p>
-          </section>
-        </div>
-
-        <section className={`${card} overflow-hidden`}>
-          <div className="border-b border-[#eff0eb] p-5">
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold text-[#2d392f]">Mentions inbox</h2>
-                <p className="mt-1 text-xs text-[#899087]">{total} mention{total === 1 ? "" : "s"} match your filters. Showing the latest {mentions.length}.</p>
-              </div>
-              {hasFilters && <button type="button" onClick={clearFilters} className="text-xs font-semibold text-[#29483d] hover:underline">Clear filters</button>}
-            </div>
-            <form onSubmit={applySearch} className="mt-4 flex flex-wrap gap-2">
-              <div className="relative min-w-[180px] flex-1">
-                <Search size={14} className="absolute top-1/2 left-3 -translate-y-1/2 text-[#929a91]" />
-                <input aria-label="Search mentions" maxLength={100} value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="Search words, authors or handles" className="w-full rounded-xl border border-[#e5e7e0] py-2 pr-3 pl-8 text-xs outline-none focus:border-[#789284]" />
-              </div>
-              <button type="submit" className={secondary}>Search</button>
-              <select aria-label="Filter by sentiment" value={sentiment} onChange={(e) => { setError(""); setSentiment(e.target.value as "all" | MentionSentiment); }} className="rounded-xl border border-[#e5e7e0] bg-white px-2.5 py-2 text-xs text-[#4f5a51] outline-none">
-                <option value="all">All sentiment</option>{sentiments.map((s) => <option key={s} value={s}>{sentimentLabel[s]}</option>)}
-              </select>
-              <select aria-label="Filter by status" value={status} onChange={(e) => { setError(""); setStatus(e.target.value as "all" | MentionStatus); }} className="rounded-xl border border-[#e5e7e0] bg-white px-2.5 py-2 text-xs text-[#4f5a51] outline-none">
-                <option value="all">All statuses</option>{statuses.map((s) => <option key={s} value={s}>{statusLabels[s]}</option>)}
-              </select>
-              {providerOptions.length > 0 && (
-                <select aria-label="Filter by source" value={providerFilter} onChange={(e) => { setError(""); setProviderFilter(e.target.value); }} className="rounded-xl border border-[#e5e7e0] bg-white px-2.5 py-2 text-xs text-[#4f5a51] outline-none">
-                  <option value="all">All sources</option>
-                  {providerOptions.map((provider) => <option key={provider} value={provider}>{providerLabel(provider)}</option>)}
-                </select>
-              )}
-              {campaigns.length > 0 && (
-                <select aria-label="Filter by campaign" value={campaignFilter} onChange={(e) => { setError(""); setCampaignFilter(e.target.value); }} className="rounded-xl border border-[#e5e7e0] bg-white px-2.5 py-2 text-xs text-[#4f5a51] outline-none">
-                  <option value="all">All campaigns</option>
-                  {campaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.brief.name}</option>)}
-                </select>
-              )}
-            </form>
-          </div>
-
-          {mentionsLoading ? (
-            <div className="space-y-3 p-5">{[1, 2, 3].map((i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-[#f0f1ec]" />)}</div>
-          ) : mentions.length === 0 ? (
-            <div className="px-6 py-14 text-center">
-              <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#f0f3ef] text-[#29483d]"><MessageSquare size={20} /></span>
-              <h3 className="mt-3 text-sm font-semibold text-[#344239]">{hasFilters ? "No mentions match these filters" : "Your reputation radar is ready"}</h3>
-              <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-[#899087]">
-                {hasFilters
-                  ? "Try a different search, sentiment, status, source or campaign."
-                  : "Connect a Facebook, Instagram, X, LinkedIn or Google Business Profile account. Voquora will automatically pull real customer comments, mentions and reviews into this inbox."}
-              </p>
+        <section aria-label="Conversation" className={`min-h-0 flex-col lg:flex ${opened ? "flex" : "hidden"}`}>
+          {!selected ? (
+            <div className="m-auto max-w-sm p-8 text-center">
+              {!summary ? <p className="text-sm text-muted">Loading...</p> : accounts.length === 0 ? <><p className="font-semibold">Bring your comments and reviews here</p><p className="mt-1 text-sm text-muted">Connect an account to read and answer them in one place.</p><button type="button" onClick={() => setPanel(true)} className="mt-4 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-white">Connect an account</button></> : <p className="text-sm text-muted">Nothing to read right now.</p>}
             </div>
           ) : (
-            <div className="divide-y divide-[#eff0eb]">
-              {mentions.map((mention) => {
-                const externalUrl = safeExternalUrl(mention.url);
-                const linkedConnection = connectionName(mention.connection_id);
-                return (
-                  <article key={mention.id} className="p-5 transition-colors hover:bg-[#fcfcfa]">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-sm font-semibold text-[#344239]">{mention.author_name || "Unknown author"}</span>
-                          {mention.author_handle && <span className="truncate text-xs text-[#8a9189]">{mention.author_handle}</span>}
-                          <span className="rounded-full bg-[#f0f3ef] px-2 py-0.5 text-[10px] font-medium text-[#52645a]">{providerLabel(mention.provider)}</span>
-                          <span className="rounded-full bg-[#f7f6f0] px-2 py-0.5 text-[10px] font-medium capitalize text-[#7d7260]">{mention.kind}</span>
-                          {campaignName(mention.campaign_id) && <span className="rounded-full bg-[#eef3fb] px-2 py-0.5 text-[10px] font-medium text-[#3f5d7a]">{campaignName(mention.campaign_id)}</span>}
-                        </div>
-                        <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#9aa198]">
-                          <span>{when(mention.published_at)}</span>
-                          {linkedConnection && <span>via {linkedConnection}</span>}
-                          {mention.rating ? <Stars rating={mention.rating} /> : null}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${sentimentStyle[mention.sentiment] ?? "bg-stone-100 text-stone-600"}`}>
-                          <span className={`h-1.5 w-1.5 rounded-full ${sentimentDot[mention.sentiment] ?? "bg-stone-400"}`} />
-                          {sentimentLabel[mention.sentiment] ?? mention.sentiment}
-                        </span>
-                        <select aria-label={`Status for mention from ${mention.author_name || "unknown author"}`} value={mention.status} disabled={savingMentionId === mention.id} onChange={(e) => void changeStatus(mention, e.target.value as MentionStatus)} className="rounded-xl border border-[#e3e5de] bg-white px-2.5 py-1.5 text-[11px] text-[#4f5a51] outline-none disabled:opacity-50">
-                          {statuses.map((s) => <option key={s} value={s}>{statusLabels[s]}</option>)}
-                        </select>
-                      </div>
+            <>
+              <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
+                <button type="button" className={`${button} lg:hidden`} onClick={() => setOpened(false)}><ArrowLeft size={14} />Back</button>
+                <Platform name={selected.provider} /><span className="mr-auto text-sm capitalize">{label(selected.provider)} {selected.kind}</span>
+                <button type="button" className={button} onClick={() => void setStatus(selected, "actioned")}><Check size={14} />Done</button>
+                {selected.status === "new" && <button type="button" className={button} onClick={() => void setStatus(selected, "reviewed")}>Mark seen</button>}
+                <button type="button" className={button} onClick={() => void setStatus(selected, selected.status === "archived" ? "new" : "archived")}><Archive size={14} />{selected.status === "archived" ? "Restore" : "Archive"}</button>
+              </div>
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-subtle p-5">
+                <div className="max-w-[85%] rounded-lg rounded-tl-none border border-line bg-white p-4">
+                  <p className="text-sm font-semibold">{selected.author_name || "Someone"} {selected.author_handle && <span className="font-normal text-muted">{selected.author_handle}</span>}</p>
+                  {selected.rating ? <Stars rating={selected.rating} /> : null}
+                  <p className="mt-1 text-sm leading-6 break-words whitespace-pre-wrap">{selected.content || "Rating only, no comment."}</p>
+                  <p className="mt-2 text-xs text-muted">{new Date(selected.published_at).toLocaleString()}</p>
+                </div>
+                {info?.replied && <p className="ml-auto w-fit rounded-lg rounded-tr-none bg-blue-600 px-4 py-2.5 text-sm text-white">You replied on {new Date(info.replied.at).toLocaleString()}</p>}
+              </div>
+              <div className="border-t border-line p-3">
+                {info?.can_reply ? (
+                  <>
+                    <textarea ref={replyBox} rows={3} value={drafts[selected.id] ?? ""} onChange={(e) => setDrafts((all) => ({ ...all, [selected.id]: e.target.value }))} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void reply(); if (e.key === "Escape") e.currentTarget.blur(); }} aria-label="Your reply" placeholder={`Reply to ${selected.author_name || "this comment"}`} className="w-full resize-none rounded-md border border-line p-3 text-sm outline-none focus:border-foreground" />
+                    <div className="mt-2 flex items-center justify-between gap-3">
+                      <span className="hidden text-xs text-muted md:block">J and K move, R replies, E marks done, Ctrl+Enter sends</span>
+                      <button type="button" disabled={sending || !(drafts[selected.id] ?? "").trim()} onClick={() => void reply()} className="ml-auto inline-flex items-center gap-1.5 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-white disabled:opacity-40"><Send size={14} />{sending ? "Sending..." : "Send reply"}</button>
                     </div>
-                    <p className="mt-3 whitespace-pre-line text-sm leading-6 text-[#3e4b42]">{mention.content}</p>
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      {mention.topics.map((topic) => <span key={topic} className="rounded-full bg-[#f5f7f3] px-2.5 py-1 text-[10px] text-[#6d7c70]">#{topic}</span>)}
-                      {["facebook", "instagram"].includes(mention.provider.toLowerCase()) && mention.kind === "comment" && (
-                        <button type="button" onClick={() => void toggleReply(mention)} className="inline-flex items-center gap-1.5 rounded-lg border border-[#dfe6df] px-3 py-1.5 text-xs font-semibold text-[#29483d] hover:bg-[#f5f7f3]">
-                          <MessageSquare size={13} /> {replyOpenId === mention.id ? "Close reply" : "Reply"}
-                        </button>
-                      )}
-                      {externalUrl && <a href={externalUrl} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1.5 text-xs font-semibold text-[#29483d] hover:underline">Open original <ExternalLink size={12} /></a>}
-                    </div>
-                    {replyOpenId === mention.id && (
-                      <div className="mt-4 rounded-xl border border-[#e8e9e2] bg-[#fafbf8] p-4">
-                        {loadingReplyId === mention.id ? <p className="text-xs text-[#899087]">Checking reply availability…</p> :
-                          replyInfo[mention.id]?.replied ? <p className="text-xs font-semibold text-[#29483d]">Reply sent successfully.</p> :
-                          replyInfo[mention.id] && !replyInfo[mention.id].can_reply ? <p className="text-xs text-[#7b6b50]">{replyInfo[mention.id].reason || "This comment cannot be replied to from Voquora."}</p> :
-                          replyInfo[mention.id]?.can_reply ? (
-                            <>
-                              <label htmlFor={`mention-reply-${mention.id}`} className="mb-2 block text-xs font-semibold text-[#52645a]">Your reply</label>
-                              <textarea id={`mention-reply-${mention.id}`} rows={3} maxLength={2000} value={replyDrafts[mention.id] || ""} onChange={(e) => setReplyDrafts((current) => ({ ...current, [mention.id]: e.target.value }))} placeholder="Write a helpful, professional response…" className="w-full resize-y rounded-lg border border-[#e3e5de] bg-white px-3 py-2 text-sm text-[#344239] outline-none focus:border-[#91a99a]" />
-                              <div className="mt-2 flex items-center justify-between gap-3">
-                                <span className="text-[10px] text-[#9aa198]">{(replyDrafts[mention.id] || "").length}/2000</span>
-                                <button type="button" onClick={() => void submitReply(mention)} disabled={!replyDrafts[mention.id]?.trim() || sendingReplyId === mention.id} className={primary}>
-                                  {sendingReplyId === mention.id ? <LoaderCircle size={13} className="animate-spin" /> : <MessageSquare size={13} />} Send reply
-                                </button>
-                              </div>
-                            </>
-                          ) : null}
-                        {replyErrors[mention.id] && <p role="alert" className="mt-2 text-xs text-rose-700">{replyErrors[mention.id]}</p>}
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
+                  </>
+                ) : (
+                  <p className="text-sm text-muted">{!info ? "Checking whether you can reply..." : info.replied ? "Already answered." : info.reason || "Replying isn’t available for this one."}</p>
+                )}
+              </div>
+            </>
           )}
-          {total > mentions.length && <p className="border-t border-[#eff0eb] px-5 py-3 text-[11px] text-[#899087]">Showing the latest {mentions.length} of {total}. Narrow the filters to see older mentions.</p>}
         </section>
+
+        {selected && (
+          <aside aria-label="Details" className="hidden min-h-0 space-y-5 overflow-y-auto border-l border-line p-4 text-sm xl:block">
+            <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 font-semibold text-blue-700">{(selected.author_name || "?").charAt(0).toUpperCase()}</span><b className="min-w-0 truncate">{selected.author_name || "Someone"}</b></div>
+            <dl className="space-y-3">
+              {([["Tone", moods[selected.sentiment][2]], ["Account", accounts.find((a) => a.id === selected.connection_id)?.name], ["Campaign", campaigns.find((c) => c.id === selected.campaign_id)?.brief.name]] as const).map(([name, value]) => value ? <div key={name}><dt className="text-xs text-muted">{name}</dt><dd>{value}</dd></div> : null)}
+              {selected.topics.length > 0 && <div><dt className="text-xs text-muted">About</dt><dd className="mt-1 flex flex-wrap gap-1.5">{selected.topics.map((t) => <span key={t} className="rounded-full bg-subtle px-2.5 py-0.5 text-xs">{t}</span>)}</dd></div>}
+            </dl>
+            {selected.url && /^https?:\/\//i.test(selected.url) && <a href={selected.url} target="_blank" rel="noreferrer" className={button}><ExternalLink size={14} />Open original</a>}
+          </aside>
+        )}
       </div>
+
+      {panel && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={() => setPanel(false)} onKeyDown={(e) => e.key === "Escape" && setPanel(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Connected accounts" onClick={(e) => e.stopPropagation()} className="h-full w-full max-w-md overflow-y-auto bg-white p-5 shadow-2xl">
+            <div className="flex items-center justify-between"><h2 className="font-semibold">Accounts</h2><button type="button" autoFocus aria-label="Close" onClick={() => setPanel(false)}><X size={18} /></button></div>
+            <ul className="mt-4 divide-y divide-line">
+              {accounts.map((a) => (
+                <li key={a.id} className="flex items-center gap-3 py-3">
+                  <Platform name={a.provider} size={20} />
+                  <span className="min-w-0 flex-1"><b className="block truncate text-sm">{a.name}</b><span className={`text-xs ${a.needs_reconnect || a.last_error ? "text-rose-700" : "text-muted"}`}>{a.needs_reconnect ? "Needs reconnecting" : !a.is_active ? "Paused" : a.last_error ? "Last check failed" : a.last_synced_at ? `Checked ${ago(a.last_synced_at)} ago` : "Not checked yet"}</span></span>
+                  {a.needs_reconnect ? <a className={button} href={oauthStartUrl(a.provider === "facebook" || a.provider === "instagram" ? "meta" : a.provider)}>Reconnect</a> : <button type="button" className={button} title="Check now" aria-label={`Check ${a.name} now`} disabled={busy !== null || !a.is_active} onClick={() => void account(a.id, () => syncConnection(a.id))}><RefreshCw size={14} className={busy === a.id ? "animate-spin" : ""} /></button>}
+                  <button type="button" className={button} title={a.is_active ? "Pause" : "Resume"} aria-label={`${a.is_active ? "Pause" : "Resume"} ${a.name}`} disabled={busy !== null} onClick={() => void account(a.id, () => updateConnection(a.id, { is_active: !a.is_active }))}>{a.is_active ? <Pause size={14} /> : <Play size={14} />}</button>
+                  <button type="button" className={button} title="Disconnect" aria-label={`Disconnect ${a.name}`} disabled={busy !== null} onClick={() => { if (window.confirm(`Disconnect ${a.name}? Its existing comments stay in your inbox.`)) void account(a.id, () => disconnectConnection(a.id)); }}><Unplug size={14} /></button>
+                </li>
+              ))}
+              {!accounts.length && <li className="py-3 text-sm text-muted">No accounts connected.</li>}
+            </ul>
+            <h3 className="mt-6 text-xs font-semibold text-muted">Add an account</h3>
+            <ul className="mt-2 space-y-2">
+              {providers.map((p) => <li key={p.key}><a href={oauthStartUrl(p.key)} className="flex items-center gap-3 rounded-md border border-line px-3 py-2.5 text-sm hover:border-foreground"><Platform name={p.key} size={18} />{p.label}</a></li>)}
+              {!providers.length && <li className="text-sm text-muted">No account types are available yet.</li>}
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -756,7 +332,7 @@ function Reputation() {
 export default function ReputationPage() {
   return (
     <ProtectedRoute>
-      <main className="flex min-h-screen bg-[#faf9f6]">
+      <main className="flex min-h-screen bg-white">
         <div className="hidden lg:block"><AppSidebar /></div>
         <div className="min-w-0 flex-1"><AppHeader title="Reputation &amp; social" /><Reputation /></div>
       </main>

@@ -2,16 +2,7 @@
 
 import { ReactNode, useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  AlertTriangle,
-  ArrowRight,
-  ChevronRight,
-  Megaphone,
-  Search,
-  Sparkles,
-  Star,
-  Target,
-} from "lucide-react";
+import { Globe2, Megaphone, Search, Star, UserRoundPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { AiInsightsPanel } from "@/components/analytics/ai-insights";
@@ -20,7 +11,6 @@ import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { request } from "@/lib/auth";
 import { channels as channelNames } from "@/lib/campaigns";
-import { listProjects, Project } from "@/lib/projects";
 
 interface Reply { id: number; name: string; form: string; text: string; score: number | null; at: string }
 interface Topic { word: string; count: number; example: string }
@@ -55,62 +45,46 @@ interface Summary {
   period_days: number;
 }
 
-const toneStyle: Record<Action["tone"], string> = {
-  urgent: "bg-rose-50 text-rose-800",
-  attention: "bg-amber-50 text-amber-800",
-  good: "bg-emerald-50 text-emerald-800",
-  opportunity: "bg-sky-50 text-sky-800",
-  setup: "bg-stone-100 text-stone-600",
-};
+const tone: Record<Action["tone"], string> = { urgent: "bg-rose-500", attention: "bg-amber-500", good: "bg-emerald-500", opportunity: "bg-[#5b50e8]", setup: "bg-slate-400" };
+const stages = [["new", "New", "#5b50e8"], ["contacted", "Contacted", "#f2a93b"], ["qualified", "Qualified", "#e8704a"], ["converted", "Converted", "#1f9d63"]] as const;
+const day = (value: string) => new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
-const toneLabel: Record<Action["tone"], string> = {
-  urgent: "Urgent",
-  attention: "Fix",
-  good: "Working",
-  opportunity: "Growth",
-  setup: "Set up",
-};
-
-function Box({ title, href, action, children, className = "" }: { title: string; href?: string; action?: string; children: ReactNode; className?: string }) {
+function Card({ title, href, link, children, className = "" }: { title: string; href?: string; link?: string; children: ReactNode; className?: string }) {
   return (
-    <section className={`flex flex-col rounded-lg border border-line p-5 ${className}`}>
+    <section className={`min-w-0 rounded-xl bg-white p-5 shadow-[0_1px_2px_rgba(23,24,60,0.06)] ${className}`}>
       <div className="mb-4 flex items-baseline justify-between gap-3">
-        <h2 className="text-base font-bold tracking-tight">{title}</h2>
-        {href && action && (
-          <Link href={href} className="flex shrink-0 items-center text-[13px] font-semibold text-link hover:underline">
-            {action} <ChevronRight size={14} />
-          </Link>
-        )}
+        <h2 className="text-base font-bold">{title}</h2>
+        {href && <Link href={href} className="shrink-0 text-[13px] font-semibold text-[#5b50e8] hover:underline">{link}</Link>}
       </div>
-      <div className="flex-1">{children}</div>
+      {children}
     </section>
   );
 }
 
-function Pop({ label, children }: { label: ReactNode; children: ReactNode }) {
+const Empty = ({ children }: { children: ReactNode }) => <p className="py-6 text-center text-sm leading-6 text-muted">{children}</p>;
+
+function Trend({ points }: { points: Summary["activity"] }) {
+  const peak = Math.max(4, Math.ceil(Math.max(0, ...points.map((p) => p.count)) / 4) * 4);
+  const x = (i: number) => (i / Math.max(1, points.length - 1)) * 100;
+  const y = (n: number) => 100 - (n / peak) * 100;
+  const line = points.map((p, i) => `${i ? "L" : "M"}${x(i)} ${y(p.count)}`).join(" ");
   return (
-    <span className="group relative block">
-      <button type="button" className="block w-full text-left">{label}</button>
-      <span role="tooltip" className="invisible absolute top-full left-0 z-30 mt-2 block w-64 rounded-lg border border-[#ddd] bg-white p-3 text-xs leading-5 font-normal text-[#333] opacity-0 shadow-xl transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
-        {children}
-      </span>
-    </span>
+    <div className="flex gap-3 text-[11px] text-muted">
+      <div className="flex h-56 flex-col justify-between text-right">{[4, 3, 2, 1, 0].map((n) => <span key={n} className="leading-none">{(peak / 4) * n}</span>)}</div>
+      <div className="min-w-0 flex-1">
+        <div className="relative h-56">
+          {[0, 25, 50, 75, 100].map((n) => <span key={n} className="absolute inset-x-0 border-t border-dashed border-line" style={{ top: `${n}%` }} />)}
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+            <path d={`${line} L100 100 L0 100 Z`} fill="#5b50e8" opacity="0.08" />
+            <path d={line} fill="none" stroke="#5b50e8" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+          </svg>
+          <div className="absolute inset-0 flex">{points.map((p) => <span key={p.date} title={`${day(p.date)}: ${p.count}`} className="flex-1 hover:bg-[#5b50e8]/5" />)}</div>
+        </div>
+        <div className="mt-2 flex justify-between"><span>{day(points[0].date)}</span><span>{day(points[Math.floor(points.length / 2)].date)}</span><span>{day(points[points.length - 1].date)}</span></div>
+      </div>
+    </div>
   );
 }
-
-const Stars = ({ score }: { score: number }) => (
-  <span className="flex" aria-label={`${(score / 20).toFixed(1)} out of 5`}>
-    {[1, 2, 3, 4, 5].map((n) => <Star key={n} size={14} className={n <= Math.round(score / 20) ? "fill-[#f0a02a] text-[#f0a02a]" : "text-[#d5d9d9]"} />)}
-  </span>
-);
-
-const Nothing = ({ children }: { children: string }) => <p className="text-sm text-muted">{children}</p>;
-
-const sentimentStyle: Record<string, string> = {
-  positive: "bg-emerald-50 text-emerald-800",
-  negative: "bg-rose-50 text-rose-800",
-  neutral: "bg-stone-100 text-stone-600",
-};
 
 function emptySummary(): Summary {
   const activity = Array.from({ length: 14 }, (_, index) => {
@@ -156,7 +130,6 @@ function emptySummary(): Summary {
 
 function Dashboard() {
   const [data, setData] = useState<Summary | null>(null);
-  const [projects, setProjects] = useState<Project[]>([]);
   const [notice, setNotice] = useState("");
   const [reload, setReload] = useState(0);
   const router = useRouter();
@@ -174,7 +147,6 @@ function Dashboard() {
         setData(emptySummary());
         setNotice(e.message || "Live dashboard data is unavailable right now.");
       });
-    listProjects().then((items) => active && setProjects(items)).catch(() => {});
     return () => {
       active = false;
     };
@@ -182,335 +154,116 @@ function Dashboard() {
 
   if (!data) return <p className="p-10 text-sm text-muted">Loading your dashboard...</p>;
 
-  const peak = Math.max(1, ...data.activity.map((a) => a.count));
+  const { leads, website, campaigns, reputation } = data;
+  const replies = data.activity.reduce((sum, a) => sum + a.count, 0);
+  const slices = stages.map(([key], i) => ({ before: stages.slice(0, i).reduce((n, [k]) => n + leads[k], 0), size: leads[key] }));
+  const pipeline = stages.reduce((n, [key]) => n + leads[key], 0);
+  const share = (n: number) => (n / Math.max(1, pipeline)) * 100;
   const topics = data.complaints.length ? data.complaints : data.topics;
-  const leadTotal = Math.max(1, data.leads.total);
+  const stats = [
+    { label: "Website visits", value: website.sessions, note: "last 30 days", href: "/analytics", icon: Globe2, color: "bg-[#eeecfd] text-[#5b50e8]" },
+    { label: "Leads", value: leads.total, note: `${leads.new} waiting for a reply`, href: "/leads", icon: UserRoundPlus, color: "bg-[#fdeee8] text-[#c8522c]" },
+    { label: "Campaign visits", value: campaigns.visits, note: `${campaigns.live} campaign${campaigns.live === 1 ? "" : "s"} live`, href: "/campaigns", icon: Megaphone, color: "bg-[#fdf3e0] text-[#a66a07]" },
+    { label: "Satisfaction", value: data.rating_percent === null ? "—" : `${data.rating_percent}%`, note: `${data.responses} response${data.responses === 1 ? "" : "s"}`, href: "/responses", icon: Star, color: "bg-[#e6f5ee] text-[#15804d]" },
+  ];
 
   return (
-    <div className="min-h-[calc(100vh-76px)] bg-background">
-      {notice && (
-        <div role="status" className="flex flex-wrap items-center justify-center gap-2 bg-amber-50 px-5 py-2 text-center text-xs text-amber-900">
-          <span>Showing zero values because live data could not be loaded. {notice}</span>
-          <button
-            type="button"
-            onClick={() => {
-              setData(null);
-              setNotice("");
-              setReload((value) => value + 1);
-            }}
-            className="font-semibold underline"
-          >
-            Try again
-          </button>
-        </div>
-      )}
-      <div className="mx-auto max-w-[1400px] space-y-5 px-5 pt-6">
+    <div className="min-h-[calc(100vh-76px)] bg-[#f6f6fb] px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-[1400px] space-y-5">
+        {notice && (
+          <p role="alert" className="rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">
+            Live data could not be loaded, so figures show zero. {notice} <button type="button" onClick={() => { setData(null); setNotice(""); setReload((n) => n + 1); }} className="font-bold underline">Try again</button>
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="mr-auto text-2xl font-extrabold tracking-tight">Overview</h1>
-          <form
-            role="search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              router.push(`/responses?q=${encodeURIComponent(String(new FormData(e.currentTarget).get("q")))}`);
-            }}
-            className="flex w-full max-w-xs items-center gap-2 rounded-lg border border-line px-3 focus-within:border-foreground"
-          >
+          <form role="search" onSubmit={(e) => { e.preventDefault(); router.push(`/responses?q=${encodeURIComponent(String(new FormData(e.currentTarget).get("q")))}`); }} className="flex w-full items-center gap-2 rounded-lg border border-line bg-white px-3 focus-within:border-[#5b50e8] sm:w-72">
             <Search size={16} className="text-muted" />
             <input name="q" aria-label="Search what people said" placeholder="Search what people said" maxLength={100} className="min-w-0 flex-1 py-2.5 text-sm outline-none" />
           </form>
-          <Link href="/publish" className="rounded-lg bg-foreground px-4 py-2.5 text-sm font-bold text-white">New post</Link>
+          <Link href="/publish" className="rounded-lg bg-[#5b50e8] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#4a40cf]">New post</Link>
         </div>
-        <dl className="grid grid-cols-2 gap-y-4 rounded-lg border border-line py-4 md:grid-cols-3 xl:grid-cols-6">
-          {[
-            ["Website visits (30d)", data.website.sessions, "/analytics"],
-            ["Leads", data.leads.total, "/leads"],
-            ["Campaign visits", data.campaigns.visits, "/campaigns"],
-            ["Voices heard", data.responses, "/responses"],
-            ["Satisfaction", data.rating_percent === null ? "—" : `${data.rating_percent}%`, "/insights"],
-            ["Need attention", data.unhappy, "/responses"],
-          ].map(([label, value, href]) => (
-            <div key={label} className="border-l border-line px-5 first:border-l-0">
-              <dt className="text-xs text-muted">{label}</dt>
-              <dd className="text-2xl font-extrabold"><Link href={String(href)} className="hover:text-link">{typeof value === "number" ? value.toLocaleString() : value}</Link></dd>
-            </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {stats.map(({ label, value, note, href, icon: Icon, color }) => (
+            <Link key={label} href={href} className="rounded-xl bg-white p-5 shadow-[0_1px_2px_rgba(23,24,60,0.06)] transition hover:shadow-md">
+              <span className={`mb-4 flex h-10 w-10 items-center justify-center rounded-lg ${color}`}><Icon size={19} /></span>
+              <p className="text-[13px] text-muted">{label}</p>
+              <p className="mt-1 flex flex-wrap items-baseline gap-x-2"><span className="text-2xl font-extrabold">{typeof value === "number" ? value.toLocaleString() : value}</span><span className="text-xs text-muted">{note}</span></p>
+            </Link>
           ))}
-        </dl>
-      </div>
+        </div>
 
-      <div className="mx-auto grid max-w-[1400px] gap-5 px-5 pt-5 pb-10 md:grid-cols-2 xl:grid-cols-4">
-        <Box title="Needs your attention now" href="/insights" action="Explore all insights" className="md:col-span-2">
-          {data.actions.length === 0 ? (
-            <Nothing>Nothing needs attention right now. Keep sharing tracked links and collecting feedback.</Nothing>
-          ) : (
-            <ul className="space-y-2.5">
-              {data.actions.map((action) => (
-                <li key={action.title}>
-                  <Link href={action.href} className="group flex items-start gap-3 rounded-xl border border-line p-3 transition hover:bg-subtle">
-                    <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${toneStyle[action.tone]}`}>{toneLabel[action.tone]}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-foreground">{action.title}</span>
-                      <span className="mt-0.5 block text-xs leading-5 text-muted">{action.detail}</span>
-                      <span className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-link group-hover:underline">{action.action_label} <ArrowRight size={12} /></span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Box>
-
-        <Box title="Leads & pipeline" href="/leads" action="Open leads inbox" className="md:col-span-2">
-          {data.leads.total === 0 ? (
-            <Nothing>No leads yet. Add a website or lead capture widget, or send campaign visitors to a lead form — enquiries will land here with their source.</Nothing>
-          ) : (
-            <>
-              <div className="mb-4 grid grid-cols-4 gap-2 text-center">
-                {[
-                  ["New", data.leads.new, "text-rose-700"],
-                  ["Contacted", data.leads.contacted, "text-amber-700"],
-                  ["Qualified", data.leads.qualified, "text-sky-700"],
-                  ["Converted", data.leads.converted, "text-emerald-700"],
-                ].map(([label, value, color]) => (
-                  <div key={String(label)} className="rounded-lg bg-subtle p-2.5">
-                    <div className={`text-xl font-bold ${color}`}>{value}</div>
-                    <div className="text-[11px] text-muted">{label}</div>
-                  </div>
-                ))}
-              </div>
-              <div className="mb-2 h-2 w-full overflow-hidden rounded-full bg-[#eef0ee]">
-                <div className="flex h-2">
-                  {data.leads.contacted > 0 && <span className="bg-amber-400" style={{ width: `${(100 * data.leads.contacted) / leadTotal}%` }} />}
-                  {data.leads.qualified > 0 && <span className="bg-sky-400" style={{ width: `${(100 * data.leads.qualified) / leadTotal}%` }} />}
-                  {data.leads.converted > 0 && <span className="bg-emerald-500" style={{ width: `${(100 * data.leads.converted) / leadTotal}%` }} />}
-                </div>
-              </div>
-              <ul className="divide-y divide-line">
-                {data.leads.recent.slice(0, 4).map((lead) => (
-                  <li key={lead.id} className="flex items-center justify-between gap-3 py-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-foreground">{lead.name}</p>
-                      <p className="truncate text-[11px] text-muted">
-                        {lead.utm_source ? `via ${lead.utm_source}` : "Direct / untagged"}
-                        {lead.utm_campaign ? ` · ${lead.utm_campaign}` : ""}
-                        {" · "}{new Date(lead.created_at).toLocaleDateString()}
-                      </p>
-                    </div>
-                    <span className="shrink-0 rounded-full bg-[#f0f3ef] px-2 py-0.5 text-[10px] font-medium capitalize text-[#506357]">{lead.status}</span>
+        <div className="grid gap-5 xl:grid-cols-3">
+          <Card title="Replies over the last 14 days" href="/insights" link="See insights" className="xl:col-span-2">
+            <p className="-mt-3 mb-4 text-sm text-muted">{replies.toLocaleString()} in total</p>
+            <Trend points={data.activity} />
+          </Card>
+          <Card title="Recent leads" href="/leads" link="See all">
+            {leads.recent.length === 0 ? <Empty>No leads yet. <Link href="/widgets" className="font-semibold text-[#5b50e8]">Add a lead capture widget</Link> to start collecting.</Empty> : (
+              <ul className="space-y-4">
+                {leads.recent.slice(0, 5).map((lead) => (
+                  <li key={lead.id} className="flex items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#eeecfd] text-sm font-bold text-[#5b50e8]">{lead.name.charAt(0).toUpperCase()}</span>
+                    <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold">{lead.name}</span><span className="block truncate text-xs text-muted">{lead.utm_source ? `via ${lead.utm_source}` : "Direct"}, {day(lead.created_at)}</span></span>
+                    <span className="text-xs font-semibold capitalize text-muted">{lead.status}</span>
                   </li>
                 ))}
               </ul>
-            </>
-          )}
-        </Box>
+            )}
+          </Card>
 
-        <Box title="Needs your attention" href="/responses" action="See all replies">
-          {data.attention.length === 0 && <Nothing>No unhappy replies. Nicely done.</Nothing>}
-          <ul className="divide-y divide-line">
-            {data.attention.map((r) => (
-              <li key={r.id} className="flex gap-3 py-2.5">
-                <AlertTriangle size={16} className="mt-0.5 shrink-0 text-[#c7511f]" />
-                <div className="min-w-0">
-                  <Pop label={<span className="line-clamp-1 text-sm text-link hover:underline">{r.text || r.form}</span>}>
-                    <b>{r.name}</b> · {r.form}<br />{r.text || "Rating only"}
-                  </Pop>
-                  <Stars score={r.score ?? 0} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Box>
-
-        <Box title={data.complaints.length ? "Recurring complaints" : "What keeps coming up"} href="/insights" action="Explore insights">
-          {topics.length === 0 && <Nothing>Appears once two replies mention the same word.</Nothing>}
-          <div className="grid grid-cols-2 gap-3">
-            {topics.slice(0, 4).map((t) => (
-              <div key={t.word} className="rounded-md bg-subtle p-3">
-                <Pop label={<><b className="block text-2xl">{t.count}</b><span className="text-sm capitalize">{t.word}</span></>}>“{t.example}”</Pop>
-              </div>
-            ))}
-          </div>
-        </Box>
-
-        <Box title="Audience & traffic" href="/analytics" action="See website performance">
-          {data.website.sessions === 0 && data.audience.sources.length === 0 ? (
-            <Nothing>
-              {data.website.websites === 0
-                ? "Connect your website to see where visitors come from, what device they use and which pages attract them."
-                : "No website traffic recorded in the last 30 days yet. Install your tracking snippet to start seeing real visitors."}
-            </Nothing>
-          ) : (
-            <div className="space-y-3 text-sm">
-              <div className="grid grid-cols-2 gap-2 text-center">
-                <div className="rounded-md bg-subtle p-2">
-                  <div className="text-xl font-bold">{data.website.sessions.toLocaleString()}</div>
-                  <div className="text-[11px] text-muted">sessions (30d)</div>
-                </div>
-                <div className="rounded-md bg-subtle p-2">
-                  <div className="text-xl font-bold">{data.website.bounce_rate}%</div>
-                  <div className="text-[11px] text-muted">bounce rate</div>
-                </div>
-              </div>
-              {data.audience.sources.length > 0 && (
-                <div>
-                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[#8a8f89]">Top sources</p>
-                  <ul className="space-y-1">
-                    {data.audience.sources.slice(0, 3).map((source) => (
-                      <li key={source.source} className="flex justify-between gap-2 text-xs">
-                        <span className="truncate text-[#384039]">{source.source}</span>
-                        <span className="shrink-0 font-medium text-muted">{source.visits}</span>
-                      </li>
+          <Card title="Channel performance" href="/campaigns" link="Open campaigns" className="xl:col-span-2">
+            {data.channels.length === 0 ? <Empty>Share a campaign’s tracked link and each channel’s results appear here.</Empty> : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[520px] text-right text-sm">
+                  <thead className="text-xs text-muted"><tr><th className="pb-3 text-left font-medium">Channel</th>{["Visits", "Clicks", "Responses", "Leads", "Response rate"].map((h) => <th key={h} className="pb-3 font-medium">{h}</th>)}</tr></thead>
+                  <tbody>
+                    {data.channels.map((c) => (
+                      <tr key={c.channel} className="border-t border-line hover:bg-subtle">
+                        <td className="py-3 text-left font-bold">{channelNames[c.channel] ?? c.channel}</td>
+                        <td>{c.visits.toLocaleString()}</td><td>{c.cta_clicks.toLocaleString()}</td><td>{c.responses.toLocaleString()}</td><td>{c.leads.toLocaleString()}</td><td>{c.response_rate}%</td>
+                      </tr>
                     ))}
-                  </ul>
-                </div>
-              )}
-              <div className="flex flex-wrap gap-1.5">
-                {data.audience.devices.slice(0, 2).map((device) => (
-                  <span key={device.device} className="rounded-full bg-[#eef3ef] px-2 py-0.5 text-[11px] capitalize text-[#4b5e52]">{device.device} · {device.sessions}</span>
-                ))}
-                {data.audience.countries.slice(0, 2).map((country) => (
-                  <span key={country.country} className="rounded-full bg-[#f2f0ea] px-2 py-0.5 text-[11px] text-[#665f52]">{country.country} · {country.sessions}</span>
-                ))}
+                  </tbody>
+                </table>
               </div>
-            </div>
-          )}
-        </Box>
-
-        <Box title="Reputation & social" href="/reputation" action="Open reputation">
-          {data.reputation.total === 0 ? (
-            <Nothing>
-              {data.reputation.sources === 0
-                ? "Connect your Facebook, Instagram, X, LinkedIn or Google Business Profile accounts. Choose them in campaigns to send promotions, then Voquora collects the resulting comments, mentions, reviews and engagement automatically."
-                : data.reputation.needs_reconnect > 0
-                  ? "Some connected accounts need to be reconnected before automatic monitoring can resume."
-                  : "No mentions collected yet. Voquora checks your connected accounts automatically and will show new customer comments, mentions and reviews here."}
-            </Nothing>
-          ) : (
-            <div className="space-y-3 text-sm">
-              <div className="grid grid-cols-3 gap-2 text-center">
-                {[
-                  ["Positive", data.reputation.positive, "text-emerald-700"],
-                  ["Neutral", data.reputation.neutral, "text-stone-600"],
-                  ["Negative", data.reputation.negative, "text-rose-700"],
-                ].map(([label, value, color]) => (
-                  <div key={String(label)} className="rounded-md bg-subtle p-2">
-                    <div className={`text-xl font-bold ${color}`}>{value}</div>
-                    <div className="text-[11px] text-muted">{label}</div>
-                  </div>
-                ))}
+            )}
+          </Card>
+          <Card title="Lead pipeline">
+            {pipeline === 0 ? <Empty>Your leads will be grouped by stage here.</Empty> : (
+              <div className="flex items-center gap-5">
+                <div className="relative h-36 w-36 shrink-0">
+                  <svg viewBox="0 0 42 42" className="h-full w-full -rotate-90" aria-hidden="true">
+                    {slices.map((slice, i) => <circle key={stages[i][0]} cx="21" cy="21" r="15.9155" fill="none" stroke={stages[i][2]} strokeWidth="6" strokeDasharray={`${share(slice.size)} ${100 - share(slice.size)}`} strokeDashoffset={-share(slice.before)} />)}
+                  </svg>
+                  <span className="absolute inset-0 flex flex-col items-center justify-center"><b className="text-xl">{pipeline}</b><span className="text-[11px] text-muted">leads</span></span>
+                </div>
+                <ul className="flex-1 space-y-2 text-sm">{stages.map(([key, label, color]) => <li key={key} className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: color }} />{label}<b className="ml-auto">{leads[key]}</b></li>)}</ul>
               </div>
-              {data.reputation.average_rating !== null && (
-                <p className="text-xs text-muted">Average rating from reviews: <b className="text-foreground">{data.reputation.average_rating} / 5</b></p>
-              )}
-              {data.reputation.needs_reconnect > 0 && (
-                <p className="rounded-md bg-rose-50 px-2.5 py-2 text-xs text-rose-800">
-                  {data.reputation.needs_reconnect} connected account{data.reputation.needs_reconnect === 1 ? "" : "s"} need{data.reputation.needs_reconnect === 1 ? "s" : ""} to be reconnected.
-                </p>
-              )}
-              {data.reputation.latest && (
-                <div className="rounded-md border border-[#eee] p-3">
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <span className="truncate text-xs font-medium text-[#384039]">{data.reputation.latest.author_name ?? "Someone"} · {data.reputation.latest.provider}</span>
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${sentimentStyle[data.reputation.latest.sentiment] ?? sentimentStyle.neutral}`}>{data.reputation.latest.sentiment}</span>
-                  </div>
-                  <p className="line-clamp-3 text-xs leading-5 text-muted">{data.reputation.latest.content}</p>
-                  {data.reputation.negative_new > 0 && (
-                    <p className="mt-2 text-[11px] font-medium text-rose-700">{data.reputation.negative_new} new negative mention{data.reputation.negative_new === 1 ? "" : "s"} to review</p>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </Box>
+            )}
+          </Card>
 
-        <Box title="Channel scoreboard" href="/campaigns" action="Open campaigns" className="md:col-span-2 xl:col-span-3">
-          <p className="-mt-2 mb-3 text-xs text-muted">
-            Live first-party numbers counted automatically from tracked links, button clicks, form submissions and UTM-tagged leads.
-            {data.campaigns.total > 0 && ` ${data.campaigns.live} live, ${data.campaigns.scheduled} scheduled, ${data.campaigns.ended} ended.`}
-          </p>
-          {data.channels.length === 0 ? (
-            <Nothing>No tracked campaign activity yet. Create a campaign, share its tracked link, and visits, clicks, responses and leads will appear here automatically.</Nothing>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[700px] text-right text-sm">
-                <thead className="text-xs text-muted">
-                  <tr>
-                    <th className="pb-2 text-left font-medium">Channel</th>
-                    {["Campaigns", "Visits", "CTA clicks", "Form starts", "Responses", "Leads", "Response rate"].map((h) => <th key={h} className="pb-2 font-medium">{h}</th>)}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.channels.map((c) => (
-                    <tr key={c.channel} className="border-t border-[#eee] hover:bg-subtle">
-                      <td className="py-2.5 text-left font-medium"><Megaphone size={14} className="mr-2 inline text-[#c7511f]" />{channelNames[c.channel] ?? c.channel}</td>
-                      <td>{c.campaigns}</td>
-                      <td>{c.visits.toLocaleString()}</td>
-                      <td>{c.cta_clicks.toLocaleString()}</td>
-                      <td>{c.form_starts.toLocaleString()}</td>
-                      <td>{c.responses.toLocaleString()}</td>
-                      <td>{c.leads.toLocaleString()}</td>
-                      <td>{c.response_rate}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Box>
-
-        <Box title="Replies this fortnight" href="/insights" action="See the trend">
-          <div className="flex h-40 items-end gap-1">
-            {data.activity.map((a) => (
-              <div key={a.date} title={`${a.date}: ${a.count}`} className="flex-1 rounded-t-sm bg-[#2f6f5b] transition hover:bg-[#f0a02a]" style={{ height: `${a.count ? (a.count / peak) * 100 : 2}%` }} />
-            ))}
-          </div>
-        </Box>
-
-        <Box title="Business profile" href="/settings" action="Edit business profile">
-          {data.business.complete ? (
-            <div className="space-y-2.5 text-sm">
-              <p className="line-clamp-3 text-[#4c564f]">{data.business.description}</p>
-              <p className="text-xs text-muted"><Target size={13} className="mr-1.5 inline text-link" /><b>Audience:</b> {data.business.audience}</p>
-              {data.business.offerings && <p className="text-xs text-muted"><Sparkles size={13} className="mr-1.5 inline text-link" /><b>Offers:</b> {data.business.offerings}</p>}
-            </div>
-          ) : (
-            <Nothing>Describe what your business does and who it serves. Campaigns and recommendations use this to tailor copy and audiences.</Nothing>
-          )}
-        </Box>
-
-        <Box title="Your projects" href="/projects" action="Manage projects">
-          {projects.length === 0 && <Nothing>Launch a project to start collecting.</Nothing>}
-          <div className="grid grid-cols-2 gap-3">
-            {projects.slice(0, 4).map((p) => (
-              <Pop key={p.id} label={
-                <span className="block w-full">
-                  <span className="flex aspect-square w-full items-center justify-center rounded-md bg-linear-to-br from-[#e3ece6] to-[#c9dacf] text-3xl font-bold text-[#29483d]">{p.name.charAt(0).toUpperCase()}</span>
-                  <span className="mt-1 line-clamp-1 text-xs">{p.name}</span>
-                </span>
-              }>
-                <b>{p.name}</b><br />{p.description || "No description yet."}
-              </Pop>
-            ))}
-          </div>
-        </Box>
-
-        <Box title="Latest voices" href="/responses" action="Open the inbox" className="md:col-span-2 xl:col-span-2">
-          {data.recent.length === 0 && <Nothing>Nothing yet.</Nothing>}
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {data.recent.slice(0, 6).map((r) => (
-              <li key={r.id} className="flex items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#14241e] text-xs font-bold text-white">{r.name.charAt(0)}</span>
-                <div className="min-w-0">
-                  <Pop label={<span className="text-sm text-link hover:underline">{r.name}</span>}>{r.text || "Rating only"}<br /><i>{r.form}</i></Pop>
-                  <p className="text-[11px] text-muted">{new Date(r.at).toLocaleDateString()}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Box>
-
-        <div className="md:col-span-2 xl:col-span-4">
-          <AiInsightsPanel days={30} />
+          <Card title="To do next" className="xl:col-span-2">
+            {data.actions.length === 0 ? <Empty>Nothing needs you right now.</Empty> : (
+              <ul className="divide-y divide-line">
+                {data.actions.map((action) => (
+                  <li key={action.title} className="flex flex-wrap items-center gap-3 py-3">
+                    <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${tone[action.tone]}`} />
+                    <span className="min-w-[200px] flex-1"><span className="block text-sm font-bold">{action.title}</span><span className="block text-xs leading-5 text-muted">{action.detail}</span></span>
+                    <Link href={action.href} className="rounded-lg border border-line px-3 py-2 text-xs font-bold hover:border-[#5b50e8] hover:text-[#5b50e8]">{action.action_label}</Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+          <Card title="What people are saying" href="/reputation" link="Open inbox">
+            {reputation.needs_reconnect > 0 && <p className="mb-3 rounded-lg bg-rose-50 p-3 text-xs text-rose-800">{reputation.needs_reconnect} connected account{reputation.needs_reconnect === 1 ? " needs" : "s need"} reconnecting.</p>}
+            {reputation.latest ? <blockquote className="text-sm leading-6"><p className="line-clamp-4">{reputation.latest.content}</p><footer className="mt-1 text-xs text-muted">{reputation.latest.author_name ?? "Someone"} on {reputation.latest.provider}</footer></blockquote> : <Empty>Comments and reviews from connected accounts appear here.</Empty>}
+            {topics.length > 0 && <div className="mt-4 flex flex-wrap gap-2">{topics.slice(0, 5).map((t) => <span key={t.word} title={t.example} className="rounded-full bg-subtle px-3 py-1 text-xs font-semibold capitalize">{t.word} {t.count}</span>)}</div>}
+          </Card>
         </div>
+        <AiInsightsPanel days={30} />
       </div>
     </div>
   );

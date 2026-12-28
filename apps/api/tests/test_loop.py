@@ -123,6 +123,8 @@ def test_rules_can_be_customised(workspace):
 
 def test_outbox_retries_then_sends(workspace, monkeypatch):
     client, send = workspace()
+    # The Monday digest would add a second email, so this test must not depend on the day.
+    monkeypatch.setattr("app.services.pipeline.send_due_digests", lambda db: 0)
     send("This is a scam, I want a refund", "1")
     client.post(f"{API}/pipeline/run")
     status = client.get(f"{API}/pipeline/status").json()

@@ -1,7 +1,7 @@
 "use client";
 
 import { PointerEvent as RPointerEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Circle, Copy, Download, Eye, EyeOff, ImagePlus, Lock, Redo2, Square, Trash2, Type, Undo2, Unlock } from "lucide-react";
+import { Circle, Copy, Download, Eye, EyeOff, ImagePlus, Layers, LayoutTemplate, Lock, Maximize2, MessageSquareQuote, Minus, Palette, PenLine, Plus, Redo2, Share2, Shapes, SlidersHorizontal, Square, Trash2, Undo2, Unlock } from "lucide-react";
 
 import { downloadDesign, ExportOptions } from "@/components/studio/quote-art";
 import { drawLayers, fonts, Kind, Layer, layer, loadImages, SHAPES } from "@/lib/editor";
@@ -9,9 +9,10 @@ import { applyPairing, applyPalette, categories, pairings, palettes, recommend, 
 import { Design, Format, formats } from "@/lib/studio";
 
 const names: Record<Kind, string> = { bg: "Background", quote: "Quote", author: "Name", brand: "Brand", stars: "Stars", text: "Text", rect: "Rectangle", ellipse: "Ellipse", image: "Image", pattern: "Pattern", shape: "Shape", chart: "Chart" };
-const btn = "inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-[#202923] hover:bg-[#edf1ed] disabled:opacity-30";
-const field = "w-full rounded-md border border-[#d9dbd3] bg-white px-2 py-1.5 text-xs text-[#202923]";
+const btn = "inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-[var(--foreground)] hover:bg-[var(--subtle)] disabled:opacity-30";
+const field = "w-full rounded-md border border-[var(--border)] bg-white px-2 py-1.5 text-xs text-[var(--foreground)]";
 const SNAP = 0.008;
+const tabIcons: Record<string, typeof Layers> = { Quotes: MessageSquareQuote, Words: PenLine, Share: Share2, Templates: LayoutTemplate, Styles: Palette, Elements: Shapes, Layers };
 
 function Thumb({ layers, design, brand, name, format, onPick }: { layers: Layer[]; design: Design; brand: string; name: string; format: Format; onPick: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -21,7 +22,7 @@ function Thumb({ layers, design, brand, name, format, onPick }: { layers: Layer[
   }, [layers, design, brand]);
   return (
     <button onClick={onPick} className="group text-left">
-      <canvas ref={ref} width={200} height={Math.round((200 * h) / w)} className="mx-auto block h-auto max-h-44 w-auto max-w-full rounded-md border border-[#e5e6df] group-hover:border-[#29483d]" />
+      <canvas ref={ref} width={200} height={Math.round((200 * h) / w)} className="mx-auto block h-auto max-h-44 w-auto max-w-full rounded-md border border-[var(--border)] group-hover:border-[var(--foreground)]" />
       <span className="text-[11px]">{name}</span>
     </button>
   );
@@ -43,6 +44,7 @@ export function Editor({ design, brand, title, onChange, onFormat, tabs, actions
   const [pal, setPal] = useState(palettes[0]);
   const [tab, setTab] = useState(Object.keys(tabs)[0]);
   const [guides, setGuides] = useState<{ x?: number; y?: number }>({});
+  const [pane, setPane] = useState<"add" | "canvas" | "edit">("canvas"); // small screens show one at a time
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [W, H] = formats[design.format].size;
@@ -145,8 +147,8 @@ export function Editor({ design, brand, title, onChange, onFormat, tabs, actions
       {items.map(({ t, layers: ls }) => <Thumb key={t.id} name={t.name} format={t.format ?? design.format} layers={ls} design={design} brand={brand} onPick={() => { commit(ls); setSelected(null); if (t.format && t.format !== design.format) onFormat(t.format); }} />)}
     </div>
   );
-  const heading = "font-medium text-[#202923]";
-  const pill = `${btn} border border-[#e5e6df]`;
+  const heading = "font-medium text-[var(--foreground)]";
+  const pill = `${btn} border border-[var(--border)]`;
   const put = (l: Layer) => add({ ...l, color: l.role ? pal[l.role as keyof typeof pal] as string : l.color });
   const panel = (
     <div className="space-y-3">
@@ -158,12 +160,12 @@ export function Editor({ design, brand, title, onChange, onFormat, tabs, actions
       {tab === "Styles" && <>
         <p className={heading}>Colour themes</p>
         {palettes.map((p) => (
-          <button key={p.name} aria-pressed={pal === p} className={`${pill} flex w-full items-center gap-2 aria-pressed:border-[#29483d]`} onClick={() => { setPal(p); commit(applyPalette(layers, p)); }}>
+          <button key={p.name} aria-pressed={pal === p} className={`${pill} flex w-full items-center gap-2 aria-pressed:border-[var(--foreground)]`} onClick={() => { setPal(p); commit(applyPalette(layers, p)); }}>
             {[p.paper, p.deep, p.accent, p.pop].map((c) => <span key={c} style={{ background: c }} className="h-5 w-5 rounded-full border border-black/10" />)}<span className="ml-1">{p.name}</span>
           </button>
         ))}
         <p className={heading}>Font pairings</p>
-        {pairings.map((f) => <button key={f.name} className={`${pill} block w-full text-left`} style={{ fontFamily: fonts[f.head] }} onClick={() => commit(applyPairing(layers, f.head, f.body))}>{f.name}<span className="ml-2 text-[#8a8f89]" style={{ fontFamily: fonts[f.body] }}>{f.head} + {f.body}</span></button>)}
+        {pairings.map((f) => <button key={f.name} className={`${pill} block w-full text-left`} style={{ fontFamily: fonts[f.head] }} onClick={() => commit(applyPairing(layers, f.head, f.body))}>{f.name}<span className="ml-2 text-[var(--muted)]" style={{ fontFamily: fonts[f.body] }}>{f.head} + {f.body}</span></button>)}
       </>}
       {tab === "Elements" && <>
         <p className={heading}>Text</p>
@@ -198,7 +200,7 @@ export function Editor({ design, brand, title, onChange, onFormat, tabs, actions
       </>}
       {tab === "Layers" && <ul>
             {[...layers].reverse().map((l) => (
-              <li key={l.id} className={`flex items-center rounded-md ${l.id === selected ? "bg-[#edf1ed]" : ""}`}>
+              <li key={l.id} className={`flex items-center rounded-md ${l.id === selected ? "bg-[var(--subtle)]" : ""}`}>
                 <button className="flex-1 truncate px-2 py-1.5 text-left" onClick={() => setSelected(l.id)}>{l.kind === "text" ? l.text : names[l.kind]}</button>
                 <button className={btn} aria-label="Show or hide" disabled={l.kind === "quote"} onClick={() => commit(layers.map((a) => a.id === l.id ? { ...a, hidden: !a.hidden } : a))}>{l.hidden ? <EyeOff size={13} /> : <Eye size={13} />}</button>
                 <button className={btn} aria-label="Lock or unlock" onClick={() => commit(layers.map((a) => a.id === l.id ? { ...a, locked: !a.locked } : a))}>{l.locked ? <Lock size={13} /> : <Unlock size={13} />}</button>
@@ -223,50 +225,68 @@ export function Editor({ design, brand, title, onChange, onFormat, tabs, actions
     </label>
   );
   const colour = (label: string, value: string, on: (c: string) => void) => <label className="flex items-center justify-between">{label}<input type="color" value={value} onChange={(e) => on(e.target.value)} /></label>;
-  const flag = (label: string, on: boolean, set: () => void) => <button key={label} aria-pressed={on} onClick={set} className={`${btn} border border-[#e5e6df] aria-pressed:bg-[#edf1ed] aria-pressed:text-[#29483d]`}>{label}</button>;
-  const sec = "space-y-2 border-t border-[#e5e6df] pt-3";
-  const sh = "font-medium text-[#202923]";
+  const flag = (label: string, on: boolean, set: () => void) => <button key={label} aria-pressed={on} onClick={set} className={`${btn} border border-[var(--border)] aria-pressed:bg-[var(--subtle)] aria-pressed:text-[var(--foreground)]`}>{label}</button>;
+  const sec = "space-y-2 border-t border-[var(--border)] pt-3";
+  const sh = "font-medium text-[var(--foreground)]";
   const isText = current && ["quote", "author", "brand", "text"].includes(current.kind);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-[#faf9f6] text-[#4f5751]">
-      <header className="flex flex-wrap items-center gap-2 border-b border-[#e5e6df] bg-white px-3 py-2">
-        <div className="mr-auto flex items-center gap-2">{actions}</div>
+    <div className="flex min-h-0 flex-1 flex-col bg-[var(--subtle)] text-[var(--foreground)]">
+      <header className="flex flex-wrap items-center gap-2 border-b border-line bg-white px-3 py-2">
+        <div className="mr-auto flex flex-wrap items-center gap-2">{actions}</div>
         <button className={btn} onClick={undo} disabled={!past.length} aria-label="Undo"><Undo2 size={15} /></button>
         <button className={btn} onClick={redo} disabled={!future.length} aria-label="Redo"><Redo2 size={15} /></button>
         <select aria-label="Canvas size" className={`${field} !w-auto`} value={design.format} onChange={(e) => onFormat(e.target.value as Format)}>
           {(Object.keys(formats) as Format[]).map((f) => <option key={f} value={f}>{formats[f].label}</option>)}
         </select>
-        <label className="flex items-center gap-2 text-xs">Zoom <input type="range" min={0.5} max={2} step={0.1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} /></label>
         <select aria-label="Export scale" className={`${field} !w-auto`} value={exp.scale} onChange={(e) => setExp({ ...exp, scale: Number(e.target.value) })}><option value={1}>1x</option><option value={2}>2x</option></select>
         <select aria-label="Export format" className={`${field} !w-auto`} value={exp.type} onChange={(e) => setExp({ ...exp, type: e.target.value as ExportOptions["type"] })}><option value="png">PNG</option><option value="jpeg">JPG</option></select>
-        <button disabled={!ready} className={`${btn} !bg-[#29483d] px-4 !text-white hover:!bg-[#203a31]`} onClick={() => downloadDesign({ ...design, layers }, brand, title, exp)}><Download size={14} /> Export PNG</button>
+        <button disabled={!ready} className={`${btn} !bg-[var(--foreground)] px-4 !text-white hover:!bg-[#000000]`} onClick={() => downloadDesign({ ...design, layers }, brand, title, exp)}><Download size={14} /> Export {exp.type === "png" ? "PNG" : "JPG"}</button>
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <aside className="w-72 shrink-0 space-y-3 overflow-y-auto border-r border-[#e5e6df] bg-white p-3 text-xs">
-          <div role="group" aria-label="Studio panels" className="flex flex-wrap gap-1 border-b border-[#e5e6df] pb-2">
-            {[...Object.keys(tabs), "Templates", "Styles", "Elements", "Layers"].map((t) => <button key={t} aria-pressed={tab === t} className={`${btn} aria-pressed:bg-[#edf1ed] aria-pressed:text-[#29483d]`} onClick={() => setTab(t)}>{t}</button>)}
-          </div>
+        <nav aria-label="Studio panels" className={`w-[72px] shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-white p-1.5 lg:flex ${pane === "add" ? "flex" : "hidden"}`}>
+          {[...Object.keys(tabs), "Templates", "Styles", "Elements", "Layers"].map((t) => {
+            const Icon = tabIcons[t] ?? Shapes;
+            return <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)} className="flex flex-col items-center gap-1 rounded-md py-2.5 text-[11px] text-muted hover:bg-subtle aria-pressed:bg-blue-50 aria-pressed:font-semibold aria-pressed:text-blue-700"><Icon size={18} />{t}</button>;
+          })}
+        </nav>
+        <aside aria-label={tab} className={`min-w-0 flex-1 space-y-3 overflow-y-auto border-r border-line bg-white p-3 text-xs lg:block lg:w-72 lg:flex-none ${pane === "add" ? "block" : "hidden"}`}>
+          <h2 className="text-sm font-semibold text-foreground">{tab}</h2>
           {tabs[tab] ?? panel}
         </aside>
 
-        <main className="flex min-w-0 flex-1 overflow-auto bg-[#f1f2ed] p-8" onPointerDown={() => setSelected(null)}>
-          <div ref={stage} className="relative m-auto shrink-0 touch-none shadow-xl" style={{ height: `${70 * zoom}vh`, aspectRatio: `${W} / ${H}` }}>
+        <main className={`relative min-h-0 min-w-0 flex-1 flex-col bg-[#eceef2] lg:flex ${pane === "canvas" ? "flex" : "hidden"}`}>
+          <div className="flex min-h-0 flex-1 overflow-auto p-4 md:p-8" onPointerDown={() => setSelected(null)}>
+          <div ref={stage} className="relative m-auto shrink-0 touch-none shadow-xl" style={{ width: `calc(min(100%, ${(70 * W) / H}vh) * ${zoom})`, aspectRatio: `${W} / ${H}` }}>
             <canvas ref={canvas} width={W} height={H} className="h-full w-full" />
             {layers.filter((l) => l.kind !== "bg" && !l.hidden).map((l) => (
-              <div key={l.id} onPointerDown={(e) => drag(e, l)} className={`absolute cursor-move border ${l.id === selected ? "border-[#29483d]" : "border-transparent hover:border-[#29483d]/40"}`}
+              <div key={l.id} onPointerDown={(e) => drag(e, l)} className={`absolute cursor-move border ${l.id === selected ? "border-[var(--foreground)]" : "border-transparent hover:border-[var(--foreground)]/40"}`}
                 style={{ left: `${l.x * 100}%`, top: `${l.y * 100}%`, width: `${l.w * 100}%`, height: `${l.h * 100}%`, transform: `rotate(${l.rotate}deg)` }}>
-                {l.id === selected && !l.locked && <span onPointerDown={(e) => drag(e, l, true)} className="absolute -right-2 -bottom-2 h-4 w-4 cursor-nwse-resize rounded-full border-2 border-white bg-[#29483d]" />}
+                {l.id === selected && !l.locked && <span onPointerDown={(e) => drag(e, l, true)} className="absolute -right-2 -bottom-2 h-4 w-4 cursor-nwse-resize rounded-full border-2 border-white bg-[var(--foreground)]" />}
               </div>
             ))}
             {showGuides && <div className="pointer-events-none absolute inset-0"><div className="absolute inset-[9%] border border-dashed border-pink-400/70" /><div className="absolute inset-y-0 left-1/2 w-px bg-pink-400/40" /><div className="absolute inset-x-0 top-1/2 h-px bg-pink-400/40" /></div>}
             {guides.x !== undefined && <div className="pointer-events-none absolute inset-y-0 w-px bg-pink-500" style={{ left: `${guides.x * 100}%` }} />}
             {guides.y !== undefined && <div className="pointer-events-none absolute inset-x-0 h-px bg-pink-500" style={{ top: `${guides.y * 100}%` }} />}
           </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-1 border-t border-line bg-white px-2 py-1.5">
+            {current && current.kind !== "bg" && <>
+              <span className="mr-1 text-xs font-semibold">{names[current.kind]}</span>
+              <button type="button" className={btn} disabled={current.kind === "quote"} onClick={duplicate}><Copy size={14} />Duplicate</button>
+              <button type="button" className={btn} onClick={() => update({ locked: !current.locked })}>{current.locked ? <Unlock size={14} /> : <Lock size={14} />}{current.locked ? "Unlock" : "Lock"}</button>
+              <button type="button" className={`${btn} !text-red-700`} disabled={current.kind === "quote"} onClick={remove}><Trash2 size={14} />Delete</button>
+              <span className="mx-2 h-4 w-px bg-line" />
+            </>}
+            <button type="button" className={btn} aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom(Math.max(0.5, zoom - 0.25))}><Minus size={14} /></button>
+            <span className="w-11 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
+            <button type="button" className={btn} aria-label="Zoom in" disabled={zoom >= 2} onClick={() => setZoom(Math.min(2, zoom + 0.25))}><Plus size={14} /></button>
+            <button type="button" className={btn} onClick={() => setZoom(1)}><Maximize2 size={13} />Fit</button>
+          </div>
         </main>
 
-        <aside className="w-64 shrink-0 space-y-3 overflow-y-auto border-l border-[#e5e6df] bg-white p-3 text-xs">
+        <aside aria-label="Properties" className={`min-w-0 flex-1 space-y-3 overflow-y-auto border-l border-line bg-white p-3 text-xs lg:block lg:w-64 lg:flex-none ${pane === "edit" ? "block" : "hidden"}`}>
           {(!current || current.kind === "bg") && bgL && <>
             <p className={sh}>Canvas</p>
             {colour("Background", bgL.color, (c) => setBg({ color: c, role: undefined }))}
@@ -278,17 +298,17 @@ export function Editor({ design, brand, title, onChange, onFormat, tabs, actions
             <div className={sec}>
               <p className={sh}>View</p>
               <div className="flex gap-1">{flag("Guides", showGuides, () => setShowGuides(!showGuides))}{flag("Snapping", snap, () => setSnap(!snap))}</div>
-              <p className="text-[#8a8f89]">Arrows nudge, Shift+arrows move 10px, Ctrl+D duplicates, Ctrl+Z undoes. Export size and format are at the top.</p>
+              <p className="text-[var(--muted)]">Arrows nudge, Shift+arrows move 10px, Ctrl+D duplicates, Ctrl+Z undoes. Export size and format are at the top.</p>
             </div>
           </>}
           {current && current.kind !== "bg" && <>
-            <p className="text-sm font-medium text-[#202923]">{names[current.kind]}</p>
+            <p className="text-sm font-medium text-[var(--foreground)]">{names[current.kind]}</p>
             {(current.kind === "text" || current.kind === "chart") && <textarea aria-label="Text" className={field} rows={3} value={current.text} onChange={(e) => update({ text: e.target.value })} />}
-            {current.kind === "quote" && <p className="text-[#8a8f89]">Edit the words in the Words tab, where they are checked against the customer’s response.</p>}
+            {current.kind === "quote" && <p className="text-[var(--muted)]">Edit the words in the Words tab, where they are checked against the customer’s response.</p>}
 
             {current.kind === "chart" && <div className={sec}>
               <select aria-label="Chart type" className={field} value={current.chart} onChange={(e) => update({ chart: e.target.value as Layer["chart"] })}><option value="bar">Bar chart</option><option value="donut">Donut</option><option value="progress">Progress bar</option></select>
-              <p className="text-[#8a8f89]">One row per line, like “Label: 40”. The progress bar uses the first row (0 to 100).</p>
+              <p className="text-[var(--muted)]">One row per line, like “Label: 40”. The progress bar uses the first row (0 to 100).</p>
               {colour("Text colour", current.color2 ?? "#202923", (c) => update({ color2: c }))}
             </div>}
             {current.kind === "shape" && <select aria-label="Shape" className={field} value={current.shape} onChange={(e) => update({ shape: e.target.value })}>{Object.keys(SHAPES).map((k) => <option key={k}>{k}</option>)}</select>}
@@ -361,6 +381,11 @@ export function Editor({ design, brand, title, onChange, onFormat, tabs, actions
           </>}
         </aside>
       </div>
+      <nav aria-label="Editor view" className="grid grid-cols-3 border-t border-line bg-white lg:hidden">
+        {([["add", "Add", Shapes], ["canvas", "Canvas", LayoutTemplate], ["edit", "Edit", SlidersHorizontal]] as const).map(([key, name, Icon]) => (
+          <button key={key} type="button" aria-pressed={pane === key} onClick={() => setPane(key)} className="flex flex-col items-center gap-0.5 py-2 text-xs text-muted aria-pressed:font-semibold aria-pressed:text-foreground"><Icon size={17} />{name}</button>
+        ))}
+      </nav>
     </div>
   );
 }

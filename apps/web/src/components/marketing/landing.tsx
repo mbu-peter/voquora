@@ -1,7 +1,7 @@
-import Image from "next/image";
 import Link from "next/link";
 import { BarChart3, BookOpen, CalendarClock, Check, Coffee, Dumbbell, GraduationCap, Hotel, ShoppingBag, Stethoscope, ClipboardList, Inbox, Lightbulb, Magnet, Megaphone, MessageCircleQuestion, SendHorizontal, Star, Workflow } from "lucide-react";
 import s from "./landing.module.css";
+import Stories, { Crowd } from "./stories";
 
 const apps = [
   ["Surveys & forms", ClipboardList, "#0f8a6a"],
@@ -49,66 +49,6 @@ const footer = [
   ["Help", [["Questions", "#faq"], ["Back to top", "#top"]]],
 ] as const;
 
-function Screen({ name, width, height, alt }: { name: string; width: number; height: number; alt: string }) {
-  return (
-    <Frame title="Voquora">
-      <Image className={s.screen} src={`/landing/${name}.png`} width={width} height={height} alt={alt} sizes="(max-width: 760px) 100vw, 640px" />
-    </Frame>
-  );
-}
-
-const FormShot = () => <Screen name="form" width={1050} height={565} alt="Voquora form builder with a rating question" />;
-const InsightShot = () => <Screen name="ask" width={1065} height={290} alt="Ask Voquora with suggested questions about customer feedback" />;
-const CampaignShot = () => <Screen name="campaign" width={1095} height={540} alt="Voquora campaign studio, choosing an objective" />;
-
-function Frame({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className={s.stage}>
-      <div className={s.frame}>
-        <div className={s.chrome}><i /><i /><i /><span>{title}</span></div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function Dashboard() {
-  return (
-    <Frame title="Voquora · Overview (sample data)">
-      <div className={s.dash}>
-        {[["Website sessions", "1,284"], ["Campaign visits", "342"], ["Leads received", "57"], ["Leads converted", "18"]].map(([label, value]) => (
-          <p key={label}>{label}<b>{value}</b></p>
-        ))}
-        <table>
-          <thead><tr><th>Channel</th><th>Visits</th><th>Responses</th><th>Leads</th></tr></thead>
-          <tbody>
-            {[["WhatsApp", 128, 41, 22], ["Instagram", 96, 23, 14], ["Poster & QR", 71, 38, 12], ["Facebook", 47, 11, 9]].map((row) => (
-              <tr key={row[0]}>{row.map((cell, i) => <td key={i}>{cell}</td>)}</tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Frame>
-  );
-}
-
-function ShareShot() {
-  return (
-    <div className={`${s.shot} ${s.quote}`}>
-      <p>“The staff were lovely.”</p>
-      <span>A happy customer</span>
-      <span className={s.row}><SendHorizontal size={20} /> Ready to publish</span>
-    </div>
-  );
-}
-
-const steps = [
-  { id: "collect", title: "Ask while it’s fresh", text: "Build a form, share it as a link or QR code, and watch the answers arrive in one place.", Shot: FormShot },
-  { id: "understand", title: "See what keeps coming up", text: "Group feedback into themes, spot complaints and ask questions about your own data in plain words.", Shot: InsightShot },
-  { id: "share", title: "Turn praise into posts", text: "Pick a customer quote, design it in the content studio and send it to your publishing queue.", Shot: ShareShot },
-  { id: "campaigns", title: "Plan a campaign step by step", text: "Start with the big idea, explore concepts, make the design yours and choose where it goes.", Shot: CampaignShot },
-];
-
 export default function Landing() {
   return (
     <main id="top" className={s.page}>
@@ -135,11 +75,7 @@ export default function Landing() {
         </h1>
         <p>Collect feedback, understand it, reply, and turn the good parts into marketing.</p>
         <Link href="/register" className={s.button}>Create your workspace</Link>
-      </section>
-
-      <section className={s.showcase} aria-label="Dashboard preview">
-        <Dashboard />
-        <small>Dashboard shown with sample data.</small>
+        <Crowd />
       </section>
 
       <section id="apps" className={s.apps} aria-label="What’s inside">
@@ -151,15 +87,7 @@ export default function Landing() {
         ))}
       </section>
 
-      {steps.map(({ id, title, text, Shot }) => (
-        <section key={id} id={id} className={s.step}>
-          <div>
-            <h2>{title}</h2>
-            <p>{text}</p>
-          </div>
-          <figure><Shot /></figure>
-        </section>
-      ))}
+      <Stories />
 
       <section id="features" className={s.block}>
         <h2>Everything after the form is sent</h2>

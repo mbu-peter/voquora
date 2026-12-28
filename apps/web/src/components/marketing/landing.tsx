@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { BarChart3, BookOpen, CalendarClock, Check, Coffee, Dumbbell, GraduationCap, Hotel, ShoppingBag, Stethoscope, Bot, ClipboardList, Inbox, Lightbulb, Magnet, Megaphone, MessageCircleQuestion, QrCode, SendHorizontal, Star, Workflow } from "lucide-react";
+import { BarChart3, BookOpen, CalendarClock, Check, Coffee, Dumbbell, GraduationCap, Hotel, ShoppingBag, Stethoscope, ClipboardList, Inbox, Lightbulb, Magnet, Megaphone, MessageCircleQuestion, SendHorizontal, Star, Workflow } from "lucide-react";
 import s from "./landing.module.css";
+import Stories, { Crowd } from "./stories";
 
 const apps = [
   ["Surveys & forms", ClipboardList, "#0f8a6a"],
@@ -48,45 +49,6 @@ const footer = [
   ["Help", [["Questions", "#faq"], ["Back to top", "#top"]]],
 ] as const;
 
-function FormShot() {
-  return (
-    <div className={s.shot}>
-      <b>How was your visit?</b>
-      <div className={s.stars}>{[1, 2, 3, 4, 5].map((n) => <Star key={n} size={30} fill={n < 5 ? "currentColor" : "none"} />)}</div>
-      <p className={s.field}>The staff were lovely, but I waited 25 minutes.</p>
-      <span className={s.row}><QrCode size={44} /> Share by link or QR code</span>
-    </div>
-  );
-}
-
-function InsightShot() {
-  return (
-    <div className={s.shot}>
-      <b>What people keep mentioning</b>
-      {[["Waiting time", 82], ["Friendly staff", 64], ["Parking", 31]].map(([label, width]) => (
-        <div key={label} className={s.bar}><span>{label}</span><i style={{ width: `${width}%` }} /></div>
-      ))}
-      <span className={s.row}><Bot size={28} /> “Why are ratings lower on Fridays?”</span>
-    </div>
-  );
-}
-
-function ShareShot() {
-  return (
-    <div className={`${s.shot} ${s.quote}`}>
-      <p>“The staff were lovely.”</p>
-      <span>A happy customer</span>
-      <span className={s.row}><SendHorizontal size={20} /> Ready to publish</span>
-    </div>
-  );
-}
-
-const steps = [
-  { id: "collect", title: "Ask while it’s fresh", text: "Build a form, share it as a link or QR code, and watch the answers arrive in one place.", Shot: FormShot },
-  { id: "understand", title: "See what keeps coming up", text: "Group feedback into themes, spot complaints and ask questions about your own data in plain words.", Shot: InsightShot },
-  { id: "share", title: "Turn praise into posts", text: "Pick a customer quote, design it in the content studio and send it to your publishing queue.", Shot: ShareShot },
-];
-
 export default function Landing() {
   return (
     <main id="top" className={s.page}>
@@ -113,6 +75,7 @@ export default function Landing() {
         </h1>
         <p>Collect feedback, understand it, reply, and turn the good parts into marketing.</p>
         <Link href="/register" className={s.button}>Create your workspace</Link>
+        <Crowd />
       </section>
 
       <section id="apps" className={s.apps} aria-label="What’s inside">
@@ -124,15 +87,7 @@ export default function Landing() {
         ))}
       </section>
 
-      {steps.map(({ id, title, text, Shot }) => (
-        <section key={id} id={id} className={s.step}>
-          <div>
-            <h2>{title}</h2>
-            <p>{text}</p>
-          </div>
-          <figure aria-label={`Example: ${title}`}><Shot /></figure>
-        </section>
-      ))}
+      <Stories />
 
       <section id="features" className={s.block}>
         <h2>Everything after the form is sent</h2>

@@ -236,7 +236,7 @@ function Dashboard() {
             </Panel>
 
             <Panel title="Where people are, last 30 days" icon={Globe} href="/analytics" link="Website performance">
-              {data.locations?.length ? <AudienceMap rows={data.locations} /> : <p className="px-4 py-8 text-center text-sm text-muted">No country data yet. It appears for visitors and leads once your live site runs behind a host that reports location, such as Cloudflare or Vercel.</p>}
+              <AudienceMap rows={data.locations ?? []} />
             </Panel>
           </div>
 

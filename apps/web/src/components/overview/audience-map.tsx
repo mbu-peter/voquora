@@ -26,13 +26,14 @@ export default function AudienceMap({ rows }: { rows: Location[] }) {
           })}
         </svg>
         <p className="mt-2 flex justify-between gap-3 text-xs text-muted">
-          <span aria-live="polite">{hover ? `${nameOf(hover.toUpperCase())}: ${active?.visitors ?? 0} visitors, ${active?.leads ?? 0} leads` : "Point at a country for its figures"}</span>
+          <span aria-live="polite">{hover ? `${nameOf(hover.toUpperCase())}: ${active?.visitors ?? 0} visitors, ${active?.leads ?? 0} leads` : rows.length ? "Point at a country for its figures" : ""}</span>
           <a href="https://www.npmjs.com/package/@svg-maps/world" target="_blank" rel="noreferrer" className="shrink-0">Map: svg-maps, CC BY 4.0</a>
         </p>
       </div>
       <table className="h-fit w-full text-right text-sm tabular-nums">
         <thead className="text-xs text-muted"><tr><th className="pb-2 text-left font-medium">Country</th><th className="pb-2 font-medium">Visitors</th><th className="pb-2 font-medium">Leads</th></tr></thead>
         <tbody>
+          {rows.length === 0 && <tr className="border-t border-line"><td colSpan={3} className="py-6 text-center text-muted">No locations yet</td></tr>}
           {rows.slice(0, 7).map((row) => (
             <tr key={row.country} onMouseEnter={() => setHover(row.country.toLowerCase())} onMouseLeave={() => setHover(null)} className="border-t border-line hover:bg-subtle">
               <td className="py-2 text-left"><span className={`fi fi-${row.country.toLowerCase()} mr-2 rounded-sm`} aria-hidden="true" />{nameOf(row.country)}</td>

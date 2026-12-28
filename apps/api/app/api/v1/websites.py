@@ -7,7 +7,7 @@ from urllib.parse import unquote, urlsplit, urlunsplit
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
-from sqlalchemy import case, func
+from sqlalchemy import case, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -525,19 +525,41 @@ def website_analytics(
     }
 
 
+def lead_query(db: Session, organization_id: int, q: str):
+    query = db.query(Lead).filter(Lead.organization_id == organization_id)
+    if q.strip():
+        columns = (Lead.name, Lead.email, Lead.phone, Lead.message, Lead.utm_source, Lead.city, Lead.country)
+        query = query.filter(or_(*(column.icontains(q.strip(), autoescape=True) for column in columns)))
+    return query
+
+
 @router.get("/leads")
 def list_leads(
     status_filter: str | None = Query(default=None, alias="status"),
+    q: str = Query(default="", max_length=100),
+    offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
     membership: OrganizationMember = Depends(get_current_membership),
     db: Session = Depends(get_db),
 ):
-    query = db.query(Lead).filter_by(organization_id=membership.organization_id)
+    query = lead_query(db, membership.organization_id, q)
     if status_filter:
         if status_filter not in LEAD_STATUSES:
             raise HTTPException(status_code=422, detail="Invalid lead status.")
         query = query.filter(Lead.status == status_filter)
-    return [lead_data(item) for item in query.order_by(Lead.created_at.desc()).limit(limit).all()]
+    return [lead_data(item) for item in query.order_by(Lead.created_at.desc(), Lead.id.desc()).offset(offset).limit(limit).all()]
+
+
+@router.get("/leads/counts")
+def lead_stage_counts(
+    q: str = Query(default="", max_length=100),
+    membership: OrganizationMember = Depends(get_current_membership),
+    db: Session = Depends(get_db),
+):
+    query = lead_query(db, membership.organization_id, q)
+    totals = dict(query.with_entities(Lead.status, func.count(Lead.id)).group_by(Lead.status).all())
+    waiting = lead_query(db, membership.organization_id, "").filter(Lead.status == "new", Lead.created_at < datetime.now(timezone.utc) - timedelta(days=1)).count()
+    return {**{name: totals.get(name, 0) for name in LEAD_STATUSES}, "waiting": waiting}
 
 
 @router.patch("/leads/{lead_id}/status")

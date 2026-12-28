@@ -48,9 +48,13 @@ export function getWebsiteAnalytics(days = 30) {
   return request<WebsiteAnalytics>(`/website-analytics?days=${days}`);
 }
 
-export function getLeads(status?: string, limit?: number) {
-  const query = status ? `?status=${encodeURIComponent(status)}${limit ? `&limit=${limit}` : ""}` : "";
-  return request<Lead[]>(`/leads${query}`);
+export function getLeads(status?: string, { q = "", offset = 0, limit = 50 } = {}) {
+  const params = new URLSearchParams({ offset: String(offset), limit: String(limit), ...(status ? { status } : {}), ...(q ? { q } : {}) });
+  return request<Lead[]>(`/leads?${params}`);
+}
+
+export function getLeadCounts(q = "") {
+  return request<Record<Lead["status"] | "waiting", number>>(`/leads/counts?${new URLSearchParams({ q })}`);
 }
 
 export function updateLeadStatus(id: number, status: Lead["status"]) {

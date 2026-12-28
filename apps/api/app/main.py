@@ -5,6 +5,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.billing import public as billing_public_router
+from app.api.v1.billing import router as billing_router
 from app.api.v1.campaigns import router as campaigns_router
 from app.api.v1.meta import public as meta_public_router
 from app.api.v1.meta import router as channels_router
@@ -100,6 +102,8 @@ for router in (
     meta_public_router,
     publishing_router,
     media_public_router,
+    billing_router,
+    billing_public_router,
 ):
     app.include_router(router, prefix="/api/v1")
 

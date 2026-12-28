@@ -56,6 +56,22 @@ class Settings(BaseSettings):
     SMTP_FROM: str = ""
     SMTP_SSL: bool = False
 
+    # Paddle billing. PADDLE_ENV is "sandbox" or "production".
+    PADDLE_ENV: str = "sandbox"
+    PADDLE_API_KEY: str = ""
+    PADDLE_CLIENT_TOKEN: str = ""
+    PADDLE_WEBHOOK_SECRET: str = ""
+    PADDLE_PRICE_PRO: str = ""
+    PADDLE_PRICE_BUSINESS: str = ""
+
+    # Free trial with no card. 0 turns it off.
+    TRIAL_DAYS: int = 3
+    # Stripe stays hidden until its key, webhook secret and a price are set.
+    STRIPE_SECRET_KEY: str = ""
+    STRIPE_WEBHOOK_SECRET: str = ""
+    STRIPE_PRICE_PRO: str = ""
+    STRIPE_PRICE_BUSINESS: str = ""
+
     # False for local HTTP development.
     # Set to True when deployed over HTTPS.
     COOKIE_SECURE: bool = False

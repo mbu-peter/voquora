@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.db.database import get_db
 from app.models.membership import OrganizationMember
 from app.models.user import User
+from app.services.billing import current_plan
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -81,6 +82,20 @@ def require_roles(*roles: str):
     ) -> OrganizationMember:
         if membership.role not in roles:
             raise HTTPException(status_code=403, detail="Insufficient permissions.")
+        return membership
+
+    return check
+
+
+def require_plan(*plans: str):
+    """Use on paid routes: Depends(require_plan("pro", "business"))."""
+
+    def check(
+        membership: OrganizationMember = Depends(get_current_membership),
+        db: Session = Depends(get_db),
+    ) -> OrganizationMember:
+        if current_plan(db, membership.organization_id) not in plans:
+            raise HTTPException(status_code=402, detail="Upgrade your plan to use this.")
         return membership
 
     return check

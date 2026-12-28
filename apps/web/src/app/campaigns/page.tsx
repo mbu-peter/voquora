@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, ArrowLeft, BarChart3, ChevronLeft, ChevronRight, Copy, ExternalLink, LoaderCircle, Megaphone, Plus, RefreshCw, Search, Send, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BarChart3, ChevronLeft, ChevronRight, Copy, ExternalLink, LoaderCircle, RefreshCw, Search, Send, Sparkles } from "lucide-react";
 
 import ProtectedRoute from "@/components/auth/protected-route";
+import { CampaignHub } from "@/components/campaigns/hub";
 import { CreateCampaign } from "@/components/campaigns/create";
 import { Mockup } from "@/components/campaigns/mockup";
 import { AppHeader } from "@/components/layout/app-header";
@@ -17,7 +18,6 @@ const input = "w-full rounded-lg border border-[#d9dbd3] bg-white px-3 py-2.5 te
 const card = "rounded-2xl border border-[#e5e6df] bg-white p-5";
 const button = "inline-flex items-center gap-2 rounded-lg border border-[#d9dbd3] bg-white px-3 py-2 text-xs font-medium hover:bg-[#faf9f6] disabled:opacity-50";
 const primary = "inline-flex items-center gap-2 rounded-lg bg-[#29483d] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[#203a31] disabled:opacity-50";
-const badge = { live: "bg-emerald-50 text-emerald-800", scheduled: "bg-amber-50 text-amber-800", ended: "bg-stone-100 text-stone-600" };
 const publishStyle: Record<string, string> = {
   published: "bg-emerald-50 text-emerald-800",
   pending: "bg-amber-50 text-amber-800",
@@ -364,44 +364,29 @@ function Campaigns() {
   const open = list?.find((c) => c.id === view);
   const put = (c: Campaign) => setList((all) => [c, ...(all ?? []).filter((x) => x.id !== c.id)].sort((a, b) => b.id - a.id));
 
+  if (view === null) {
+    return (
+      <>
+        {error && <p role="alert" className="bg-rose-50 px-4 py-2 text-sm text-rose-800">{error}</p>}
+        <CampaignHub campaigns={list} onOpen={setView} onNew={() => setView("new")} />
+      </>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-[1100px] space-y-5 px-5 py-9">
-      {view !== null && <button onClick={() => { setView(null); listCampaigns().then(setList); }} className={button}><ArrowLeft size={14} /> All campaigns</button>}
+      <button onClick={() => { setView(null); listCampaigns().then(setList); }} className={button}><ArrowLeft size={14} /> All campaigns</button>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-serif text-[34px] tracking-[-1px] text-[#202923]">{open?.brief.name ?? "Campaigns"}</h1>
           <p className="mt-1 text-sm text-[#676d67]">{open ? `${open.brief.goal} · ${open.status}` : "Promote a product, event or occasion across your channels."}</p>
         </div>
-        {view === null && <button onClick={() => setView("new")} className={primary}><Plus size={16} /> New campaign</button>}
       </div>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
 
       {view === "new" && <CreateCampaign forms={forms} by={by} connections={connections} onDone={(c) => { if (c) put(c); setView(c?.id ?? null); }} />}
       {open && <Detail key={open.id} campaign={open} by={by} onSaved={put} />}
 
-      {view === null && list?.length === 0 && (
-        <div className={`${card} p-12 text-center`}>
-          <Megaphone size={24} className="mx-auto text-[#62766b]" />
-          <p className="mt-3 text-sm">No campaigns yet.</p>
-        </div>
-      )}
-      {view === null && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {list?.map((c) => (
-            <button key={c.id} onClick={() => setView(c.id)} className={`${card} overflow-hidden !p-0 text-left transition hover:-translate-y-0.5 hover:shadow-lg`}>
-              <span className="block h-2" style={{ background: c.brief.color }} />
-              <span className="block p-5">
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${badge[c.status]}`}>{c.status}</span>
-                <span className="mt-3 block text-base font-semibold">{c.brief.name}</span>
-                <span className="mt-1 block text-xs text-[#8a8f89]">
-                  {c.brief.goal} · {c.links.length} channels · {c.links.reduce((n, l) => n + l.visits, 0)} visits
-                  {c.social?.total ? ` · ${c.social.total} mentions` : ""}
-                </span>
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -409,7 +394,7 @@ function Campaigns() {
 export default function CampaignsPage() {
   return (
     <ProtectedRoute>
-      <main className="flex min-h-screen bg-[#faf9f6]">
+      <main className="flex min-h-screen bg-white">
         <div className="hidden lg:block">
           <AppSidebar />
         </div>

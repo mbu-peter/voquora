@@ -10,6 +10,8 @@ import { listPosts, Post } from "@/lib/publishing";
 
 import { listProjects, Project } from "@/lib/projects";
 import ProtectedRoute from "@/components/auth/protected-route";
+import { useAuth } from "@/components/auth/auth-provider";
+import Landing from "@/components/marketing/landing";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { request } from "@/lib/auth";
@@ -283,6 +285,11 @@ function Dashboard() {
 }
 
 export default function Home() {
+  const { user, loading } = useAuth();
+
+  // Visitors see the landing page, signed-in users keep the dashboard.
+  if (!loading && !user) return <Landing />;
+
   return (
     <ProtectedRoute>
       <main className="flex min-h-screen bg-[#eaeded]">

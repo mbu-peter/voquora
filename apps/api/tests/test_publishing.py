@@ -341,3 +341,24 @@ def test_library_pages_searches_and_removes_without_breaking_history(make_client
     assert client.get(path(used)).status_code == 200  # History still shows it
     assert client.get(path(unused)).status_code == 404
     assert client.get(f"{API}/publishing/posts").json()[0]["image"] == used["url"]
+
+
+def test_queue_and_history_page_and_filter(make_client):
+    client = make_client("a@example.com")
+    db, org = session(client)
+    first, second = account(db, org), account(db, org, name="Shop", account_id="777")
+    soon, later = datetime.now(timezone.utc) + timedelta(hours=1), datetime.now(timezone.utc) + timedelta(days=9)
+    far = due_post(db, org, first, scheduled_at=later)
+    near = due_post(db, org, second, scheduled_at=soon)
+    for _ in range(120):
+        db.add(SocialPost(organization_id=org, group_id="g", connection_id=first.id, provider="facebook", caption="old news", status="published"))
+    db.commit()
+
+    def get(query):
+        return client.get(f"{API}/publishing/posts?{query}").json()
+
+    assert [p["id"] for p in get("view=queue")] == [near.id, far.id]  # not buried under newer history
+    assert len(get("view=history")) == 25 and len(get("view=history&offset=100")) == 20
+    assert [p["id"] for p in get(f"view=queue&connection_id={second.id}")] == [near.id]
+    assert get("view=history&q=missing") == [] and len(get("view=history&q=NEWS&limit=100")) == 100
+    assert client.get(f"{API}/publishing/posts/counts").json() == {"queue": 2, "publishing": 0}

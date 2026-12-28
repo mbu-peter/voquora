@@ -9,7 +9,7 @@ import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { rememberConnectReturn } from "@/lib/connect-return";
 import { oauthStartUrl } from "@/lib/reputation";
-import { Account, cancelPost, createPosts, getPerformance, getReadiness, listPosts, Media, Performance, Post, Readiness, retryPost, uploadMedia } from "@/lib/publishing";
+import { Account, cancelPost, createPosts, getPerformance, getReadiness, listPosts, getPostCounts, POST_PAGE, PostFilter, Media, Performance, Post, Readiness, retryPost, uploadMedia } from "@/lib/publishing";
 
 const field = "w-full rounded-xl border border-[#d9dbd3] bg-white px-4 py-3 text-sm outline-none focus:border-[#101815]";
 const badge: Record<Post["status"], string> = { scheduled: "bg-sky-50 text-sky-800", publishing: "bg-amber-50 text-amber-800", published: "bg-emerald-50 text-emerald-800", failed: "bg-rose-50 text-rose-800", cancelled: "bg-stone-100 text-stone-600" };
@@ -171,8 +171,33 @@ function Composer({ readiness, onPublished }: { readiness: Readiness; onPublishe
   );
 }
 
-function PostList({ title, empty, posts, reload }: { title: string; empty: string; posts: Post[]; reload: () => void }) {
+function PostList({ view, title, empty, accounts, version, reload }: { view: PostFilter["view"]; title: string; empty: string; accounts: Account[]; version: number; reload: () => void }) {
   const [error, setError] = useState("");
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [pages, setPages] = useState(1);
+  const [more, setMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [q, setQ] = useState("");
+  const [connectionId, setConnectionId] = useState<number | null>(null);
+
+  useEffect(() => {
+    let stale = false;
+    const timer = setTimeout(() => {
+      Promise.all(Array.from({ length: pages }, (_, i) => listPosts({ view, q, connectionId }, i * POST_PAGE)))
+        .then((results) => {
+          if (stale) return;
+          setPosts(results.flat());
+          setMore(results[results.length - 1].length === POST_PAGE);
+          setError("");
+        })
+        .catch((e) => !stale && setError(e.message))
+        .finally(() => !stale && setLoading(false));
+    }, 250);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [view, q, connectionId, pages, version]);
   const act = async (task: () => Promise<unknown>) => {
     try {
       await task();
@@ -186,7 +211,14 @@ function PostList({ title, empty, posts, reload }: { title: string; empty: strin
     <section className="space-y-3">
       <h2 className="sr-only">{title}</h2>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      {posts.length === 0 && <p className="rounded-2xl border border-dashed border-[#d9dbd3] p-10 text-center text-sm text-[#8a8f89]">{empty}</p>}
+      <div className="flex flex-wrap gap-2">
+        <input aria-label="Search captions" type="search" value={q} onChange={(e) => { setQ(e.target.value); setPages(1); }} placeholder="Search captions" className="min-w-[200px] flex-1 rounded-xl border border-[#d9dbd3] bg-white px-3 py-2 text-sm outline-none focus:border-[#101815]" />
+        <select aria-label="Account" value={connectionId ?? ""} onChange={(e) => { setConnectionId(Number(e.target.value) || null); setPages(1); }} className="rounded-xl border border-[#d9dbd3] bg-white px-3 py-2 text-sm">
+          <option value="">All accounts</option>
+          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.provider})</option>)}
+        </select>
+      </div>
+      {posts.length === 0 && <p className="rounded-2xl border border-dashed border-[#d9dbd3] p-10 text-center text-sm text-[#8a8f89]">{loading ? "Loading posts..." : q || connectionId ? "No posts match these filters." : empty}</p>}
       {posts.length > 0 && <ul className="divide-y divide-[#eceee8] overflow-hidden rounded-3xl border border-[#e5e6df] bg-white">
         {posts.map((p) => (
           <li key={p.id} className="flex flex-wrap items-center gap-4 p-4">
@@ -205,6 +237,7 @@ function PostList({ title, empty, posts, reload }: { title: string; empty: strin
           </li>
         ))}
       </ul>}
+      {more && <button type="button" onClick={() => setPages((n) => n + 1)} className="w-full rounded-xl border border-[#d9dbd3] bg-white py-2.5 text-sm font-medium">Load more</button>}
     </section>
   );
 }
@@ -246,7 +279,8 @@ const tabs: [Tab, string][] = [["create", "Create"], ["queue", "Queue"], ["histo
 
 function Publish() {
   const [readiness, setReadiness] = useState<Readiness | null>(null);
-  const [posts, setPosts] = useState<Post[]>([]);
+  const [counts, setCounts] = useState({ queue: 0, publishing: 0 });
+  const [version, setVersion] = useState(0);
   const [perf, setPerf] = useState<Performance | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("create");
@@ -264,7 +298,12 @@ function Publish() {
   }, []);
 
   const reload = useCallback(() => {
-    listPosts().then(setPosts).catch((e) => setError(e.message));
+    getPostCounts()
+      .then((next) => {
+        setCounts(next);
+        setVersion((v) => v + 1);
+      })
+      .catch((e) => setError(e.message));
     getPerformance().then(setPerf).catch(() => {});
   }, []);
 
@@ -273,9 +312,7 @@ function Publish() {
     reload();
   }, [reload]);
 
-  const queued = posts.filter((p) => p.status === "scheduled" || p.status === "publishing" || p.status === "failed");
-  const history = posts.filter((p) => p.status === "published" || p.status === "cancelled");
-  const waiting = posts.some((p) => p.status === "publishing");
+  const waiting = counts.publishing > 0;
   useEffect(() => {
     if (!waiting) return;
     const timer = setInterval(reload, 4000);
@@ -294,7 +331,7 @@ function Publish() {
       <nav aria-label="Publish sections" className="flex gap-6 border-b border-[#e5e6df]">
         {tabs.map(([key, label]) => (
           <button key={key} type="button" aria-current={tab === key ? "page" : undefined} onClick={() => setTab(key)} className="-mb-px border-b-2 border-transparent pb-3 text-sm font-medium text-[#676d67] aria-[current=page]:border-[#101815] aria-[current=page]:text-[#101815]">
-            {label}{key === "queue" && queued.length > 0 ? ` (${queued.length})` : ""}
+            {label}{key === "queue" && counts.queue > 0 ? ` (${counts.queue})` : ""}
           </button>
         ))}
       </nav>
@@ -319,10 +356,10 @@ function Publish() {
         {readiness && <Composer readiness={readiness} onPublished={reload} />}
       </div>
 
-      {tab === "queue" && <PostList title="Queue" empty="Nothing waiting. Posts you schedule appear here, along with any that need your attention." posts={queued} reload={reload} />}
+      {tab === "queue" && <PostList key="queue" view="queue" title="Queue" empty="Nothing waiting. Posts you schedule appear here, along with any that need your attention." accounts={readiness?.accounts ?? []} version={version} reload={reload} />}
       {tab === "history" && (
         <>
-          <PostList title="History" empty="No posts yet. Publish your first one from the Create tab." posts={history} reload={reload} />
+          <PostList key="history" view="history" title="History" empty="No posts yet. Publish your first one from the Create tab." accounts={readiness?.accounts ?? []} version={version} reload={reload} />
           {perf && <Works data={perf} />}
         </>
       )}

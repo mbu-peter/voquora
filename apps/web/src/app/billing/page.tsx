@@ -10,6 +10,8 @@ import { request } from "@/lib/auth";
 
 type Billing = {
   plan: string;
+  manage: boolean;
+  cancels_at: string | null;
   plans: { id: string; name: string; price: number; responses: number }[];
   checkout: {
     token: string;
@@ -35,6 +37,22 @@ function Plans() {
   const [billing, setBilling] = useState<Billing | null>(null);
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
+  const [confirm, setConfirm] = useState(""); // a plan id, or "cancel"
+  const [busy, setBusy] = useState(false);
+
+  async function update(path: string, body?: object) {
+    setBusy(true);
+    setError("");
+    try {
+      await request(path, { method: "POST", body: body && JSON.stringify(body) });
+      setBilling(await request<Billing>("/billing"));
+      setConfirm("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     request<Billing>("/billing").then(setBilling).catch((e) => setError((e as Error).message));
@@ -77,6 +95,20 @@ function Plans() {
             {plan.id === billing.plan && (
               <p className="mt-5 text-sm font-semibold text-[#0f6b57]">Your current plan</p>
             )}
+            {plan.price > 0 && billing.manage && !billing.cancels_at && plan.id !== billing.plan && (
+              <button
+                disabled={busy}
+                onClick={() => (confirm === plan.id ? update("/billing/change", { plan: plan.id }) : setConfirm(plan.id))}
+                className="mt-5 w-full rounded-lg border border-[#0f6b57] py-2.5 text-sm font-semibold text-[#0f6b57] disabled:opacity-40"
+              >
+                {confirm === plan.id ? "Confirm change" : `Switch to ${plan.name}`}
+              </button>
+            )}
+            {confirm === plan.id && (
+              <p className="mt-2 text-xs text-gray-600">
+                Your saved card is charged or credited now for the rest of this month.
+              </p>
+            )}
             {plan.price > 0 && billing.plan === "free" && (
               <button
                 onClick={() => subscribe(plan.id)}
@@ -89,6 +121,29 @@ function Plans() {
           </section>
         ))}
       </div>
+      {billing?.manage && (
+        <div className="mt-8 text-sm">
+          {billing.cancels_at ? (
+            <>
+              <p>Your plan ends on {new Date(billing.cancels_at).toLocaleDateString()}.</p>
+              <button disabled={busy} onClick={() => update("/billing/resume")} className="mt-2 font-semibold text-[#0f6b57] underline">
+                Keep my subscription
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                disabled={busy}
+                onClick={() => (confirm === "cancel" ? update("/billing/cancel") : setConfirm("cancel"))}
+                className="text-red-700 underline"
+              >
+                {confirm === "cancel" ? "Yes, cancel my subscription" : "Cancel subscription"}
+              </button>
+              {confirm === "cancel" && <p className="mt-2 text-gray-600">You keep your plan until the period you paid for ends.</p>}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

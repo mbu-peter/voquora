@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     PADDLE_ENVIRONMENT: str = "sandbox"
     PADDLE_CLIENT_TOKEN: str = ""
     PADDLE_WEBHOOK_SECRET: str = ""
+    PADDLE_API_KEY: str = ""  # server only, needed to change or cancel plans
     PADDLE_PRICE_STARTER: str = ""
     PADDLE_PRICE_GROWTH: str = ""
     MEDIA_DIR: str = "media"

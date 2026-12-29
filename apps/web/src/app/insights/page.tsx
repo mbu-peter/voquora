@@ -6,11 +6,11 @@ import { ArrowRight } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { AiInsightsPanel } from "@/components/analytics/ai-insights";
+import { PlanDialog } from "@/components/analytics/plan-dialog";
 import ProtectedRoute from "@/components/auth/protected-route";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { request } from "@/lib/auth";
-import { createAction } from "@/lib/loop";
 
 interface WorthLookingIntoItem {
   tone: "urgent" | "attention" | "opportunity" | "good";
@@ -176,36 +176,16 @@ function LocationBars({
 }
 
 function ActionButton({ item }: { item: WorthLookingIntoItem }) {
-  const [state, setState] = useState<"idle" | "saving" | "done">(item.has_action ? "done" : "idle");
-  const [error, setError] = useState("");
+  const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(item.has_action);
 
   if (!item.evidence.length) return null;
-  if (state === "done") return <Link href="/actions" className="text-xs font-medium text-emerald-700 hover:underline">Action open · View</Link>;
-
-  async function create() {
-    setState("saving");
-    setError("");
-    try {
-      await createAction({
-        title: item.title.slice(0, 160),
-        detail: item.detail,
-        priority: item.tone === "urgent" ? "urgent" : "medium",
-        evidence: item.evidence,
-        ...(item.theme ? { theme: item.theme } : {}),
-      });
-      setState("done");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not create the action.");
-      setState("idle");
-    }
-  }
+  if (saved) return <Link href="/actions" className="text-xs font-medium text-emerald-700 hover:underline">Action open · View</Link>;
 
   return (
     <>
-      <button onClick={create} disabled={state === "saving"} className="rounded-full bg-[#29483d] px-3 py-1 text-xs font-medium text-white disabled:opacity-60">
-        {state === "saving" ? "Creating..." : "Create action"}
-      </button>
-      {error && <span role="alert" className="text-xs text-rose-700">{error}</span>}
+      <button onClick={() => setOpen(true)} className="rounded-full bg-[#29483d] px-3 py-1 text-xs font-medium text-white">Suggest a plan</button>
+      {open && <PlanDialog theme={item.theme} evidence={item.evidence} urgent={item.tone === "urgent"} onClose={() => setOpen(false)} onSaved={() => setSaved(true)} />}
     </>
   );
 }

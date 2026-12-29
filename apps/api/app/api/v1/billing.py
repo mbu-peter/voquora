@@ -48,6 +48,7 @@ def billing_status(
         "status": row.status if row else None,
         "paid_until": row.paid_until if row else None,
         "plans": billing.PLANS,
+        "trial_days": billing.TRIAL_DAYS,
         "checkout": checkout,
     }
 
@@ -84,7 +85,8 @@ def change_plan(
         raise HTTPException(status_code=422, detail="Choose a different paid plan.")
     send("PATCH", f"/subscriptions/{row.provider_subscription_id}", {
         "items": [{"price_id": price, "quantity": 1}],
-        "proration_billing_mode": "prorated_immediately",
+        # Paddle does not allow charging during a trial.
+        "proration_billing_mode": "do_not_bill" if row.status == "trialing" else "prorated_immediately",
         "on_payment_failure": "prevent_change",
     })
     row.plan = change.plan  # the webhook confirms this shortly after

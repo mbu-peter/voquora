@@ -10,9 +10,12 @@ import { request } from "@/lib/auth";
 
 type Billing = {
   plan: string;
+  status: string | null;
+  paid_until: string | null;
+  trial_days: number;
   manage: boolean;
   cancels_at: string | null;
-  plans: { id: string; name: string; price: number; responses: number }[];
+  plans: { id: string; name: string; price: number; features: string[] }[];
   checkout: {
     token: string;
     environment: string;
@@ -91,7 +94,9 @@ function Plans() {
               ${plan.price}
               <span className="text-sm font-normal text-gray-500"> / month</span>
             </p>
-            <p className="mt-2 text-sm text-gray-600">{plan.responses.toLocaleString()} responses a month</p>
+            <ul className="mt-4 space-y-2 text-sm text-gray-600">
+              {plan.features.map((feature) => <li key={feature}>✓ {feature}</li>)}
+            </ul>
             {plan.id === billing.plan && (
               <p className="mt-5 text-sm font-semibold text-[#0f6b57]">Your current plan</p>
             )}
@@ -106,7 +111,9 @@ function Plans() {
             )}
             {confirm === plan.id && (
               <p className="mt-2 text-xs text-gray-600">
-                Your saved card is charged or credited now for the rest of this month.
+                {billing.status === "trialing"
+                  ? "Nothing is charged until your trial ends."
+                  : "Your saved card is charged or credited now for the rest of this month."}
               </p>
             )}
             {plan.price > 0 && billing.plan === "free" && (
@@ -115,12 +122,15 @@ function Plans() {
                 disabled={!billing.checkout?.prices[plan.id] || !ready}
                 className="mt-5 w-full rounded-lg bg-[#0f6b57] py-2.5 text-sm font-semibold text-white disabled:opacity-40"
               >
-                Choose {plan.name}
+                {billing.status ? `Choose ${plan.name}` : `Start ${billing.trial_days}-day free trial`}
               </button>
             )}
           </section>
         ))}
       </div>
+      {billing?.status === "trialing" && billing.paid_until && !billing.cancels_at && (
+        <p className="mt-6 text-sm">Your free trial ends on {new Date(billing.paid_until).toLocaleDateString()}.</p>
+      )}
       {billing?.manage && (
         <div className="mt-8 text-sm">
           {billing.cancels_at ? (

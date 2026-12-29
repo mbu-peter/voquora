@@ -9,11 +9,16 @@ from app.core.config import settings
 from app.models.organization import Organization
 from app.models.subscription import Subscription
 
-# Placeholder prices and limits. Keep the landing page in step with these.
+# Keep in step with the landing page. The features are not enforced yet.
+TRIAL_DAYS = 3  # must match the trial set on each Paddle price
 PLANS = [
-    {"id": "free", "name": "Free", "price": 0, "responses": 100},
-    {"id": "starter", "name": "Starter", "price": 19, "responses": 1000},
-    {"id": "growth", "name": "Growth", "price": 49, "responses": 10000},
+    {"id": "free", "name": "Free", "price": 0, "features": [
+        "Surveys, forms and QR codes", "Responses inbox", "Basic insights"]},
+    {"id": "starter", "name": "Starter", "price": 19, "features": [
+        "Everything in Free", "Ask Voquora", "Reputation inbox", "Content studio and publishing"]},
+    {"id": "growth", "name": "Growth", "price": 49, "features": [
+        "Everything in Starter", "Automation rules", "Campaigns", "Lead capture",
+        "Website performance", "Monday digest"]},
 ]
 PAID_STATUSES = {"active", "trialing", "past_due"}
 GRACE = timedelta(days=3)

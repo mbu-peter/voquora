@@ -26,7 +26,11 @@ const features = [
 ] as const;
 
 // Keep in step with PLANS in apps/api/app/services/billing.py
-const pricing = [["Free", 0, "100"], ["Starter", 19, "1,000"], ["Growth", 49, "10,000"]] as const;
+const pricing = [
+  ["Free", 0, ["Surveys, forms and QR codes", "Responses inbox", "Basic insights"]],
+  ["Starter", 19, ["Everything in Free", "Ask Voquora", "Reputation inbox", "Content studio and publishing"]],
+  ["Growth", 49, ["Everything in Starter", "Automation rules", "Campaigns", "Lead capture", "Website performance", "Monday digest"]],
+] as const;
 
 const places = [
   ["Cafés and restaurants", Coffee, "Put a QR code on the table and hear about the meal while people are still there."],
@@ -133,12 +137,14 @@ export default function Landing() {
       <section id="pricing" className={s.block}>
         <h2>Simple monthly pricing</h2>
         <div className={s.pricing}>
-          {pricing.map(([name, price, responses]) => (
+          {pricing.map(([name, price, features]) => (
             <article key={name}>
               <h3>{name}</h3>
               <b>${price}<small> / month</small></b>
-              <p>{responses} responses a month</p>
-              <Link href="/register" className={s.button}>Start now</Link>
+              <ul>
+                {features.map((feature) => <li key={feature}>✓ {feature}</li>)}
+              </ul>
+              <Link href="/register" className={s.button}>{price ? "Try free for 3 days" : "Start free"}</Link>
             </article>
           ))}
         </div>

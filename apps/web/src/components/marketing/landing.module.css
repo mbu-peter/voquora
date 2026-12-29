@@ -105,3 +105,5 @@
 .pricing article:nth-child(2) { border: 2px solid #0f6b57; }
 .pricing b { font-size: 48px; }
 .pricing small { font-size: 15px; font-weight: 400; color: #646875; }
+.pricing article { align-content: start; }
+.pricing ul { display: grid; gap: 8px; text-align: left; font-size: 14px; color: #646875; }

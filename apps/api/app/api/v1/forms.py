@@ -291,6 +291,18 @@ def search_text(name: str | None, email: str | None, answers: list[dict]) -> str
     return "\n".join(v for v in values if v).lower()
 
 
+def derived(answers: list[dict]) -> dict:
+    """Stored beside the answers so thousands of responses can be filtered and counted quickly."""
+    scores = []
+    for item in answers:
+        if item["type"] == "rating":
+            try:
+                scores.append(int(item["answer"]) / (item.get("scale") or 5))
+            except (TypeError, ValueError):
+                pass
+    return {"score": sum(scores) / len(scores) if scores else None, "has_comment": any(a["type"] in ("text", "long_text") for a in answers)}
+
+
 def open_form(token: str, db: Session) -> FeedbackForm:
     form = db.query(FeedbackForm).filter_by(public_token=token, status="published").first()
     if form is None:
@@ -378,6 +390,7 @@ def submit(token: str, data: SubmissionCreate, db: Session = Depends(get_db)):
         respondent_email=data.email,
         answers=answers,
         search_text=search_text(data.name, data.email, answers),
+        **derived(answers),
         consent_internal=data.consent_internal,
         consent_publish=data.consent_publish,
     )

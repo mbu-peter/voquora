@@ -41,6 +41,12 @@ class Settings(BaseSettings):
     LLM_API_KEY: str | None = None
     LLM_MODEL: str | None = None
     LLM_BASE_URL: str | None = None
+    # Paddle billing. Use sandbox values until the account is verified.
+    PADDLE_ENVIRONMENT: str = "sandbox"
+    PADDLE_CLIENT_TOKEN: str = ""
+    PADDLE_WEBHOOK_SECRET: str = ""
+    PADDLE_PRICE_STARTER: str = ""
+    PADDLE_PRICE_GROWTH: str = ""
     MEDIA_DIR: str = "media"
     MEDIA_MAX_MB: int = 8
     META_GRAPH_VERSION: str = "v25.0"

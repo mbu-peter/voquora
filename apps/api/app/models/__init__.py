@@ -44,3 +44,4 @@ __all__ = [
     "OAuthState",
     "Notification",
 ]
+from app.models.subscription import Subscription

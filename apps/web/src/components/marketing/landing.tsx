@@ -25,6 +25,9 @@ const features = [
   ["Website performance", BarChart3, "See how people find you and whether visits become enquiries.", ["Daily page views", "Where visitors come from"]],
 ] as const;
 
+// Keep in step with PLANS in apps/api/app/services/billing.py
+const pricing = [["Free", 0, "100"], ["Starter", 19, "1,000"], ["Growth", 49, "10,000"]] as const;
+
 const places = [
   ["Cafés and restaurants", Coffee, "Put a QR code on the table and hear about the meal while people are still there."],
   ["Clinics", Stethoscope, "Ask about waiting times and front-desk care after a visit."],
@@ -58,6 +61,7 @@ export default function Landing() {
           <a href="#apps">Apps</a>
           <a href="#collect">How it works</a>
           <a href="#features">Features</a>
+          <a href="#pricing">Pricing</a>
           <Link href="/login">Sign in</Link>
           <Link href="/register" className={s.button}>Start now</Link>
         </nav>
@@ -121,6 +125,20 @@ export default function Landing() {
               <Icon size={44} strokeWidth={1.5} aria-hidden="true" />
               <h3>{name}</h3>
               <p>{text}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section id="pricing" className={s.block}>
+        <h2>Simple monthly pricing</h2>
+        <div className={s.pricing}>
+          {pricing.map(([name, price, responses]) => (
+            <article key={name}>
+              <h3>{name}</h3>
+              <b>${price}<small> / month</small></b>
+              <p>{responses} responses a month</p>
+              <Link href="/register" className={s.button}>Start now</Link>
             </article>
           ))}
         </div>

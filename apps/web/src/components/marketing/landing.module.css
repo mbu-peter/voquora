@@ -99,3 +99,9 @@
 
 .hero h1 { text-wrap: balance; }
 @media (max-width: 500px) { .hero h1 { font-size: 34px; } }
+
+.pricing { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 20px; text-align: center; }
+.pricing article { display: grid; gap: 14px; padding: 32px; border: 1px solid #e9eaef; border-radius: 16px; }
+.pricing article:nth-child(2) { border: 2px solid #0f6b57; }
+.pricing b { font-size: 48px; }
+.pricing small { font-size: 15px; font-weight: 400; color: #646875; }

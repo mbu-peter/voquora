@@ -144,10 +144,17 @@ def test_insights_reports_growth_signals_locations_and_worth_looking_into(make_c
     titles = [item["title"] for item in notes]
     assert any(title == "Follow up with 2 new leads" for title in titles)
     assert any(title == "Review 1 negative mention" for title in titles)
-    assert any("delivery" in title.lower() for title in titles)
+    assert any("waiting time" in title.lower() for title in titles)
     assert any("rating" in title.lower() for title in titles)
     assert any(title == "Most leads come from Nairobi, KE" for title in titles)
     assert all(item["detail"] and item["href"].startswith("/") for item in notes)
+
+    card = next(item for item in notes if item["theme"] == "waiting time")
+    assert len(card["evidence"]) == 2 and card["has_action"] is False
+    created = owner.post(f"{API}/actions", json={"title": card["title"], "theme": card["theme"], "evidence": card["evidence"]})
+    assert created.status_code == 201, created.text
+    again = owner.get(f"{API}/insights?days=30").json()["worth_looking_into"]
+    assert next(item for item in again if item["theme"] == "waiting time")["has_action"] is True
 
     isolated = other.get(f"{API}/insights?days=30").json()
     assert isolated["leads"] == 0 and isolated["lead_locations"] == []

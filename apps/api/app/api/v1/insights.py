@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.v1.forms import rate_limit
@@ -14,12 +15,14 @@ from app.core.dependencies import get_current_membership
 from app.db.database import get_db
 from app.models.campaign import Campaign, CampaignLink
 from app.models.event import Event
+from app.models.loop import Action, Signal
 from app.models.form import FeedbackForm, FeedbackSubmission
 from app.models.lead import Lead
 from app.models.membership import OrganizationMember
 from app.models.reputation import ReputationMention
 from app.models.website import WebsiteEvent
-from app.services.reputation import analyze_sentiment, extract_topics
+from app.services.enrichment import enrich_waiting
+from app.services.signals import sync_signals
 
 router = APIRouter(tags=["Insights"])
 
@@ -97,19 +100,6 @@ def answer_rating(answer: dict) -> float | None:
     return value / scale if scale > 0 else None
 
 
-def answer_text(submission: FeedbackSubmission) -> str:
-    parts = []
-    for answer in submission.answers:
-        if answer.get("type") not in ("text", "long_text"):
-            continue
-        value = answer.get("answer")
-        if isinstance(value, list):
-            value = ", ".join(str(item) for item in value)
-        if isinstance(value, str) and value.strip():
-            parts.append(value.strip())
-    return " ".join(parts)
-
-
 def place_label(row: dict) -> str:
     return ", ".join(part for part in (row.get("city"), row.get("country")) if part)
 
@@ -125,11 +115,12 @@ def build_worth_looking_into(
     mention_count: int,
     negative_mentions: int,
     new_negative_mentions: int,
+    evidence: dict[str, list[int]],
 ) -> list[dict]:
     """Plain-language directions grounded only in this period's real data."""
     items: list[tuple[int, dict]] = []
 
-    def add(priority: int, tone: str, title: str, detail: str, href: str, action_label: str):
+    def add(priority: int, tone: str, title: str, detail: str, href: str, action_label: str, kind: str = "", theme: str | None = None):
         items.append((
             priority,
             {
@@ -138,6 +129,8 @@ def build_worth_looking_into(
                 "detail": detail,
                 "href": href,
                 "action_label": action_label,
+                "theme": theme,
+                "evidence": evidence.get(kind, [])[:20],
             },
         ))
 
@@ -164,6 +157,7 @@ def build_worth_looking_into(
             f"{negative_mentions} of {mention_count} social comments, reviews or mentions in this period are negative.{unreviewed} Read what customers said and decide what to fix.",
             "/reputation?sentiment=negative",
             "Open reputation",
+            "mentions",
         )
 
     if feedback_topics:
@@ -176,6 +170,8 @@ def build_worth_looking_into(
                 f"{count} unhappy replies mention “{word}”. Read the comments and consider what to change in that part of your product, service or communication.",
                 "/responses",
                 "Read feedback",
+                "theme",
+                word,
             )
 
     if scores:
@@ -189,6 +185,7 @@ def build_worth_looking_into(
                 f"Customer satisfaction is {satisfaction}% in this period. Read the low-rated replies and look for a pattern you can fix.",
                 "/responses",
                 "Read low ratings",
+                "ratings",
             )
 
     if website_sessions >= 10:
@@ -253,6 +250,13 @@ def insights(
         ReputationMention.published_at >= since,
     ).all()
 
+    try:
+        sync_signals(db)
+    except IntegrityError:  # the background worker added the same rows first
+        db.rollback()
+    enrich_waiting(db, org)
+    signals = db.query(Signal).filter(Signal.organization_id == org, Signal.happened_at >= since).order_by(Signal.happened_at.desc()).all()
+
     def in_period(value):
         return local(value, offset).date() >= first
 
@@ -278,20 +282,14 @@ def insights(
         heat[when.weekday()][when.hour // 4] += 1
 
     scores: list[float] = []
-    feedback_topics: Counter[str] = Counter()
     for reply in answered:
-        reply_scores = [
+        scores.extend(
             score for answer in reply.answers
-            if answer.get("type") == "rating"
-            and (score := answer_rating(answer)) is not None
-        ]
-        scores.extend(reply_scores)
-        text = answer_text(reply)
-        if text and (
-            any(score < 0.6 for score in reply_scores)
-            or analyze_sentiment(text)[0] == "negative"
-        ):
-            feedback_topics.update(extract_topics(text, limit=4))
+            if answer.get("type") == "rating" and (score := answer_rating(answer)) is not None
+        )
+    current_signals = [signal for signal in signals if in_period(signal.happened_at)]
+    unhappy_replies = [s for s in current_signals if s.source == "form" and s.sentiment in ("negative", "mixed")]
+    feedback_topics: Counter[str] = Counter(theme for s in unhappy_replies for theme in (s.themes or []))
     moods = Counter("Happy" if s >= 0.8 else "Okay" if s >= 0.6 else "Unhappy" for s in scores)
 
     titles = dict(db.query(FeedbackForm.id, FeedbackForm.title).filter_by(organization_id=org))
@@ -357,11 +355,15 @@ def insights(
             for country, count in country_rows
         ]
 
-    mention_counts = Counter(mention.sentiment or "neutral" for mention in current_mentions)
-    new_negative_mentions = sum(
-        1 for mention in current_mentions
-        if (mention.sentiment or "neutral") == "negative" and mention.status == "new"
-    )
+    negative = [s for s in current_signals if s.source == "mention" and s.sentiment == "negative"]
+    unreviewed = {m.id for m in current_mentions if m.status == "new"}
+    new_negative_mentions = sum(1 for s in negative if s.source_id in unreviewed)
+    top_theme = feedback_topics.most_common(1)[0][0] if feedback_topics else None
+    evidence = {
+        "mentions": [s.id for s in negative],
+        "theme": [s.id for s in unhappy_replies if top_theme in (s.themes or [])],
+        "ratings": [s.id for s in current_signals if s.source == "form" and s.rating_pct is not None and s.rating_pct < 60],
+    }
     leads_waiting = sum(1 for lead in current_leads if lead.status == "new")
 
     worth_looking_into = build_worth_looking_into(
@@ -372,9 +374,13 @@ def insights(
         scores=scores,
         feedback_topics=feedback_topics,
         mention_count=len(current_mentions),
-        negative_mentions=mention_counts.get("negative", 0),
+        negative_mentions=len(negative),
         new_negative_mentions=new_negative_mentions,
+        evidence=evidence,
     )
+    handled = {i for a in db.query(Action).filter(Action.organization_id == org, Action.status.in_(("todo", "doing"))) for i in (a.evidence or [])}
+    for item in worth_looking_into:
+        item["has_action"] = bool(handled.intersection(item["evidence"]))
 
     return {
         "opened": kinds["form_view"],
@@ -399,7 +405,7 @@ def insights(
         "leads_waiting": leads_waiting,
         "ratings": len(scores),
         "mentions": len(current_mentions),
-        "negative_mentions": mention_counts.get("negative", 0),
+        "negative_mentions": len(negative),
         "website_sessions": website_sessions,
         "lead_locations": lead_locations,
         "leads_with_location": leads_with_location,

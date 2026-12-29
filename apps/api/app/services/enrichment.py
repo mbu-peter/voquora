@@ -103,6 +103,13 @@ def llm_batch(batch: list[Signal]) -> dict[int, dict]:
     return out
 
 
+def enrich_waiting(db: Session, organization_id: int) -> None:
+    """Rule-based pass so a page can show new feedback at once; the AI pass still upgrades it later."""
+    for signal in db.query(Signal).filter(Signal.organization_id == organization_id, Signal.enriched_at.is_(None)).limit(500):
+        apply(signal, rules_enrich(signal), "rules")
+    db.commit()
+
+
 def run_enrichment(db: Session) -> dict:
     now = datetime.now(timezone.utc)
     stats = {"rules": 0, "cached": 0, "llm": 0, "failed": 0}

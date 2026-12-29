@@ -25,6 +25,13 @@ const features = [
   ["Website performance", BarChart3, "See how people find you and whether visits become enquiries.", ["Daily page views", "Where visitors come from"]],
 ] as const;
 
+// Keep in step with PLANS in apps/api/app/services/billing.py
+const pricing = [
+  ["Free", 0, ["Surveys, forms and QR codes", "Responses inbox", "Basic insights"]],
+  ["Starter", 19, ["Everything in Free", "Ask Voquora", "Reputation inbox", "Content studio and publishing"]],
+  ["Growth", 49, ["Everything in Starter", "Automation rules", "Campaigns", "Lead capture", "Website performance", "Monday digest"]],
+] as const;
+
 const places = [
   ["Cafés and restaurants", Coffee, "Put a QR code on the table and hear about the meal while people are still there."],
   ["Clinics", Stethoscope, "Ask about waiting times and front-desk care after a visit."],
@@ -58,6 +65,7 @@ export default function Landing() {
           <a href="#apps">Apps</a>
           <a href="#collect">How it works</a>
           <a href="#features">Features</a>
+          <a href="#pricing">Pricing</a>
           <Link href="/login">Sign in</Link>
           <Link href="/register" className={s.button}>Start now</Link>
         </nav>
@@ -121,6 +129,22 @@ export default function Landing() {
               <Icon size={44} strokeWidth={1.5} aria-hidden="true" />
               <h3>{name}</h3>
               <p>{text}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section id="pricing" className={s.block}>
+        <h2>Simple monthly pricing</h2>
+        <div className={s.pricing}>
+          {pricing.map(([name, price, features]) => (
+            <article key={name}>
+              <h3>{name}</h3>
+              <b>${price}<small> / month</small></b>
+              <ul>
+                {features.map((feature) => <li key={feature}>✓ {feature}</li>)}
+              </ul>
+              <Link href="/register" className={s.button}>{price ? "Try free for 3 days" : "Start free"}</Link>
             </article>
           ))}
         </div>

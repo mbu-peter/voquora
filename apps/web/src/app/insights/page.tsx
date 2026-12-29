@@ -10,6 +10,7 @@ import ProtectedRoute from "@/components/auth/protected-route";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { request } from "@/lib/auth";
+import { createAction } from "@/lib/loop";
 
 interface WorthLookingIntoItem {
   tone: "urgent" | "attention" | "opportunity" | "good";
@@ -17,6 +18,9 @@ interface WorthLookingIntoItem {
   detail: string;
   href: string;
   action_label: string;
+  theme: string | null;
+  evidence: number[];
+  has_action: boolean;
 }
 
 interface LocationRow {
@@ -171,6 +175,41 @@ function LocationBars({
   );
 }
 
+function ActionButton({ item }: { item: WorthLookingIntoItem }) {
+  const [state, setState] = useState<"idle" | "saving" | "done">(item.has_action ? "done" : "idle");
+  const [error, setError] = useState("");
+
+  if (!item.evidence.length) return null;
+  if (state === "done") return <Link href="/actions" className="text-xs font-medium text-emerald-700 hover:underline">Action open · View</Link>;
+
+  async function create() {
+    setState("saving");
+    setError("");
+    try {
+      await createAction({
+        title: item.title.slice(0, 160),
+        detail: item.detail,
+        priority: item.tone === "urgent" ? "urgent" : "medium",
+        evidence: item.evidence,
+        ...(item.theme ? { theme: item.theme } : {}),
+      });
+      setState("done");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not create the action.");
+      setState("idle");
+    }
+  }
+
+  return (
+    <>
+      <button onClick={create} disabled={state === "saving"} className="rounded-full bg-[#29483d] px-3 py-1 text-xs font-medium text-white disabled:opacity-60">
+        {state === "saving" ? "Creating..." : "Create action"}
+      </button>
+      {error && <span role="alert" className="text-xs text-rose-700">{error}</span>}
+    </>
+  );
+}
+
 function headline(d: Data) {
   if (!d.replies && !d.leads) return "No leads or replies in this period yet. Share your website or a form link to start learning from customers.";
   const parts: string[] = [];
@@ -296,9 +335,12 @@ function Insights() {
                     <p className="text-sm font-semibold text-[#29352d]">{item.title}</p>
                   </div>
                   <p className="mt-1.5 text-xs leading-5 text-[#68756b]">{item.detail}</p>
-                  <Link href={item.href} className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-[#29483d] hover:underline">
-                    {item.action_label} <ArrowRight size={12} />
-                  </Link>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-3">
+                    <Link href={item.href} className="inline-flex items-center gap-1 text-xs font-medium text-[#29483d] hover:underline">
+                      {item.action_label} <ArrowRight size={12} />
+                    </Link>
+                    <ActionButton key={item.title} item={item} />
+                  </div>
                 </li>
               ))}
             </ul>

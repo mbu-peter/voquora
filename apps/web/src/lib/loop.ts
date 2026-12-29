@@ -107,6 +107,19 @@ export const listSignals = (params: Record<string, string>) => request<SignalPag
 export const markSignal = (id: number, status: Signal["status"]) => request<Signal>(`/signals/${id}`, send("PATCH", { status }));
 export const listActions = () => request<Action[]>("/actions");
 export const createAction = (data: Omit<Partial<Action>, "evidence"> & { evidence?: number[] }) => request<Action>("/actions", send("POST", data));
+export interface Plan {
+  title: string;
+  cause: string;
+  cited: number[];
+  steps: string[];
+  question: string;
+  summaries: Record<string, string>;
+  method: "ai" | "manual";
+  note: string;
+  comments: { id: number; text: string; label: string }[];
+}
+
+export const suggestPlan = (evidence: number[], theme: string | null) => request<Plan>("/actions/suggest", send("POST", { evidence, theme }));
 export const patchAction = (id: number, data: Partial<Action>) => request<Action>(`/actions/${id}`, send("PATCH", data));
 export const emptyConditions: Conditions = { sentiment: [], intent: [], sources: [], min_urgency: 0, max_urgency: 3, theme: "", max_rating: null };
 

@@ -17,6 +17,7 @@ from app.services.ask import answer_question
 from app.services.digest import build_digest
 from app.services.impact import derive_theme, impact
 from app.services.mailer import queue_email, smtp_configured
+from app.services.planner import draft_plan
 from app.services.pipeline import last_run, process
 from app.services.rules import ensure_defaults, matches
 
@@ -136,6 +137,20 @@ def create_action(body: ActionIn, membership: OrganizationMember = Depends(can_w
     db.add(action)
     db.commit()
     return action_data(action, db)
+
+
+class PlanIn(BaseModel):
+    evidence: list[int] = Field(min_length=1, max_length=20)
+    theme: str | None = Field(default=None, max_length=60)
+
+
+@router.post("/actions/suggest")
+def suggest_plan(body: PlanIn, membership: OrganizationMember = Depends(can_write), db: Session = Depends(get_db)):
+    check_refs(db, membership.organization_id, None, body.evidence)
+    signals = db.query(Signal).filter(Signal.id.in_(body.evidence), Signal.organization_id == membership.organization_id).all()
+    plan = draft_plan(signals, body.theme)
+    plan["comments"] = [{"id": s.id, "text": s.text, "label": s.label} for s in signals]
+    return plan
 
 
 @router.patch("/actions/{action_id}")

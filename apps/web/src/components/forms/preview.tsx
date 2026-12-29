@@ -9,7 +9,7 @@ import { PublicForm } from "@/lib/forms";
 const tab =
   "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-white/60 transition hover:text-white aria-pressed:bg-white aria-pressed:text-[#17201b]";
 
-function Stage({ form, full, onFull, onHide }: { form: PublicForm; full: boolean; onFull: (full: boolean) => void; onHide?: () => void }) {
+export function Stage({ form, full, onFull, onHide }: { form: PublicForm; full: boolean; onFull: (full: boolean) => void; onHide?: () => void }) {
   const [phone, setPhone] = useState(true);
   const [done, setDone] = useState(false);
   const color = form.branding?.color ?? "#29483d";

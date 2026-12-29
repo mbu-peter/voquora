@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Copy, ExternalLink, Pencil, Share2, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { ClipboardList, Copy, ExternalLink, Pencil, Plus, Search, Send, Share2 } from "lucide-react";
 
 import ProtectedRoute from "@/components/auth/protected-route";
 import { ShareFormDialog } from "@/components/forms/share-dialog";
+import { minutes } from "@/components/forms/form-builder";
 import { Studio } from "@/components/forms/studio";
 import { TemplateGallery } from "@/components/forms/template-gallery";
 import { AppHeader } from "@/components/layout/app-header";
@@ -14,8 +16,9 @@ import { Form, listForms, setFormStatus } from "@/lib/forms";
 import { listProjects, Project } from "@/lib/projects";
 import { listConnections, type SocialConnection } from "@/lib/reputation";
 
-const badge = { draft: "bg-amber-100 text-amber-900", published: "bg-emerald-100 text-emerald-900", closed: "bg-stone-200 text-stone-700" };
-const action = "inline-flex items-center gap-1.5 rounded-full border border-[#d9dbd3] px-3 py-1.5 text-xs font-medium hover:bg-[#f4f5f1]";
+const statusStyle = { draft: "bg-amber-100 text-amber-900", published: "bg-emerald-100 text-emerald-800", closed: "bg-subtle text-muted" };
+const statusName = { draft: "Draft", published: "Live", closed: "Closed" };
+const action = "inline-flex items-center gap-1.5 rounded-md border border-line bg-white px-2.5 py-1.5 text-xs font-medium hover:border-foreground";
 
 function Forms() {
   const [forms, setForms] = useState<Form[] | null>(null);
@@ -24,7 +27,8 @@ function Forms() {
   const [gallery, setGallery] = useState(() => typeof window !== "undefined" && window.location.search.includes("project="));
   const [studio, setStudio] = useState<{ form?: Form; template?: Template } | null>(null);
   const [shareId, setShareId] = useState<number | null>(null);
-  const [filter, setFilter] = useState("All");
+  const [filter, setFilter] = useState<Form["status"] | "all">("all");
+  const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
@@ -36,7 +40,7 @@ function Forms() {
   function saved(form: Form) {
     setForms((all) => [form, ...(all ?? []).filter((f) => f.id !== form.id)].sort((a, b) => b.id - a.id));
     setStudio(null);
-    setNotice("Draft saved. Publish it when you are ready.");
+    setNotice(form.status === "published" ? "Published. Share it to start collecting answers." : "Draft saved. Publish it when you’re ready.");
   }
 
   function updated(form: Form) {
@@ -62,75 +66,73 @@ function Forms() {
     }
   }
 
-  const shown = forms?.filter((f) => filter === "All" || f.status === filter.toLowerCase());
+  const shown = forms?.filter((f) => (filter === "all" || f.status === filter) && f.title.toLowerCase().includes(query.trim().toLowerCase()));
   const sharing = forms?.find((f) => f.id === shareId) ?? null;
+  const replies = (forms ?? []).reduce((n, f) => n + (f.responses ?? 0), 0);
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-6 px-5 py-9">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-4xl text-[#202923]">Surveys & forms</h1>
-          <p className="mt-1 text-sm text-[#676d67]">Ask better questions. Hear clearer answers.</p>
+    <div className="mx-auto max-w-[1200px] px-4 py-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="mr-auto">
+          <h1 className="text-lg font-semibold">Surveys &amp; forms</h1>
+          <p className="text-xs text-muted">{forms === null ? "Loading..." : `${replies.toLocaleString()} answers collected`}</p>
         </div>
-        <button onClick={() => setGallery(true)} className="group inline-flex items-center gap-2 rounded-full bg-[#101815] px-6 py-3.5 text-sm font-semibold text-white shadow-lg transition hover:scale-105">
-          <Sparkles size={17} className="text-[#f0a02a] transition-transform group-hover:rotate-12" /> Open the studio
-        </button>
+        <label className="flex items-center gap-2 rounded-md border border-line px-2.5 focus-within:border-foreground"><Search size={14} className="text-muted" /><input type="search" aria-label="Search forms" placeholder="Search forms" value={query} onChange={(e) => setQuery(e.target.value)} className="w-44 py-1.5 text-sm outline-none" /></label>
+        <button type="button" onClick={() => setGallery(true)} className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3.5 py-2 text-xs font-medium text-white"><Plus size={14} />New form</button>
       </div>
 
-      <div className="flex gap-1 border-b border-[#e5e6df]">
-        {["All", "Published", "Draft", "Closed"].map((f) => (
-          <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)} className="border-b-2 border-transparent px-4 py-2 text-sm text-[#676d67] aria-pressed:border-[#29483d] aria-pressed:font-semibold aria-pressed:text-[#202923]">{f}</button>
+      <div className="mt-4 flex gap-5 border-b border-line text-sm">
+        {(["all", "published", "draft", "closed"] as const).map((key) => (
+          <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)} className="-mb-px border-b-2 border-transparent py-2.5 text-muted aria-pressed:border-foreground aria-pressed:font-semibold aria-pressed:text-foreground">
+            {key === "all" ? "All" : statusName[key]} <span className="text-xs">{(forms ?? []).filter((f) => key === "all" || f.status === key).length}</span>
+          </button>
         ))}
       </div>
 
-      {notice && <p role="status" className="rounded-xl bg-[#edf1ed] px-4 py-2 text-sm break-all">{notice}</p>}
-      {shown?.length === 0 && <p className="py-16 text-center text-sm text-[#8a8f89]">Nothing here yet. Open the studio to create one.</p>}
+      {notice && <p role="status" className="mt-3 rounded-md bg-blue-50 px-4 py-2 text-sm break-all text-blue-900">{notice}</p>}
+      {shown?.length === 0 && (
+        <div className="py-16 text-center">
+          <ClipboardList size={28} className="mx-auto text-muted" />
+          <p className="mt-3 font-semibold">{forms?.length ? "No forms match" : "Ask your customers something"}</p>
+          {!forms?.length && <button type="button" onClick={() => setGallery(true)} className="mt-3 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-white">Start from a template</button>}
+        </div>
+      )}
 
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-        {shown?.map((form) => (
-          <article key={form.id} className="group overflow-hidden rounded-3xl border border-[#e5e6df] bg-white transition hover:-translate-y-1 hover:shadow-xl">
-            <div className="relative h-32 p-5 text-white" style={{ background: form.branding?.color ?? "#29483d" }}>
-              <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${badge[form.status]}`}>{form.status}</span>
-              <p className="absolute right-5 bottom-4 text-right"><b className="block text-3xl">{form.responses ?? 0}</b><span className="text-[11px] opacity-80">replies</span></p>
-              <ol className="absolute inset-0 space-y-1 overflow-hidden bg-[#101815]/95 p-4 text-xs opacity-0 transition group-hover:opacity-100">
-                {form.questions.slice(0, 5).map((q, i) => <li key={i} className="truncate">{q.label}</li>)}
-                {form.questions.length > 5 && <li className="opacity-60">and {form.questions.length - 5} more</li>}
-              </ol>
-            </div>
-            <div className="p-5">
-              <p className="text-[11px] font-semibold text-[#8a8f89] uppercase">{form.kind}</p>
-              <h2 className="truncate font-serif text-xl">{form.title}</h2>
-              <p className="truncate text-xs text-[#8a8f89]">{projects.find((p) => p.id === form.project_id)?.name}</p>
-              {form.status === "published" && (form.shares?.some((share) => share.status === "published")) && (
-                <p className="mt-1 truncate text-[11px] text-[#676d67]">
-                  Shared on {form.shares.filter((share) => share.status === "published").map((share) => share.connection_name).join(", ")}
-                </p>
-              )}
-              <div className="mt-4 flex flex-wrap gap-2">
-                {form.status === "published" || form.status === "closed" ? (
+      <ul className="divide-y divide-line">
+        {shown?.map((form) => {
+          const questions = form.questions.filter((q) => q.type !== "section");
+          const shared = form.shares?.filter((share) => share.status === "published") ?? [];
+          return (
+            <li key={form.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 py-4">
+              <span className="h-12 w-1.5 shrink-0 rounded-full" style={{ background: form.branding?.color ?? "#29483d" }} />
+              <div className="group/peek relative min-w-[200px] flex-1">
+                <p className="flex items-center gap-2"><span className="truncate font-semibold">{form.title}</span><span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${statusStyle[form.status]}`}>{statusName[form.status]}</span></p>
+                <p tabIndex={0} className="mt-0.5 cursor-default truncate text-xs text-muted">{[form.kind, projects.find((p) => p.id === form.project_id)?.name, `${questions.length} questions`, `about ${minutes(form.questions)} min`, shared.length ? `shared on ${shared.map((x) => x.connection_name).join(", ")}` : null].filter(Boolean).join(" · ")}</p>
+                <ol role="tooltip" className="invisible absolute top-full left-0 z-20 mt-1 hidden w-80 list-decimal rounded-lg border border-line bg-white py-3 pr-3 pl-8 text-xs leading-6 opacity-0 shadow-xl group-focus-within/peek:visible group-focus-within/peek:opacity-100 group-hover/peek:visible group-hover/peek:opacity-100 md:block">
+                  {questions.slice(0, 6).map((q, i) => <li key={i} className="truncate">{q.label}</li>)}
+                  {questions.length > 6 && <li className="list-none text-muted">and {questions.length - 6} more</li>}
+                </ol>
+              </div>
+              <Link href="/responses" className="w-20 text-right hover:text-link"><b className="block text-xl tabular-nums">{(form.responses ?? 0).toLocaleString()}</b><span className="text-xs text-muted">answers</span></Link>
+              <div className="flex w-full flex-wrap justify-end gap-1.5 md:w-[330px]">
+                {form.status === "draft" ? (
                   <>
-                    {form.status === "published" && (
-                      <button onClick={() => setShareId(form.id)} className={`${action} !border-[#29483d] !bg-[#29483d] text-white`}><Share2 size={13} /> Share</button>
-                    )}
-                    <button onClick={() => copy(form)} className={action}><Copy size={13} /> Copy link</button>
-                    <a href={`/f/${form.public_token}`} target="_blank" rel="noreferrer" className={action}><ExternalLink size={13} /> Open</a>
-                    {form.status === "published" ? (
-                      <button onClick={() => update(form, "closed")} className={action}>Close</button>
-                    ) : (
-                      <button onClick={() => update(form, "published")} className={action}>Reopen</button>
-                    )}
+                    <button type="button" onClick={() => setStudio({ form })} className={action}><Pencil size={13} />Edit</button>
+                    <button type="button" onClick={() => update(form, "published")} className={`${action} !border-foreground !bg-foreground text-white`}><Send size={13} />Publish</button>
                   </>
                 ) : (
                   <>
-                    <button onClick={() => setStudio({ form })} className={action}><Pencil size={13} /> Edit</button>
-                    <button onClick={() => update(form, "published")} className={`${action} !border-[#29483d] !bg-[#29483d] text-white`}>Publish</button>
+                    {form.status === "published" && <button type="button" onClick={() => setShareId(form.id)} className={`${action} !border-foreground !bg-foreground text-white`}><Share2 size={13} />Share</button>}
+                    <button type="button" onClick={() => copy(form)} className={action}><Copy size={13} />Link</button>
+                    <a href={`/f/${form.public_token}`} target="_blank" rel="noreferrer" className={action}><ExternalLink size={13} />Open</a>
+                    <button type="button" onClick={() => update(form, form.status === "published" ? "closed" : "published")} className={action}>{form.status === "published" ? "Close" : "Reopen"}</button>
                   </>
                 )}
               </div>
-            </div>
-          </article>
-        ))}
-      </div>
+            </li>
+          );
+        })}
+      </ul>
 
       {gallery && (
         <TemplateGallery
@@ -157,7 +159,7 @@ function Forms() {
 export default function FormsPage() {
   return (
     <ProtectedRoute>
-      <main className="flex min-h-screen bg-[#faf9f6]">
+      <main className="flex min-h-screen bg-white">
         <div className="hidden lg:block">
           <AppSidebar />
         </div>

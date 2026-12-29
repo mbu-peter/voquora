@@ -42,6 +42,9 @@ class FeedbackSubmission(Base):
     answers: Mapped[list] = mapped_column(JSON)
     link_id: Mapped[int | None] = mapped_column(index=True)
     search_text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    score: Mapped[float | None] = mapped_column(index=True)  # average rating, 0 to 1
+    has_comment: Mapped[bool] = mapped_column(default=False, server_default="0")
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     consent_internal: Mapped[bool] = mapped_column(Boolean)
     consent_publish: Mapped[bool] = mapped_column(Boolean)
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

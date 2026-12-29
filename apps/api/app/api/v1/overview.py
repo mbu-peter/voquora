@@ -260,7 +260,7 @@ def overview(
     scores, total, quotable = [], 0, 0
     written, recent = [], []
 
-    for item, title in filtered(None, "", "all", membership, db).order_by(Submission.submitted_at.desc()):
+    for item, title in filtered(None, "", "all", membership=membership, db=db).order_by(Submission.submitted_at.desc()):
         total += 1
         quotable += item.consent_publish
         day = as_utc(item.submitted_at).date()

@@ -57,6 +57,7 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:3000",
         "https://a941-102-215-79-205.ngrok-free.app",
+        "https://voquora.marketingsale.store",
     ],
     allow_credentials=True,
     allow_methods=["*"],

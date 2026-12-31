@@ -263,7 +263,7 @@ function Projects() {
     return (
       <div className="mx-auto max-w-md px-5 py-20 text-center">
         <FolderOpen size={36} className="mx-auto text-muted" />
-        <h1 className="mt-4 text-xl font-semibold">Create your first project</h1>
+        <h1 className="mt-4 text-lg font-semibold">Create your first project</h1>
         <p className="mt-2 text-sm leading-6 text-muted">A project keeps the forms, answers and people for one client, product or event together.</p>
         {canWrite && <button type="button" onClick={() => setModal("new")} className={`${primary} mt-5`}><Plus size={14} />New project</button>}
         {modal && <LaunchModal onSaved={load} onClose={() => setModal(null)} names={[]} />}

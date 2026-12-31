@@ -63,7 +63,7 @@ export default function LoginPage() {
           Don’t have an account?{" "}
           <Link
             href="/register"
-            className="font-medium text-[#29483d] hover:underline"
+            className="font-medium text-[var(--foreground)] hover:underline"
           >
             Create an account
           </Link>
@@ -74,16 +74,16 @@ export default function LoginPage() {
         <GoogleSignIn onCredential={handleGoogleLogin} onError={setError} />
 
         <div className="flex items-center gap-4">
-          <div className="h-px flex-1 bg-[#e9e8e2]" />
-          <span className="text-xs text-[#999b96]">OR CONTINUE WITH EMAIL</span>
-          <div className="h-px flex-1 bg-[#e9e8e2]" />
+          <div className="h-px flex-1 bg-[var(--border)]" />
+          <span className="text-xs text-[var(--muted)]">OR CONTINUE WITH EMAIL</span>
+          <div className="h-px flex-1 bg-[var(--border)]" />
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
             <label
               htmlFor="email"
-              className="mb-2 block text-sm font-medium text-[#303631]"
+              className="mb-2 block text-sm font-medium text-[var(--foreground)]"
             >
               Email address
             </label>
@@ -95,7 +95,7 @@ export default function LoginPage() {
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               placeholder="you@company.com"
-              className="w-full rounded-lg border border-[#e4e5df] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#29483d] focus:ring-2 focus:ring-[#29483d]/10"
+              className="w-full rounded-lg border border-[var(--border)] bg-white px-4 py-3 text-sm outline-none transition focus:border-[var(--foreground)] focus:ring-2 focus:ring-[var(--foreground)]/10"
             />
           </div>
 
@@ -103,11 +103,11 @@ export default function LoginPage() {
             <div className="mb-2 flex items-center justify-between">
               <label
                 htmlFor="password"
-                className="text-sm font-medium text-[#303631]"
+                className="text-sm font-medium text-[var(--foreground)]"
               >
                 Password
               </label>
-              <span className="text-xs text-[#999b96]">Forgot password?</span>
+              <span className="text-xs text-[var(--muted)]">Forgot password?</span>
             </div>
             <input
               id="password"
@@ -117,7 +117,7 @@ export default function LoginPage() {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Enter your password"
-              className="w-full rounded-lg border border-[#e4e5df] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#29483d] focus:ring-2 focus:ring-[#29483d]/10"
+              className="w-full rounded-lg border border-[var(--border)] bg-white px-4 py-3 text-sm outline-none transition focus:border-[var(--foreground)] focus:ring-2 focus:ring-[var(--foreground)]/10"
             />
           </div>
 
@@ -130,7 +130,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-[#243b35] px-4 py-3 text-sm font-medium text-white transition hover:bg-[#304b40] disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-lg bg-[var(--foreground)] px-4 py-3 text-sm font-medium text-white transition hover:bg-[var(--foreground)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? "Signing in..." : "Sign in"}
           </button>

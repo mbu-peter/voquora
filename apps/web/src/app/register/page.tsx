@@ -71,7 +71,7 @@ export default function RegisterPage() {
           Already have an account?{" "}
           <Link
             href="/login"
-            className="font-medium text-[#29483d] hover:underline"
+            className="font-medium text-[var(--foreground)] hover:underline"
           >
             Sign in
           </Link>
@@ -82,16 +82,16 @@ export default function RegisterPage() {
         <GoogleSignIn onCredential={handleGoogleLogin} onError={setError} />
 
         <div className="flex items-center gap-4">
-          <div className="h-px flex-1 bg-[#e9e8e2]" />
-          <span className="text-xs text-[#999b96]">OR REGISTER WITH EMAIL</span>
-          <div className="h-px flex-1 bg-[#e9e8e2]" />
+          <div className="h-px flex-1 bg-[var(--border)]" />
+          <span className="text-xs text-[var(--muted)]">OR REGISTER WITH EMAIL</span>
+          <div className="h-px flex-1 bg-[var(--border)]" />
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label
               htmlFor="fullName"
-              className="mb-2 block text-sm font-medium text-[#303631]"
+              className="mb-2 block text-sm font-medium text-[var(--foreground)]"
             >
               Full name
             </label>
@@ -105,14 +105,14 @@ export default function RegisterPage() {
               value={fullName}
               onChange={(event) => setFullName(event.target.value)}
               placeholder="Your full name"
-              className="w-full rounded-lg border border-[#e4e5df] px-4 py-3 text-sm outline-none focus:border-[#29483d] focus:ring-2 focus:ring-[#29483d]/10"
+              className="w-full rounded-lg border border-[var(--border)] px-4 py-3 text-sm outline-none focus:border-[var(--foreground)] focus:ring-2 focus:ring-[var(--foreground)]/10"
             />
           </div>
 
           <div>
             <label
               htmlFor="email"
-              className="mb-2 block text-sm font-medium text-[#303631]"
+              className="mb-2 block text-sm font-medium text-[var(--foreground)]"
             >
               Email address
             </label>
@@ -124,14 +124,14 @@ export default function RegisterPage() {
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               placeholder="you@company.com"
-              className="w-full rounded-lg border border-[#e4e5df] px-4 py-3 text-sm outline-none focus:border-[#29483d] focus:ring-2 focus:ring-[#29483d]/10"
+              className="w-full rounded-lg border border-[var(--border)] px-4 py-3 text-sm outline-none focus:border-[var(--foreground)] focus:ring-2 focus:ring-[var(--foreground)]/10"
             />
           </div>
 
           <div>
             <label
               htmlFor="password"
-              className="mb-2 block text-sm font-medium text-[#303631]"
+              className="mb-2 block text-sm font-medium text-[var(--foreground)]"
             >
               Password
             </label>
@@ -145,14 +145,14 @@ export default function RegisterPage() {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="At least 8 characters"
-              className="w-full rounded-lg border border-[#e4e5df] px-4 py-3 text-sm outline-none focus:border-[#29483d] focus:ring-2 focus:ring-[#29483d]/10"
+              className="w-full rounded-lg border border-[var(--border)] px-4 py-3 text-sm outline-none focus:border-[var(--foreground)] focus:ring-2 focus:ring-[var(--foreground)]/10"
             />
           </div>
 
           <div>
             <label
               htmlFor="confirmPassword"
-              className="mb-2 block text-sm font-medium text-[#303631]"
+              className="mb-2 block text-sm font-medium text-[var(--foreground)]"
             >
               Confirm password
             </label>
@@ -166,7 +166,7 @@ export default function RegisterPage() {
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
               placeholder="Enter your password again"
-              className="w-full rounded-lg border border-[#e4e5df] px-4 py-3 text-sm outline-none focus:border-[#29483d] focus:ring-2 focus:ring-[#29483d]/10"
+              className="w-full rounded-lg border border-[var(--border)] px-4 py-3 text-sm outline-none focus:border-[var(--foreground)] focus:ring-2 focus:ring-[var(--foreground)]/10"
             />
           </div>
 
@@ -179,7 +179,7 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-[#243b35] px-4 py-3 text-sm font-medium text-white transition hover:bg-[#304b40] disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-lg bg-[var(--foreground)] px-4 py-3 text-sm font-medium text-white transition hover:bg-[var(--foreground)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? "Creating account..." : "Create account"}
           </button>

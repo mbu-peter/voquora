@@ -81,16 +81,16 @@ function Plans() {
   return (
     <div className="p-6">
       <Script src="https://cdn.paddle.com/paddle/v2/paddle.js" onReady={() => setReady(true)} />
-      <h1 className="text-2xl font-semibold">Billing</h1>
+      <h1 className="text-lg font-semibold">Billing</h1>
       {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
       {billing && !billing.checkout && (
         <p className="mt-3 text-sm text-gray-600">Checkout isn’t connected yet.</p>
       )}
       <div className="mt-6 grid max-w-4xl gap-4 md:grid-cols-3">
         {billing?.plans.map((plan) => (
-          <section key={plan.id} className="rounded-2xl border border-[#e5e6df] bg-white p-6">
+          <section key={plan.id} className="rounded-lg border border-[var(--border)] bg-white p-6">
             <h2 className="font-medium">{plan.name}</h2>
-            <p className="mt-2 text-3xl font-bold">
+            <p className="mt-2 text-lg font-bold">
               ${plan.price}
               <span className="text-sm font-normal text-gray-500"> / month</span>
             </p>
@@ -98,13 +98,13 @@ function Plans() {
               {plan.features.map((feature) => <li key={feature}>✓ {feature}</li>)}
             </ul>
             {plan.id === billing.plan && (
-              <p className="mt-5 text-sm font-semibold text-[#0f6b57]">Your current plan</p>
+              <p className="mt-5 text-sm font-semibold text-[var(--foreground)]">Your current plan</p>
             )}
             {plan.price > 0 && billing.manage && !billing.cancels_at && plan.id !== billing.plan && (
               <button
                 disabled={busy}
                 onClick={() => (confirm === plan.id ? update("/billing/change", { plan: plan.id }) : setConfirm(plan.id))}
-                className="mt-5 w-full rounded-lg border border-[#0f6b57] py-2.5 text-sm font-semibold text-[#0f6b57] disabled:opacity-40"
+                className="mt-5 w-full rounded-lg border border-[var(--foreground)] py-2.5 text-sm font-semibold text-[var(--foreground)] disabled:opacity-40"
               >
                 {confirm === plan.id ? "Confirm change" : `Switch to ${plan.name}`}
               </button>
@@ -120,7 +120,7 @@ function Plans() {
               <button
                 onClick={() => subscribe(plan.id)}
                 disabled={!billing.checkout?.prices[plan.id] || !ready}
-                className="mt-5 w-full rounded-lg bg-[#0f6b57] py-2.5 text-sm font-semibold text-white disabled:opacity-40"
+                className="mt-5 w-full rounded-lg bg-[var(--foreground)] py-2.5 text-sm font-semibold text-white disabled:opacity-40"
               >
                 {billing.status ? `Choose ${plan.name}` : `Start ${billing.trial_days}-day free trial`}
               </button>
@@ -136,7 +136,7 @@ function Plans() {
           {billing.cancels_at ? (
             <>
               <p>Your plan ends on {new Date(billing.cancels_at).toLocaleDateString()}.</p>
-              <button disabled={busy} onClick={() => update("/billing/resume")} className="mt-2 font-semibold text-[#0f6b57] underline">
+              <button disabled={busy} onClick={() => update("/billing/resume")} className="mt-2 font-semibold text-[var(--foreground)] underline">
                 Keep my subscription
               </button>
             </>
@@ -161,7 +161,7 @@ function Plans() {
 export default function BillingPage() {
   return (
     <ProtectedRoute>
-      <main className="flex min-h-screen bg-[#faf9f6]">
+      <main className="flex min-h-screen bg-[var(--subtle)]">
         <div className="hidden lg:block">
           <AppSidebar />
         </div>

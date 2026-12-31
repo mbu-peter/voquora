@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.auth import router as auth_router
 from app.api.v1.billing import router as billing_router
 from app.api.v1.campaigns import router as campaigns_router
+from app.api.v1.password import router as password_router
 from app.api.v1.meta import public as meta_public_router
 from app.api.v1.meta import router as channels_router
 from app.api.v1.publishing import public as media_public_router
@@ -84,6 +85,7 @@ async def allow_public_embed_responses(request, call_next):
 
 for router in (
     auth_router,
+    password_router,
     billing_router,
     workspace_router,
     projects_router,

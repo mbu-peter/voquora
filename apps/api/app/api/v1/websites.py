@@ -109,9 +109,15 @@ class WebsitePropertyCreate(BaseModel):
     @field_validator("domain")
     @classmethod
     def normalize_domain(cls, value: str) -> str:
-        value = value.lower().strip().rstrip(".")
-        if "://" in value or "/" in value or ":" in value or " " in value:
-            raise ValueError("Enter a domain only, without a protocol or path.")
+        # People paste whatever is in their address bar, so keep just the host name.
+        value = value.lower().strip()
+        try:
+            value = urlsplit(value if "://" in value else f"//{value}").hostname or ""
+        except ValueError:
+            value = ""
+        value = value.rstrip(".").removeprefix("www.")
+        if " " in value:
+            raise ValueError("Enter a valid website domain.")
         if value not in {"localhost", "127.0.0.1"}:
             parts = value.split(".")
             if len(parts) < 2 or any(
@@ -218,6 +224,8 @@ def property_data(
         "created_at": as_utc(item.created_at),
         "events_count": events_count,
         "last_event_at": as_utc(last_event_at) if last_event_at else None,
+        "last_seen_at": as_utc(item.last_seen_at) if item.last_seen_at else None,
+        "blocked_host": item.last_blocked_host,
     }
 
 
@@ -262,6 +270,10 @@ def get_public_property(tracking_key: str, request: Request, db: Session) -> Web
         raise HTTPException(status_code=404, detail="Website connection is unavailable.")
 
     if host != item.domain and not host.endswith("." + item.domain):
+        # Remembered so the owner can be told why their install is not working.
+        if item.last_blocked_host != host[:253]:
+            item.last_blocked_host = host[:253]
+            db.commit()
         raise HTTPException(status_code=403, detail="Origin is not registered for this website.")
     return item
 
@@ -682,6 +694,7 @@ class LeadWidgetSettings(BaseModel):
     headline: str = Field(default="Let's talk", min_length=2, max_length=90)
     description: str = Field(default="Tell us a little about what you need and our team will get back to you.", max_length=240)
     button_text: str = Field(default="Send enquiry", min_length=2, max_length=32)
+    launcher_text: str = Field(default="Get in touch", min_length=2, max_length=28)
     accent_color: str = Field(default="#29483d", pattern=r"^#[0-9a-fA-F]{6}$")
     position: str = Field(default="bottom-right", pattern=r"^(bottom-right|bottom-left)$")
 
@@ -799,6 +812,10 @@ def get_public_website_widgets(
     db: Session = Depends(get_db),
 ):
     website = get_public_property(tracking_key, request, db)
+    now = datetime.now(timezone.utc)
+    if website.last_seen_at is None or now - as_utc(website.last_seen_at) > timedelta(minutes=1):
+        website.last_seen_at, website.last_blocked_host = now, None
+        db.commit()
     rows = (
         db.query(WebsiteWidget)
         .filter_by(property_id=website.id, is_active=True, widget_type="lead_capture")

@@ -32,6 +32,8 @@ class WebsiteProperty(Base):
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     domain: Mapped[str] = mapped_column(String(253), nullable=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # script loaded on the site
+    last_blocked_host: Mapped[str | None] = mapped_column(String(253))  # script seen on the wrong address
     tracking_key: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default="true", nullable=False

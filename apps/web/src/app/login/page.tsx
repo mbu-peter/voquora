@@ -107,7 +107,9 @@ export default function LoginPage() {
               >
                 Password
               </label>
-              <span className="text-xs text-[var(--muted)]">Forgot password?</span>
+              <Link href="/forgot-password" className="text-xs text-[var(--muted)] hover:underline">
+                Forgot password?
+              </Link>
             </div>
             <input
               id="password"

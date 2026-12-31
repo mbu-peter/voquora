@@ -26,11 +26,11 @@ import {
 } from "@/lib/websites";
 
 const field =
-  "w-full rounded-lg border border-[#d9dbd3] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#29483d] focus:ring-2 focus:ring-[#29483d]/15";
+  "w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2.5 text-sm outline-none focus:border-[var(--foreground)] focus:ring-2 focus:ring-[var(--foreground)]/15";
 const primary =
-  "inline-flex items-center justify-center gap-2 rounded-lg bg-[#29483d] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[#203a31] disabled:opacity-50";
+  "inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--foreground)] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[var(--foreground)] disabled:opacity-50";
 const secondary =
-  "inline-flex items-center gap-2 rounded-lg border border-[#d9dbd3] bg-white px-3 py-2 text-xs font-medium hover:bg-[#faf9f6]";
+  "inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs font-medium hover:bg-[var(--subtle)]";
 
 function installSnippet(key: string) {
   const trackerUrl =
@@ -173,10 +173,10 @@ function Websites() {
     <div className="mx-auto max-w-[1100px] space-y-6 px-5 py-9">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-serif text-[34px] tracking-[-1px] text-[#202923]">
+          <h1 className="font-semibold tracking-tight text-[34px] tracking-[-1px] text-[var(--foreground)]">
             Website analytics
           </h1>
-          <p className="mt-1 max-w-2xl text-sm text-[#676d67]">
+          <p className="mt-1 max-w-2xl text-sm text-[var(--muted)]">
             Connect your website to measure visits, campaign traffic and
             interactions with Voquora widgets.
           </p>
@@ -200,15 +200,15 @@ function Websites() {
       )}
 
       <div className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
-        <section className="rounded-2xl border border-[#e5e6df] bg-white p-5">
+        <section className="rounded-lg border border-[var(--border)] bg-white p-5">
           <div className="mb-4 flex items-center gap-2">
-            <Globe2 size={18} className="text-[#29483d]" />
+            <Globe2 size={18} className="text-[var(--foreground)]" />
             <h2 className="text-sm font-semibold">Connected websites</h2>
           </div>
           {websites === null ? (
-            <p className="text-sm text-[#8a8f89]">Loading websites...</p>
+            <p className="text-sm text-[var(--muted)]">Loading websites...</p>
           ) : websites.length === 0 ? (
-            <p className="mb-4 text-sm text-[#8a8f89]">
+            <p className="mb-4 text-sm text-[var(--muted)]">
               No websites connected yet. Add your first domain below.
             </p>
           ) : (
@@ -216,7 +216,7 @@ function Websites() {
               {websites.map((website) => (
                 <div
                   key={website.id}
-                  className={`flex items-center gap-2 rounded-xl border p-3 ${selected === website.id ? "border-[#29483d] bg-[#f6f8f5]" : "border-[#e9e8e2]"}`}
+                  className={`flex items-center gap-2 rounded-xl border p-3 ${selected === website.id ? "border-[var(--foreground)] bg-[var(--subtle)]" : "border-[var(--border)]"}`}
                 >
                   <button
                     type="button"
@@ -226,7 +226,7 @@ function Websites() {
                     <span className="block truncate text-sm font-medium">
                       {website.name}
                     </span>
-                    <span className="block truncate text-xs text-[#8a8f89]">
+                    <span className="block truncate text-xs text-[var(--muted)]">
                       {website.domain}
                     </span>
                   </button>
@@ -239,7 +239,7 @@ function Websites() {
                     type="button"
                     title="Edit website"
                     onClick={() => openEdit(website)}
-                    className="rounded-lg p-2 text-[#676d67] hover:bg-white"
+                    className="rounded-lg p-2 text-[var(--muted)] hover:bg-white"
                   >
                     <Pencil size={14} />
                   </button>
@@ -249,7 +249,7 @@ function Websites() {
                       website.is_active ? "Pause tracking" : "Resume tracking"
                     }
                     onClick={() => void toggle(website)}
-                    className="rounded-lg p-2 text-[#676d67] hover:bg-white"
+                    className="rounded-lg p-2 text-[var(--muted)] hover:bg-white"
                   >
                     {website.is_active ? (
                       <Pause size={14} />
@@ -267,7 +267,7 @@ function Websites() {
             className="space-y-3 border-t border-[#eee] pt-4"
           >
             <h3 className="text-sm font-semibold">Add a website</h3>
-            <label className="block text-xs font-medium text-[#555d56]">
+            <label className="block text-xs font-medium text-[var(--foreground)]">
               Website name
               <input
                 required
@@ -279,7 +279,7 @@ function Websites() {
                 className={`${field} mt-1`}
               />
             </label>
-            <label className="block text-xs font-medium text-[#555d56]">
+            <label className="block text-xs font-medium text-[var(--foreground)]">
               Domain
               <input
                 required
@@ -288,7 +288,7 @@ function Websites() {
                 placeholder="example.com"
                 className={`${field} mt-1`}
               />
-              <span className="mt-1 block text-[11px] font-normal text-[#8a8f89]">
+              <span className="mt-1 block text-[11px] font-normal text-[var(--muted)]">
                 Enter the domain only, without https:// or a page path.
               </span>
             </label>
@@ -298,20 +298,20 @@ function Websites() {
           </form>
         </section>
 
-        <section className="rounded-2xl border border-[#e5e6df] bg-white p-5">
+        <section className="rounded-lg border border-[var(--border)] bg-white p-5">
           <h2 className="text-sm font-semibold">Install the tracking script</h2>
           {!active ? (
-            <p className="mt-3 text-sm text-[#8a8f89]">
+            <p className="mt-3 text-sm text-[var(--muted)]">
               Connect a website to get its installation instructions.
             </p>
           ) : (
             <>
-              <p className="mt-2 text-sm text-[#676d67]">
+              <p className="mt-2 text-sm text-[var(--muted)]">
                 Add this code to your website once. Lead forms can appear even
                 when a visitor declines analytics cookies. Your consent manager
                 should enable analytics only after permission is granted.
               </p>
-              <div className="mt-4 overflow-hidden rounded-xl bg-[#202923]">
+              <div className="mt-4 overflow-hidden rounded-xl bg-[var(--foreground)]">
                 <div className="flex items-center justify-between border-b border-white/10 px-4 py-2">
                   <span className="text-[11px] text-white/60">
                     Website installation snippet
@@ -319,60 +319,60 @@ function Websites() {
                   <button
                     type="button"
                     onClick={() => void copySnippet()}
-                    className="inline-flex items-center gap-1.5 text-xs text-white hover:text-[#cbdccf]"
+                    className="inline-flex items-center gap-1.5 text-xs text-white hover:text-[var(--border)]"
                   >
                     {copied ? <Check size={13} /> : <Copy size={13} />}
                     {copied ? "Copied" : "Copy"}
                   </button>
                 </div>
-                <pre className="overflow-x-auto p-4 text-xs leading-6 text-[#dce8df]">
+                <pre className="overflow-x-auto p-4 text-xs leading-6 text-[var(--border)]">
                   <code>{installSnippet(active.tracking_key)}</code>
                 </pre>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <a
                   href={developerEmailLink(active)}
-                  className="text-xs font-medium text-[#29483d] underline-offset-4 hover:underline"
+                  className="text-xs font-medium text-[var(--foreground)] underline-offset-4 hover:underline"
                 >
                   I don&apos;t manage my website — email these instructions to
                   my developer
                 </a>
                 <Link
                   href="/analytics"
-                  className="text-xs font-medium text-[#29483d] underline-offset-4 hover:underline"
+                  className="text-xs font-medium text-[var(--foreground)] underline-offset-4 hover:underline"
                 >
                   View website performance
                 </Link>
               </div>
-              <div className="mt-4 rounded-xl bg-[#f6f7f3] p-4">
+              <div className="mt-4 rounded-xl bg-[var(--subtle)] p-4">
                 <div className="flex items-start justify-between gap-3">
                   <p className="text-xs font-semibold">Tracking status</p>
                   <button
                     type="button"
                     onClick={() => void refresh()}
-                    className="text-[11px] font-medium text-[#29483d] underline-offset-4 hover:underline"
+                    className="text-[11px] font-medium text-[var(--foreground)] underline-offset-4 hover:underline"
                   >
                     Check again
                   </button>
                 </div>
                 {!active.is_active ? (
-                  <p className="mt-1 text-sm text-[#676d67]">
+                  <p className="mt-1 text-sm text-[var(--muted)]">
                     Tracking is paused. New events will be rejected.
                   </p>
                 ) : active.events_count > 0 ? (
-                  <p className="mt-1 text-sm text-[#676d67]">
+                  <p className="mt-1 text-sm text-[var(--muted)]">
                     Receiving real data: {active.events_count} event
                     {active.events_count === 1 ? "" : "s"} recorded. Last
                     event {formatEventTime(active.last_event_at)}.
                   </p>
                 ) : (
-                  <p className="mt-1 text-sm text-[#676d67]">
+                  <p className="mt-1 text-sm text-[var(--muted)]">
                     No events received yet. Install the snippet, allow
                     analytics consent on your site, then open a page and check
                     again. Lead widgets still work without analytics consent.
                   </p>
                 )}
-                <p className="mt-3 text-[11px] text-[#8a8f89]">
+                <p className="mt-3 text-[11px] text-[var(--muted)]">
                   Tracking key · {active.tracking_key}
                 </p>
               </div>
@@ -383,7 +383,7 @@ function Websites() {
 
       {editing && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#18221c]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-5"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--foreground)]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-5"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setEditing(null);
           }}
@@ -392,17 +392,17 @@ function Websites() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-website-title"
-            className="w-full max-w-lg rounded-t-2xl border border-[#e5e6df] bg-white p-5 shadow-2xl sm:rounded-2xl"
+            className="w-full max-w-lg rounded-t-2xl border border-[var(--border)] bg-white p-5 shadow-2xl sm:rounded-lg"
           >
             <div className="mb-5 flex items-start justify-between">
               <div>
                 <h2
                   id="edit-website-title"
-                  className="text-lg font-semibold text-[#202923]"
+                  className="text-lg font-semibold text-[var(--foreground)]"
                 >
                   Edit website
                 </h2>
-                <p className="mt-1 text-xs text-[#737a73]">
+                <p className="mt-1 text-xs text-[var(--muted)]">
                   Update the website name or domain. Your tracking key and
                   existing analytics will be preserved.
                 </p>
@@ -411,7 +411,7 @@ function Websites() {
                 type="button"
                 aria-label="Close"
                 onClick={() => setEditing(null)}
-                className="rounded-lg p-2 hover:bg-[#f4f5f1]"
+                className="rounded-lg p-2 hover:bg-[var(--subtle)]"
               >
                 <X size={17} />
               </button>
@@ -425,7 +425,7 @@ function Websites() {
                   {error}
                 </p>
               )}
-              <label className="block text-xs font-medium text-[#555d56]">
+              <label className="block text-xs font-medium text-[var(--foreground)]">
                 Website name
                 <input
                   required
@@ -436,7 +436,7 @@ function Websites() {
                   className={`${field} mt-1`}
                 />
               </label>
-              <label className="block text-xs font-medium text-[#555d56]">
+              <label className="block text-xs font-medium text-[var(--foreground)]">
                 Domain
                 <input
                   required
@@ -444,7 +444,7 @@ function Websites() {
                   onChange={(e) => setEditDomain(e.target.value)}
                   className={`${field} mt-1`}
                 />
-                <span className="mt-1 block text-[11px] font-normal text-[#8a8f89]">
+                <span className="mt-1 block text-[11px] font-normal text-[var(--muted)]">
                   Enter the domain only, without https:// or a page path.
                 </span>
               </label>
@@ -465,7 +465,7 @@ function Websites() {
         </div>
       )}
 
-      <section className="rounded-2xl border border-[#e5e6df] bg-white p-5">
+      <section className="rounded-lg border border-[var(--border)] bg-white p-5">
         <h2 className="text-sm font-semibold">What Voquora will measure</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {[
@@ -480,16 +480,16 @@ function Websites() {
               "Leads and conversion events recorded by your site.",
             ],
           ].map(([title, description]) => (
-            <div key={title} className="rounded-xl bg-[#f6f7f3] p-4">
+            <div key={title} className="rounded-xl bg-[var(--subtle)] p-4">
               <p className="text-sm font-semibold">{title}</p>
-              <p className="mt-1 text-xs leading-5 text-[#737a73]">
+              <p className="mt-1 text-xs leading-5 text-[var(--muted)]">
                 {description}
               </p>
             </div>
           ))}
         </div>
       </section>
-      <p className="text-xs leading-5 text-[#8a8f89]">
+      <p className="text-xs leading-5 text-[var(--muted)]">
         Privacy note: the tracker loads on every page so lead forms keep
         working, but it does not start analytics (no session ID or page views)
         until the visitor grants analytics consent. Analytics events do not
@@ -506,7 +506,7 @@ function Websites() {
 export default function WebsiteAnalyticsPage() {
   return (
     <ProtectedRoute>
-      <main className="flex min-h-screen bg-[#faf9f6]">
+      <main className="flex min-h-screen bg-[var(--subtle)]">
         <div className="hidden lg:block">
           <AppSidebar />
         </div>

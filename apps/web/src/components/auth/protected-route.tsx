@@ -21,16 +21,16 @@ export default function ProtectedRoute({
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#faf9f6]">
-        <div className="text-sm text-[#777b76]">Loading your workspace...</div>
+      <div className="flex min-h-screen items-center justify-center bg-[var(--subtle)]">
+        <div className="text-sm text-[var(--muted)]">Loading your workspace...</div>
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#faf9f6]">
-        <div className="text-sm text-[#777b76]">Redirecting to sign in...</div>
+      <div className="flex min-h-screen items-center justify-center bg-[var(--subtle)]">
+        <div className="text-sm text-[var(--muted)]">Redirecting to sign in...</div>
       </div>
     );
   }

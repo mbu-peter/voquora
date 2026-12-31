@@ -15,9 +15,9 @@ import {
 } from "@/lib/workspace";
 
 const input =
-  "w-full rounded-lg border border-[#d9dbd3] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#29483d] focus:ring-2 focus:ring-[#29483d]/15";
-const label = "mb-1.5 block text-xs font-medium text-[#4b554e]";
-const card = "rounded-2xl border border-[#e5e6df] bg-white p-6";
+  "w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2.5 text-sm outline-none focus:border-[var(--foreground)] focus:ring-2 focus:ring-[var(--foreground)]/15";
+const label = "mb-1.5 block text-xs font-medium text-[var(--foreground)]";
+const card = "rounded-lg border border-[var(--border)] bg-white p-6";
 
 function Settings() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
@@ -93,22 +93,22 @@ function Settings() {
   return (
     <div className="mx-auto max-w-[900px] space-y-5 px-5 py-9">
       <div>
-        <h1 className="font-serif text-[34px] tracking-[-1px] text-[#202923]">Workspace settings</h1>
-        <p className="mt-1 text-sm text-[#676d67]">
+        <h1 className="font-semibold tracking-tight text-[34px] tracking-[-1px] text-[var(--foreground)]">Workspace settings</h1>
+        <p className="mt-1 text-sm text-[var(--muted)]">
           Tell Voquora about your business so campaign copy, audience defaults and recommendations fit what you do.
         </p>
       </div>
 
-      {error && <p role="alert" className="rounded-xl bg-[#fff4f1] px-4 py-3 text-sm text-[#9d4638]">{error}</p>}
+      {error && <p role="alert" className="rounded-xl bg-[var(--subtle)] px-4 py-3 text-sm text-[#9d4638]">{error}</p>}
       {notice && (
-        <p role="status" className="flex items-center gap-2 rounded-xl bg-[#eef6ef] px-4 py-3 text-sm text-[#2a563e]">
+        <p role="status" className="flex items-center gap-2 rounded-xl bg-[var(--subtle)] px-4 py-3 text-sm text-[var(--foreground)]">
           <CheckCircle2 size={16} /> {notice}
         </p>
       )}
 
       <form onSubmit={saveWorkspace} className={card}>
-        <h2 className="text-base font-semibold text-[#202923]">Workspace</h2>
-        <p className="mt-1 text-xs text-[#8a8f89]">
+        <h2 className="text-base font-semibold text-[var(--foreground)]">Workspace</h2>
+        <p className="mt-1 text-xs text-[var(--muted)]">
           {workspace ? `Signed in as ${workspace.role}.` : "Loading..."}
         </p>
         <div className="mt-4 max-w-md">
@@ -127,7 +127,7 @@ function Settings() {
         {canEditWorkspace && (
           <button
             disabled={saving === "workspace"}
-            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#29483d] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[#203a31] disabled:opacity-50"
+            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[var(--foreground)] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[var(--foreground)] disabled:opacity-50"
           >
             {saving === "workspace" ? "Saving..." : "Save workspace"}
           </button>
@@ -137,10 +137,10 @@ function Settings() {
       <form onSubmit={saveProfile} className={card}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="flex items-center gap-2 text-base font-semibold text-[#202923]">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--foreground)]">
               <Building2 size={17} /> Business profile
             </h2>
-            <p className="mt-1 max-w-2xl text-xs leading-5 text-[#7b857c]">
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-[var(--muted)]">
               Used to suggest your campaign audience, tailor AI copy, and help AI insights give relevant business-improvement advice.
             </p>
           </div>
@@ -217,9 +217,9 @@ function Settings() {
           </div>
         </div>
 
-        <div className="mt-5 border-t border-[#eef0ea] pt-5">
-          <h3 className="text-sm font-semibold text-[#202923]">Brand voice</h3>
-          <p className="mt-1 max-w-2xl text-xs leading-5 text-[#7b857c]">
+        <div className="mt-5 border-t border-[var(--subtle)] pt-5">
+          <h3 className="text-sm font-semibold text-[var(--foreground)]">Brand voice</h3>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-[var(--muted)]">
             Used when Voquora writes AI campaign copy for your connected channels. Keep it short and specific.
           </p>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -267,14 +267,14 @@ function Settings() {
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <button
               disabled={saving === "profile"}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#29483d] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[#203a31] disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl bg-[var(--foreground)] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[var(--foreground)] disabled:opacity-50"
             >
               {saving === "profile" ? "Saving..." : "Save business profile"}
             </button>
-            <span className="text-xs text-[#8a8f89]">New campaigns use your audience and brand voice automatically.</span>
+            <span className="text-xs text-[var(--muted)]">New campaigns use your audience and brand voice automatically.</span>
           </div>
         ) : (
-          <p className="mt-5 text-xs text-[#8a8f89]">Only owners, admins and managers can edit the business profile.</p>
+          <p className="mt-5 text-xs text-[var(--muted)]">Only owners, admins and managers can edit the business profile.</p>
         )}
       </form>
     </div>
@@ -284,7 +284,7 @@ function Settings() {
 export default function SettingsPage() {
   return (
     <ProtectedRoute>
-      <main className="flex min-h-screen bg-[#faf9f6]">
+      <main className="flex min-h-screen bg-[var(--subtle)]">
         <div className="hidden lg:block">
           <AppSidebar />
         </div>

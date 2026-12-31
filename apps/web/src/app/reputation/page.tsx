@@ -201,7 +201,7 @@ function Reputation() {
   };
 
   return (
-    <div className="flex flex-col bg-white lg:h-[calc(100vh-76px)]">
+    <div className="flex flex-col bg-white lg:h-[calc(100vh-120px)]">
       <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
         <div className="mr-auto">
           <h1 className="text-lg font-semibold">Reputation &amp; social</h1>

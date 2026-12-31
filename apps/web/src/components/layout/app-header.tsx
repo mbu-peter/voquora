@@ -5,11 +5,13 @@ import { useRef } from "react";
 import { Menu } from "lucide-react";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { NotificationBell } from "@/components/layout/notification-bell";
+import { SectionTabs } from "@/components/layout/section-tabs";
 
 export function AppHeader({ title = "Overview" }: { title?: string }) {
   const menu = useRef<HTMLDialogElement>(null);
 
   return (
+    <>
     <header className="flex h-[76px] items-center justify-start border-b border-[#e9eaef] bg-white px-8">
       <button type="button" aria-label="Open menu" onClick={() => menu.current?.showModal()} className="mr-3 rounded-lg p-2 hover:bg-[#f4f4f7] lg:hidden">
         <Menu size={20} />
@@ -24,5 +26,7 @@ export function AppHeader({ title = "Overview" }: { title?: string }) {
       </div>
       <div className="ml-auto"><NotificationBell /></div>
     </header>
+    <SectionTabs />
+    </>
   );
 }

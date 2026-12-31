@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 
-import { Form, FormShareResult, shareForm } from "@/lib/forms";
+import { emailFormInvitations, Form, FormShareResult, shareForm } from "@/lib/forms";
 import type { SocialConnection } from "@/lib/reputation";
 
 const providerNames: Record<string, string> = {
@@ -26,7 +26,6 @@ const providerNames: Record<string, string> = {
 
 type LinkPlatformKey =
   | "whatsapp"
-  | "email"
   | "sms"
   | "facebook"
   | "x"
@@ -35,7 +34,6 @@ type LinkPlatformKey =
 
 const linkPlatforms: { key: LinkPlatformKey; label: string }[] = [
   { key: "whatsapp", label: "WhatsApp" },
-  { key: "email", label: "Email" },
   { key: "sms", label: "SMS" },
   { key: "facebook", label: "Facebook" },
   { key: "x", label: "X" },
@@ -70,6 +68,9 @@ export function ShareFormDialog({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [sharedNow, setSharedNow] = useState(false);
+  const [emailRecipients, setEmailRecipients] = useState("");
+  const [emailPermission, setEmailPermission] = useState(false);
+  const [emailSaving, setEmailSaving] = useState(false);
 
   const link = `${window.location.origin}/f/${form.public_token}`;
   const fullText = message.trim().includes(link)
@@ -141,9 +142,6 @@ export function ShareFormDialog({
   function shareUrl(key: Exclude<LinkPlatformKey, "copy">) {
     const enc = encodeURIComponent;
     if (key === "whatsapp") return `https://wa.me/?text=${enc(fullText)}`;
-    if (key === "email") {
-      return `mailto:?subject=${enc(form.title)}&body=${enc(fullText)}`;
-    }
     if (key === "sms") return `sms:?body=${enc(fullText)}`;
     if (key === "facebook") {
       return `https://www.facebook.com/sharer/sharer.php?u=${enc(link)}`;
@@ -152,6 +150,44 @@ export function ShareFormDialog({
       return `https://twitter.com/intent/tweet?text=${enc(fullText)}`;
     }
     return `https://www.linkedin.com/sharing/share-offsite/?url=${enc(link)}`;
+  }
+
+  async function sendEmailInvitations() {
+    const recipients = [...new Set(emailRecipients.split(/[\s,;]+/).map((value) => value.trim().toLowerCase()).filter(Boolean))];
+    if (!recipients.length) {
+      setError("Enter at least one email address.");
+      return;
+    }
+    if (recipients.some((recipient) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient))) {
+      setError("Check the email addresses and try again.");
+      return;
+    }
+    if (recipients.length > 25) {
+      setError("Send invitations to 25 people or fewer at a time.");
+      return;
+    }
+    if (!emailPermission) {
+      setError("Confirm that these people agreed to receive this form invitation.");
+      return;
+    }
+    setEmailSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await emailFormInvitations(form.id, {
+        recipients,
+        message: message.trim() || form.title,
+        confirms_permission: true,
+      });
+      setNotice(`Invitation${result.queued === 1 ? "" : "s"} queued for ${result.queued} recipient${result.queued === 1 ? "" : "s"}.`);
+      setSharedNow(true);
+      setEmailRecipients("");
+      setEmailPermission(false);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setEmailSaving(false);
+    }
   }
 
   async function copyLink() {
@@ -232,6 +268,26 @@ export function ShareFormDialog({
               />
             </label>
           </div>
+
+          <section className="space-y-3 rounded-xl border border-[var(--border)] p-4">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Send form invitations by email</p>
+              <p className="mt-1 text-xs leading-5 text-[var(--muted)]">{form.status === "published" ? "Voquora sends the invitation. Enter up to 25 addresses, separated by commas or new lines. Addresses from form responses are not added automatically." : "Publish this form before sending email invitations."}</p>
+            </div>
+            {form.status === "published" && <>
+            <label className="block text-[11px] font-semibold text-[var(--muted)]">Recipients
+              <textarea rows={2} value={emailRecipients} onChange={(event) => setEmailRecipients(event.target.value)} placeholder="name@example.com, another@example.com" className="mt-1.5 w-full resize-y rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm font-normal text-[var(--foreground)] outline-none focus:border-[var(--foreground)] focus:ring-2 focus:ring-[var(--foreground)]/15" />
+            </label>
+            <label className="flex items-start gap-2 text-xs leading-5 text-[var(--foreground)]">
+              <input type="checkbox" checked={emailPermission} onChange={(event) => setEmailPermission(event.target.checked)} className="mt-1" />
+              <span>I have permission to send these people this form invitation.</span>
+            </label>
+            <button type="button" onClick={() => void sendEmailInvitations()} disabled={emailSaving} className="inline-flex items-center gap-2 rounded-lg bg-[var(--foreground)] px-3 py-2 text-xs font-medium text-white disabled:opacity-50">
+              {emailSaving ? <LoaderCircle size={13} className="animate-spin" /> : <Send size={13} />}
+              {emailSaving ? "Queueing..." : "Send invitations"}
+            </button>
+            </>}
+          </section>
 
           <div>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">

@@ -14,6 +14,7 @@ from app.core.dependencies import get_current_membership, require_roles
 from app.db.database import get_db
 from app.integrations import oauth, social_providers
 from app.services import meta as meta_service
+from app.services.mailer import smtp_configured
 from app.models.campaign import Campaign
 from app.models.membership import OrganizationMember
 from app.models.reputation import ReputationMention, SocialConnection
@@ -166,6 +167,15 @@ def list_oauth_providers(
         "providers": oauth.provider_info(),
         "automation": automation_info(db, membership.organization_id),
     }
+
+
+@router.get("/channel-readiness")
+def channel_readiness(
+    membership: OrganizationMember = Depends(get_current_membership),
+):
+    # Deliberately separate from /providers to keep its small legacy response
+    # stable. This exposes only configured/not-configured, never credentials.
+    return {"providers": oauth.provider_readiness(), "email_sending": smtp_configured()}
 
 
 @router.get("/connections")

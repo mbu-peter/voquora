@@ -110,6 +110,21 @@ def provider_info() -> list[dict[str, Any]]:
     ]
 
 
+def provider_readiness() -> list[dict[str, Any]]:
+    """Expose customer-safe setup state and product capabilities."""
+    result = []
+    for provider in OAUTH_PROVIDERS.values():
+        client_id, client_secret = provider.credentials()
+        result.append({
+            "key": provider.key,
+            "label": provider.label,
+            "configured": bool(client_id and (client_secret or provider.uses_pkce)),
+            "capabilities": ["monitoring", "campaign_publishing"],
+            "direct_publishing": provider.key == "meta",
+        })
+    return result
+
+
 def callback_url(provider_key: str) -> str:
     base = (settings.API_PUBLIC_URL or "http://localhost:8000").rstrip("/")
     return f"{base}/api/v1/reputation/oauth/{provider_key}/callback"

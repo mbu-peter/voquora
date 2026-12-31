@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.projects import can_write, find_project
 from app.api.v1.responses import as_utc
 from app.core.dependencies import get_current_membership
+from app.core.config import settings
 from app.db.database import get_db
 from app.models.campaign import Campaign, CampaignLink
 from app.models.form import FeedbackForm, FeedbackSubmission, FormShare
@@ -20,6 +21,7 @@ from app.models.reputation import SocialConnection
 from app.models.settings import WorkspaceSettings
 from app.services.form_sharing import publish_form
 from app.services.notifications import notify
+from app.services.mailer import queue_email, smtp_configured
 
 router = APIRouter(tags=["Forms"])
 
@@ -93,6 +95,12 @@ class ShareRequest(Strict):
     connection_ids: list[int] = Field(default_factory=list, max_length=30)
     all_connections: bool = False
     message: str | None = Field(default=None, max_length=1000)
+
+
+class EmailInviteRequest(Strict):
+    recipients: list[EmailStr] = Field(min_length=1, max_length=25)
+    message: str = Field(min_length=1, max_length=1000)
+    confirms_permission: Literal[True]
 
 
 # Per-process limit; move to Redis before running several workers.
@@ -264,6 +272,33 @@ def share_form(
     summary = publish_form(db, form, connections, message=data.message)
     db.refresh(form)
     return {**form_data(form, db), "share_summary": summary}
+
+
+@router.post("/forms/{form_id}/email-invitations", status_code=202)
+def email_form_invitations(
+    form_id: int,
+    data: EmailInviteRequest,
+    request: Request,
+    membership: OrganizationMember = Depends(can_write),
+    db: Session = Depends(get_db),
+):
+    form = db.query(FeedbackForm).filter_by(id=form_id, organization_id=membership.organization_id).first()
+    if form is None:
+        raise HTTPException(404, "Form not found.")
+    if form.status != "published":
+        raise HTTPException(409, "Publish this form before emailing invitations.")
+    if not smtp_configured():
+        raise HTTPException(503, "Email sending is not available right now. Please try again later.")
+    rate_limit(request, f"org:{membership.organization_id}", limit=3, bucket="email-invite")
+
+    recipients = list(dict.fromkeys(str(email).strip().lower() for email in data.recipients))
+    if len(recipients) > 25:
+        raise HTTPException(422, "Send invitations to 25 people or fewer at a time.")
+    body = f"{data.message.strip()}\n\nOpen the form: {settings.FRONTEND_URL.rstrip('/')}/f/{form.public_token}\n\nYou received this one-time form invitation from a Voquora workspace."
+    for recipient in recipients:
+        queue_email(db, membership.organization_id, recipient, form.title, body)
+    db.commit()
+    return {"queued": len(recipients)}
 
 
 def is_valid(question: dict, value) -> bool:

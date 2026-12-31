@@ -19,6 +19,7 @@ from app.models.publishing import MediaAsset, SocialPost
 from app.models.reputation import SocialConnection
 from app.services import media as media_service
 from app.services import posting
+from app.services.campaign_publishing import PROVIDER_CHANNELS
 
 log = logging.getLogger("voquora.publishing")
 router = APIRouter(prefix="/publishing", tags=["Publishing"])
@@ -46,9 +47,22 @@ def readiness(membership: OrganizationMember = Depends(get_current_membership), 
     local = host in {"localhost", "127.0.0.1", "0.0.0.0", ""} or host.endswith(".local")
     accounts = []
     for c in db.query(SocialConnection).filter(SocialConnection.organization_id == membership.organization_id, SocialConnection.provider.in_(posting.PROVIDERS)).order_by(SocialConnection.id):
-        reason = "Reconnect this account to post." if (c.needs_reconnect or not c.is_active) else None
-        accounts.append({"id": c.id, "provider": c.provider, "name": c.name, "handle": c.handle, "ready": reason is None, "reason": reason})
-    return {"accounts": accounts, "images_reachable": not local, "api_public_url": settings.API_PUBLIC_URL}
+        if c.needs_reconnect:
+            status, reason = "reconnect", "Reconnect this account to keep publishing."
+        elif not c.is_active:
+            status, reason = "paused", "Resume this account before publishing."
+        else:
+            status, reason = "ready", None
+        accounts.append({"id": c.id, "provider": c.provider, "name": c.name, "handle": c.handle, "status": status, "ready": status == "ready", "reason": reason})
+    return {
+        "accounts": accounts,
+        "images_reachable": not local,
+        "api_public_url": settings.API_PUBLIC_URL,
+        "publishing": {
+            "direct_post": list(posting.PROVIDERS),
+            "campaign_post": list(PROVIDER_CHANNELS),
+        },
+    }
 
 
 class Upload(BaseModel):

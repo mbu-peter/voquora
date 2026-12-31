@@ -7,12 +7,14 @@ import { MediaLibrary } from "@/components/publishing/media-library";
 import ProtectedRoute from "@/components/auth/protected-route";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { GuidedTour } from "@/components/onboarding/guided-tour";
 import { rememberConnectReturn } from "@/lib/connect-return";
 import { oauthStartUrl } from "@/lib/reputation";
 import { Account, cancelPost, createPosts, getPerformance, getReadiness, listPosts, getPostCounts, POST_PAGE, PostFilter, Media, Performance, Post, Readiness, retryPost, uploadMedia } from "@/lib/publishing";
 
 const field = "w-full rounded-xl border border-[var(--border)] bg-white px-4 py-3 text-sm outline-none focus:border-[var(--foreground)]";
 const badge: Record<Post["status"], string> = { scheduled: "bg-sky-50 text-sky-800", publishing: "bg-amber-50 text-amber-800", published: "bg-emerald-50 text-emerald-800", failed: "bg-rose-50 text-rose-800", cancelled: "bg-stone-100 text-stone-600" };
+const providerLabels: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", x: "X", linkedin: "LinkedIn", google: "Google Business Profile" };
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 const when = (v: string | null) => (v ? new Date(v).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
 
@@ -55,6 +57,7 @@ function Composer({ readiness, onPublished }: { readiness: Readiness; onPublishe
 
   const chosen = readiness.accounts.filter((a) => picked.includes(a.id));
   const hasIg = chosen.some((a) => a.provider === "instagram");
+  const campaignOnly = readiness.publishing.campaign_post.filter((provider) => !readiness.publishing.direct_post.includes(provider));
   const hashtags = (caption.match(/#\w+/g) ?? []).length;
 
   function toggle(a: Account) {
@@ -110,24 +113,27 @@ function Composer({ readiness, onPublished }: { readiness: Readiness; onPublishe
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
       <section className="space-y-5 rounded-lg border border-[var(--border)] bg-white p-6">
-        <div>
+        <div data-tour="publish-accounts">
           <p className="mb-2 text-xs font-semibold text-[var(--muted)]">Post to</p>
           <div className="flex flex-wrap gap-2">
             {readiness.accounts.map((a) => (
-              <button key={a.id} type="button" disabled={!a.ready} aria-pressed={picked.includes(a.id)} title={a.reason ?? ""} onClick={() => toggle(a)} className="flex items-center gap-2.5 rounded-full border border-[var(--border)] py-1.5 pr-4 pl-1.5 text-sm transition aria-pressed:border-[var(--foreground)] aria-pressed:bg-[var(--foreground)] aria-pressed:text-white disabled:opacity-40">
-                <Mark provider={a.provider} />{a.name}{picked.includes(a.id) && <Check size={14} />}
+              <button key={a.id} type="button" disabled={!a.ready} aria-pressed={picked.includes(a.id)} title={a.reason ?? `${a.provider === "instagram" ? "Instagram" : "Facebook"} is ready for direct publishing.`} onClick={() => toggle(a)} className="flex items-center gap-2.5 rounded-full border border-[var(--border)] py-1.5 pr-3 pl-1.5 text-sm transition aria-pressed:border-[var(--foreground)] aria-pressed:bg-[var(--foreground)] aria-pressed:text-white disabled:opacity-50">
+                <Mark provider={a.provider} />
+                <span className="text-left"><span className="block leading-4">{a.name}</span>{!a.ready && <span className="block text-[10px] opacity-70">{a.status === "paused" ? "Paused" : "Reconnect"}</span>}</span>
+                {picked.includes(a.id) && <Check size={14} />}
               </button>
             ))}
           </div>
           {readiness.accounts.length === 0 && <p className="text-sm text-[var(--muted)]">No accounts connected yet. You can still write a post and send it to X.</p>}
+          <p className="mt-2 text-[11px] leading-5 text-[var(--muted)]">This composer publishes directly to {readiness.publishing.direct_post.map((provider) => providerLabels[provider] ?? provider).join(" and ")}. {campaignOnly.map((provider) => providerLabels[provider] ?? provider).join(", ")} publish through campaigns. <a href="/channels" className="font-medium text-[var(--foreground)] underline">View channel status</a>.</p>
         </div>
 
-        <div>
+        <div data-tour="publish-copy">
           <textarea aria-label="Caption" rows={6} value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="What do you want to say?" className={field} />
           <p className="mt-1.5 flex justify-between text-[11px] text-[var(--muted)]"><span>{hasIg ? `Instagram: ${caption.length.toLocaleString()} / 2,200 characters · ${hashtags} / 30 hashtags` : `${caption.length.toLocaleString()} characters`}</span></p>
         </div>
 
-        <div>
+        <div data-tour="publish-media">
           <p className="mb-2 text-xs font-semibold text-[var(--muted)]">Image {hasIg && <span className="font-normal text-[#be185d]">(required for Instagram)</span>}</p>
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Upload image" onChange={choose} />
           <div className="flex flex-wrap items-center gap-3">
@@ -147,9 +153,9 @@ function Composer({ readiness, onPublished }: { readiness: Readiness; onPublishe
           {media && <p className={`mt-2 text-xs ${hasIg && !media.instagram_ok ? "font-semibold text-[#be185d]" : "text-[var(--muted)]"}`}>{media.width} × {media.height}{hasIg && !media.instagram_ok ? ". Instagram needs a shape between 4:5 (portrait) and 1.91:1 (landscape)." : media.instagram_ok ? ". Works for Instagram and Facebook." : ""}</p>}
         </div>
 
-        <input aria-label="Link" type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Link (optional). Facebook shows it; Instagram captions cannot hold clickable links." className={field} />
+        <input data-tour="publish-link" aria-label="Link" type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Link (optional). Facebook shows it; Instagram captions cannot hold clickable links." className={field} />
 
-        <div className="flex flex-wrap items-center gap-4 border-t border-[var(--subtle)] pt-5">
+        <div data-tour="publish-schedule" className="flex flex-wrap items-center gap-4 border-t border-[var(--subtle)] pt-5">
           <div className="flex rounded-full bg-[var(--subtle)] p-1 text-xs font-medium">
             {[[false, "Now"], [true, "Schedule"]].map(([v, l]) => <button key={String(l)} type="button" aria-pressed={schedule === v} onClick={() => setSchedule(Boolean(v))} className="rounded-full px-4 py-2 aria-pressed:bg-white aria-pressed:shadow">{String(l)}</button>)}
           </div>
@@ -321,9 +327,15 @@ function Publish() {
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-6 px-5 py-9">
-      <div>
-        <h1 className="font-semibold tracking-tight text-lg tracking-tight text-[var(--foreground)]">Publish</h1>
-        <p className="mt-1 text-sm text-[var(--muted)]">Write once, post to Facebook and Instagram, and learn what your audience responds to.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="font-semibold tracking-tight text-lg text-[var(--foreground)]">Publish</h1><p className="mt-1 text-sm text-[var(--muted)]">Write once, post to Facebook and Instagram, and learn what your audience responds to.</p></div>
+        <GuidedTour id="publish" label="Walk me through it" onStart={() => setTab("create")} steps={[
+          { target: "publish-accounts", title: "Choose where to post", body: "Only active Facebook and Instagram accounts are available in this direct post composer. Other connected providers publish through campaigns." },
+          { target: "publish-copy", title: "Write the message", body: "Add the text you want customers to see. Voquora checks Instagram’s caption and hashtag limits when you select Instagram." },
+          { target: "publish-media", title: "Add an image when needed", body: "Instagram requires an image with a supported shape. Facebook can publish text without one." },
+          { target: "publish-link", title: "Add a destination link", body: "Facebook can show a link with the post. Instagram captions don’t create clickable links, so include the destination in your profile or campaign flow." },
+          { target: "publish-schedule", title: "Publish now or schedule", body: "Publish now, or choose a time and find the queued post under Queue. The History tab keeps published posts." },
+        ]} />
       </div>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {connectNote && <p role={connectNote.ok ? "status" : "alert"} className={`rounded-xl p-3 text-sm ${connectNote.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"}`}>{connectNote.text}</p>}
@@ -342,9 +354,9 @@ function Publish() {
           <div className="flex flex-wrap items-center gap-4 rounded-lg border border-[var(--border)] bg-white p-6">
             <div className="min-w-[220px] flex-1">
               <h2 className="font-semibold tracking-tight text-2xl text-[var(--foreground)]">Connect your first account</h2>
-              <p className="mt-1 text-sm text-[var(--muted)]">Link your Facebook Page to publish and schedule from here. An Instagram business account linked to the Page comes with it.</p>
+            <p className="mt-1 text-sm text-[var(--muted)]">Link a Facebook Page to publish directly here. Connect X, LinkedIn, or Google Business Profile for campaign publishing.</p>
             </div>
-            <a href={oauthStartUrl("meta")} onClick={rememberConnectReturn} className="rounded-full bg-[var(--foreground)] px-6 py-3 text-sm font-semibold text-white">Connect Facebook and Instagram</a>
+          <div className="flex flex-wrap gap-2"><a href={oauthStartUrl("meta")} onClick={rememberConnectReturn} className="rounded-full bg-[var(--foreground)] px-6 py-3 text-sm font-semibold text-white">Connect Facebook and Instagram</a><a href="/channels" className="rounded-full border border-[var(--border)] px-5 py-3 text-sm font-semibold">See all channels</a></div>
           </div>
         )}
         {readiness && !readiness.images_reachable && readiness.accounts.some((a) => a.provider === "instagram") && (

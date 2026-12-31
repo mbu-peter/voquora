@@ -210,7 +210,7 @@ function Dashboard() {
 
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0 space-y-5">
-            {!notice && <GettingStarted done={{ business: data.business.complete, form: data.published_forms > 0, answer: data.responses > 0, website: website.websites > 0, social: reputation.sources > 0 }} />}
+            {!notice && <GettingStarted done={{ form: data.published_forms > 0 || data.responses > 0, answer: data.responses > 0 }} />}
             <Panel title="Waiting on you" icon={Inbox} href="/leads" link="All leads">
               {nothing ? <p className="px-4 py-10 text-center text-sm text-muted">You’re caught up. New leads and unhappy feedback appear here.</p> : (
                 <ul>

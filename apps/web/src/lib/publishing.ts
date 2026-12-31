@@ -1,7 +1,12 @@
 import { request } from "@/lib/auth";
 
-export interface Account { id: number; provider: "facebook" | "instagram"; name: string; handle: string | null; ready: boolean; reason: string | null }
-export interface Readiness { accounts: Account[]; images_reachable: boolean; api_public_url: string }
+export interface Account { id: number; provider: "facebook" | "instagram"; name: string; handle: string | null; status: "ready" | "paused" | "reconnect"; ready: boolean; reason: string | null }
+export interface Readiness {
+  accounts: Account[];
+  images_reachable: boolean;
+  api_public_url: string;
+  publishing: { direct_post: string[]; campaign_post: string[] };
+}
 export interface Media { id: number; filename: string; width: number; height: number; url: string; instagram_ok: boolean }
 export interface Post {
   id: number; group_id: string; provider: "facebook" | "instagram"; account_name: string; caption: string; link: string | null;

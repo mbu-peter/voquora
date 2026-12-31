@@ -112,6 +112,14 @@ export const shareForm = (
     body: JSON.stringify(data),
   });
 
+export const emailFormInvitations = (
+  id: number,
+  data: { recipients: string[]; message: string; confirms_permission: true },
+) => request<{ queued: number }>(`/forms/${id}/email-invitations`, {
+  method: "POST",
+  body: JSON.stringify(data),
+});
+
 export const getPublicForm = (token: string) => request<PublicForm>(`/public/forms/${token}`);
 
 export const submitFeedback = (token: string, data: unknown) =>

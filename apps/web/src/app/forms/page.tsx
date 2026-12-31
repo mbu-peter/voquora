@@ -6,6 +6,7 @@ import { ClipboardList, Copy, ExternalLink, Pencil, Plus, Search, Send, Share2 }
 
 import ProtectedRoute from "@/components/auth/protected-route";
 import { ShareFormDialog } from "@/components/forms/share-dialog";
+import { GuidedTour } from "@/components/onboarding/guided-tour";
 import { minutes } from "@/components/forms/form-builder";
 import { Studio } from "@/components/forms/studio";
 import { TemplateGallery } from "@/components/forms/template-gallery";
@@ -74,12 +75,23 @@ function Forms() {
     <div className="mx-auto max-w-[1200px] px-4 py-5">
       <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto">
-          <h1 className="text-lg font-semibold">Surveys &amp; forms</h1>
+          <h1 data-tour="forms-title" className="text-lg font-semibold">Surveys &amp; forms</h1>
           <p className="text-xs text-muted">{forms === null ? "Loading..." : `${replies.toLocaleString()} answers collected`}</p>
         </div>
+        <GuidedTour id="forms" label="Walk me through it" steps={[
+          { target: "forms-create", title: "Start with a template", body: "Choose a template, then keep only the questions you need. A short survey is easier for customers to finish." },
+          { target: "forms-list", title: "Publish when you’re ready", body: "Saved surveys appear here. Drafts are private; publish a form before sharing its public link." },
+          { target: "forms-next", title: "Share it, then follow the replies", body: "Copy the link, send it by email, or post it to a connected account. Replies show up in Responses, and Insights helps you find patterns." },
+        ]} />
         <label className="flex items-center gap-2 rounded-md border border-line px-2.5 focus-within:border-foreground"><Search size={14} className="text-muted" /><input type="search" aria-label="Search forms" placeholder="Search forms" value={query} onChange={(e) => setQuery(e.target.value)} className="w-44 py-1.5 text-sm outline-none" /></label>
-        <button type="button" onClick={() => setGallery(true)} className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3.5 py-2 text-xs font-medium text-white"><Plus size={14} />New form</button>
+        <button data-tour="forms-create" type="button" onClick={() => setGallery(true)} className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3.5 py-2 text-xs font-medium text-white"><Plus size={14} />New form</button>
       </div>
+
+      <section data-tour="forms-next" aria-label="What to do after creating a form" className="mt-4 grid gap-3 rounded-xl border border-[#dfe6e1] bg-[#f7f9f7] p-4 sm:grid-cols-3">
+        <div><p className="text-[10px] font-semibold tracking-wider text-muted uppercase">1 · Create</p><p className="mt-1 text-xs font-medium">Start with a template and edit the questions.</p></div>
+        <div><p className="text-[10px] font-semibold tracking-wider text-muted uppercase">2 · Share</p><p className="mt-1 text-xs font-medium">Publish, then copy a link or share through a connected account.</p></div>
+        <div><p className="text-[10px] font-semibold tracking-wider text-muted uppercase">3 · Learn</p><p className="mt-1 text-xs font-medium">Read replies in <Link href="/responses" className="underline">Responses</Link> and see patterns in <Link href="/insights" className="underline">Insights</Link>.</p></div>
+      </section>
 
       <div className="mt-4 flex gap-5 border-b border-line text-sm">
         {(["all", "published", "draft", "closed"] as const).map((key) => (
@@ -91,14 +103,14 @@ function Forms() {
 
       {notice && <p role="status" className="mt-3 rounded-md bg-blue-50 px-4 py-2 text-sm break-all text-blue-900">{notice}</p>}
       {shown?.length === 0 && (
-        <div className="py-16 text-center">
+        <div data-tour="forms-list" className="py-16 text-center">
           <ClipboardList size={28} className="mx-auto text-muted" />
           <p className="mt-3 font-semibold">{forms?.length ? "No forms match" : "Ask your customers something"}</p>
           {!forms?.length && <button type="button" onClick={() => setGallery(true)} className="mt-3 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-white">Start from a template</button>}
         </div>
       )}
 
-      <ul className="divide-y divide-line">
+      <ul data-tour={shown?.length ? "forms-list" : undefined} className="divide-y divide-line">
         {shown?.map((form) => {
           const questions = form.questions.filter((q) => q.type !== "section");
           const shared = form.shares?.filter((share) => share.status === "published") ?? [];

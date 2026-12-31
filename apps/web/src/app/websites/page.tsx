@@ -8,6 +8,7 @@ import { AlertTriangle, ArrowRight, Check, CircleCheck, Code, Copy, ExternalLink
 import { button, field, primary, Shell } from "@/components/sites/shell";
 import { getWorkspace } from "@/lib/auth";
 import { addSite, installed, listSites, setSiteActive, Site } from "@/lib/sites";
+import { GuidedTour } from "@/components/onboarding/guided-tour";
 
 const platforms = [
   { key: "html", name: "Any website", icon: Code, steps: ["Open the file or template that appears on every page.", "Paste the code just before </body>.", "Save and publish your site."] },
@@ -68,7 +69,7 @@ function Connect({ site, canWrite, reload }: { site: Site; canWrite: boolean; re
       {error && <p role="alert" className="rounded-md bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
 
       <Step number={1} title="Copy your code" done={ready}>
-        <pre className="break-all whitespace-pre-wrap rounded-md bg-[#17181c] p-3 text-[11px] leading-5 text-white">{code}</pre>
+        <pre data-tour="website-code" className="break-all whitespace-pre-wrap rounded-md bg-[#17181c] p-3 text-[11px] leading-5 text-white">{code}</pre>
         <label className="mt-3 flex gap-2 text-xs leading-5">
           <input type="checkbox" checked={countNow} onChange={(e) => { setCountNow(e.target.checked); setCopied(false); }} className="mt-1" />
           <span><b>Count visits straight away.</b> Tick this only if your site doesn’t need visitors’ permission for analytics. With a cookie banner, leave it unticked and have the banner call <code>voquoraEnable()</code> when someone accepts.</span>
@@ -84,6 +85,7 @@ function Connect({ site, canWrite, reload }: { site: Site; canWrite: boolean; re
         <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-[13px]">{chosen.steps.map((s) => <li key={s}>{s}</li>)}</ol>
       </Step>
 
+      <section data-tour="website-check">
       <Step number={3} title="Check it works" done={ready}>
         {ready ? (
           <div className="text-[13px]">
@@ -101,6 +103,7 @@ function Connect({ site, canWrite, reload }: { site: Site; canWrite: boolean; re
           </div>
         )}
       </Step>
+      </section>
     </div>
   );
 }
@@ -166,14 +169,19 @@ function Websites() {
           <h1 className="text-base font-semibold">Website setup</h1>
           <p className="text-xs text-muted">Connect your site to see visitors and collect enquiries.</p>
         </div>
+        <GuidedTour id="website" label="Walk me through it" steps={[
+          { target: "website-add", title: "Add your website", body: "Enter the domain customers use. Voquora uses it to check that the tracking script is installed on the right site." },
+          { target: "website-code", title: "Install the tracking code", body: "Copy this snippet into your website footer. The instructions cover common site builders too." },
+          { target: "website-check", title: "Check the first signal", body: "Open your published site and wait for the connection check. Then add a lead form if you want visitors to contact you." },
+        ]} />
         {sites?.map((s) => <button key={s.id} type="button" aria-pressed={current?.id === s.id && !adding} onClick={() => { setSelected(s.id); setAdding(false); }} className={button}><span className={`h-2 w-2 rounded-full ${!s.is_active ? "bg-line" : installed(s) ? "bg-emerald-500" : "bg-amber-500"}`} title={!s.is_active ? "Paused" : installed(s) ? "Connected" : "Not connected yet"} />{s.domain}</button>)}
-        {canWrite && !showForm && <button type="button" className={button} onClick={() => setAdding(true)}><Plus size={13} />Add website</button>}
+        {canWrite && !showForm && <button data-tour="website-add" type="button" className={button} onClick={() => setAdding(true)}><Plus size={13} />Add website</button>}
       </div>
       {error && <p role="alert" className="rounded-md bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
       {!sites && !error && <p className="py-10 text-center text-sm text-muted">Loading...</p>}
       {showForm ? (
         canWrite ? (
-          <form onSubmit={add} className="space-y-3 rounded-xl border border-line bg-white p-5">
+          <form data-tour="website-add" onSubmit={add} className="space-y-3 rounded-xl border border-line bg-white p-5">
             <h2 className="text-sm font-semibold">What’s your website address?</h2>
             <input required autoFocus aria-label="Website address" placeholder="www.yourbusiness.co.ke" value={domain} onChange={(e) => setDomain(e.target.value)} className={field} />
             <input aria-label="Name" placeholder="A name for it (optional)" minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className={field} />

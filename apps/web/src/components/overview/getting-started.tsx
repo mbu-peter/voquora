@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Building2, Check, ClipboardList, Globe, MessageSquare, Share2, X } from "lucide-react";
+import { ArrowRight, Check, ClipboardList, MessageSquare, Sparkles, X } from "lucide-react";
 
-const KEY = "voquora:hide-getting-started";
+const KEY = "voquora:hide-feedback-loop";
 
-export function GettingStarted({ done }: { done: { business: boolean; form: boolean; answer: boolean; website: boolean; social: boolean } }) {
+export function GettingStarted({ done }: { done: { form: boolean; answer: boolean } }) {
   const [hidden, setHidden] = useState(() => {
     try {
       return localStorage.getItem(KEY) === "1";
@@ -14,34 +14,46 @@ export function GettingStarted({ done }: { done: { business: boolean; form: bool
       return false;
     }
   });
+  if (hidden) return null;
+
   const steps = [
-    { key: "business", icon: Building2, title: "Describe your business", why: "So suggestions fit what you sell.", href: "/settings", action: "Add details" },
-    { key: "form", icon: ClipboardList, title: "Publish your first survey", why: "Start from a template and change the words.", href: "/forms", action: "Create survey" },
-    { key: "answer", icon: MessageSquare, title: "Collect your first answer", why: "Share the link or print its QR code.", href: "/forms", action: "Share it" },
-    { key: "website", icon: Globe, title: "Connect your website", why: "See visitors and collect enquiries.", href: "/websites", action: "Connect" },
-    { key: "social", icon: Share2, title: "Connect Facebook or Google", why: "Reply to comments and reviews in one place.", href: "/reputation", action: "Connect" },
-  ] as const;
-  const finished = steps.filter((s) => done[s.key]).length;
-  const next = steps.find((s) => !done[s.key]);
-  if (hidden || !next) return null;
+    { label: "Create a survey", complete: done.form, icon: ClipboardList },
+    { label: "Share it and collect a reply", complete: done.answer, icon: MessageSquare },
+    { label: "Review feedback and choose a next step", complete: false, icon: Sparkles },
+  ];
+  const active = done.answer ? 2 : done.form ? 1 : 0;
+  const title = done.answer ? "Your feedback loop is underway" : done.form ? "Next, share your survey" : "Start with one customer question";
+  const detail = done.answer
+    ? "Read the reply, look for a pattern in Insights, then decide what you want to improve."
+    : done.form
+      ? "Publish your survey and share its link. Replies will appear in your inbox automatically."
+      : "Create a short survey from a template. Once it’s published, share it and responses will flow into Voquora.";
+  const href = done.answer ? "/responses" : done.form ? "/forms?tour=forms&step=2" : "/forms?tour=forms";
+  const action = done.answer ? "Review responses" : done.form ? "Share your survey" : "Create a survey";
 
   return (
-    <section aria-label="Getting started" className="rounded-lg border border-line bg-white">
-      <div className="flex items-center gap-3 border-b border-line px-4 py-3">
-        <h2 className="text-sm font-semibold">Get set up</h2>
-        <span className="text-xs text-muted">{finished} of {steps.length} done</span>
-        <span className="h-1.5 max-w-48 flex-1 rounded-full bg-subtle"><span className="block h-1.5 rounded-full bg-emerald-600" style={{ width: `${(100 * finished) / steps.length}%` }} /></span>
-        <button type="button" aria-label="Hide getting started" title="Hide" className="ml-auto text-muted hover:text-foreground" onClick={() => { setHidden(true); try { localStorage.setItem(KEY, "1"); } catch {} }}><X size={15} /></button>
+    <section aria-label="Your first feedback loop" className="rounded-2xl border border-[#dfe6e1] bg-white p-5 sm:p-6">
+      <div className="flex flex-wrap items-start gap-4">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#edf3ef] text-[#29483d]"><Sparkles size={18} /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[10px] font-semibold tracking-wider text-muted uppercase">Your first feedback loop</p>
+          <h2 className="mt-1 text-base font-semibold">{title}</h2>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">{detail}</p>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <Link href={href} className="inline-flex items-center gap-1.5 rounded-lg bg-foreground px-3.5 py-2 text-xs font-semibold text-white">{action}<ArrowRight size={13} /></Link>
+            {done.answer && <Link href="/insights" className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3.5 py-2 text-xs font-medium hover:border-foreground">See insights<ArrowRight size={13} /></Link>}
+          </div>
+        </div>
+        <button type="button" aria-label="Hide getting started" title="Hide" className="rounded p-1 text-muted hover:bg-subtle hover:text-foreground" onClick={() => { setHidden(true); try { localStorage.setItem(KEY, "1"); } catch {} }}><X size={15} /></button>
       </div>
-      <ul>
-        {steps.map(({ key, icon: Icon, title, why, href, action }) => (
-          <li key={key} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-0">
-            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${done[key] ? "bg-emerald-50 text-emerald-700" : "bg-subtle text-muted"}`}>{done[key] ? <Check size={16} /> : <Icon size={16} />}</span>
-            <span className="min-w-0 flex-1"><span className={`block text-sm font-medium ${done[key] ? "text-muted line-through" : ""}`}>{title}</span>{!done[key] && <span className="block text-xs text-muted">{why}</span>}</span>
-            {!done[key] && <Link href={href} className={`flex shrink-0 items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium ${key === next.key ? "bg-foreground text-white" : "border border-line hover:border-foreground"}`}>{action}{key === next.key && <ArrowRight size={12} />}</Link>}
-          </li>
-        ))}
-      </ul>
+
+      <ol className="mt-5 grid gap-2 border-t border-line pt-4 sm:grid-cols-3">
+        {steps.map((item, index) => {
+          const Icon = item.icon;
+          const current = index === active;
+          return <li key={item.label} className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs ${current ? "bg-[#f3f6f3] font-semibold text-foreground" : "text-muted"}`}><span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${item.complete ? "bg-emerald-100 text-emerald-800" : "bg-white ring-1 ring-line"}`}>{item.complete ? <Check size={12} /> : <Icon size={12} />}</span><span>{item.label}</span></li>;
+        })}
+      </ol>
     </section>
   );
 }

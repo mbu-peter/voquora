@@ -33,6 +33,12 @@ export interface OAuthProviderInfo {
   label: string;
 }
 
+export interface ProviderReadiness extends OAuthProviderInfo {
+  configured: boolean;
+  capabilities: ("monitoring" | "campaign_publishing")[];
+  direct_publishing: boolean;
+}
+
 export interface ConnectionsResponse {
   items: SocialConnection[];
   automation: AutomationInfo;
@@ -122,6 +128,10 @@ export function oauthStartUrl(provider: string) {
 
 export function listConnectionProviders() {
   return request<ProvidersResponse>("/reputation/providers");
+}
+
+export function getChannelReadiness() {
+  return request<{ providers: ProviderReadiness[]; email_sending: boolean }>("/reputation/channel-readiness");
 }
 
 export function listConnections() {

@@ -290,7 +290,7 @@
     var launcher = document.createElement("button");
     launcher.type = "button";
     launcher.className = "launch";
-    launcher.textContent = "Get in touch";
+    launcher.textContent = settings.launcher_text || "Get in touch";
     launcher.setAttribute("aria-expanded", "false");
     launcher.setAttribute("aria-controls", "voquora-lead-panel-" + widget.id);
     panel.id = "voquora-lead-panel-" + widget.id;

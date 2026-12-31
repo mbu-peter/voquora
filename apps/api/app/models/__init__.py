@@ -45,3 +45,4 @@ __all__ = [
     "Notification",
 ]
 from app.models.subscription import Subscription
+from app.models.password_reset import PasswordResetCode

@@ -11,3 +11,6 @@ build/
 
 # Uploaded post images
 apps/api/media/
+
+.open-next/
+.wrangler/

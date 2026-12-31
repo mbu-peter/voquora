@@ -54,11 +54,11 @@ export function MediaLibrary({ onPick, onDeleted }: { onPick: (media: Media) => 
   }
 
   return (
-    <div className="mt-3 space-y-3 rounded-2xl border border-[#e5e6df] p-3">
-      <input aria-label="Search images by file name" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by file name" className="w-full rounded-xl border border-[#d9dbd3] px-3 py-2 text-sm outline-none focus:border-[#101815]" />
+    <div className="mt-3 space-y-3 rounded-lg border border-[var(--border)] p-3">
+      <input aria-label="Search images by file name" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by file name" className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm outline-none focus:border-[var(--foreground)]" />
       {error && <p role="alert" className="text-xs text-rose-800">{error}</p>}
       {items.length === 0 ? (
-        <p className="p-4 text-center text-sm text-[#8a8f89]">{loading ? "Loading images..." : query ? "No images match that name." : "No previous uploads."}</p>
+        <p className="p-4 text-center text-sm text-[var(--muted)]">{loading ? "Loading images..." : query ? "No images match that name." : "No previous uploads."}</p>
       ) : (
         <ul className="grid max-h-80 grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-3 overflow-y-auto p-1">
           {items.map((m) => (
@@ -70,13 +70,13 @@ export function MediaLibrary({ onPick, onDeleted }: { onPick: (media: Media) => 
               {confirming === m.id ? (
                 <button type="button" onClick={() => remove(m.id)} onBlur={() => setConfirming(null)} autoFocus className="absolute inset-x-1 bottom-1 rounded-lg bg-rose-700 py-1 text-[11px] font-semibold text-white">Delete?</button>
               ) : (
-                <button type="button" aria-label={`Delete ${m.filename}`} onClick={() => setConfirming(m.id)} className="absolute top-1 right-1 rounded-lg bg-white/90 p-1.5 text-[#4f5751] shadow hover:text-rose-700"><Trash2 size={13} /></button>
+                <button type="button" aria-label={`Delete ${m.filename}`} onClick={() => setConfirming(m.id)} className="absolute top-1 right-1 rounded-lg bg-white/90 p-1.5 text-[var(--foreground)] shadow hover:text-rose-700"><Trash2 size={13} /></button>
               )}
             </li>
           ))}
         </ul>
       )}
-      {more && <button type="button" onClick={loadMore} className="w-full rounded-xl border border-[#d9dbd3] py-2 text-xs font-medium">Load more</button>}
+      {more && <button type="button" onClick={loadMore} className="w-full rounded-xl border border-[var(--border)] py-2 text-xs font-medium">Load more</button>}
     </div>
   );
 }

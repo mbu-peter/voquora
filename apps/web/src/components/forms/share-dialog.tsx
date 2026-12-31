@@ -43,8 +43,8 @@ const linkPlatforms: { key: LinkPlatformKey; label: string }[] = [
   { key: "copy", label: "Copy link" },
 ];
 
-const linkButton = "inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#d9dbd3] bg-white px-3 py-2 text-xs font-medium hover:bg-[#f4f5f1]";
-const checkboxTile = "flex cursor-pointer items-start gap-3 rounded-xl border border-[#d9dbd3] p-3 text-xs transition hover:border-[#29483d] has-checked:border-[#29483d] has-checked:bg-[#edf1ed] has-focus-visible:ring-2 has-focus-visible:ring-[#29483d]/40";
+const linkButton = "inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs font-medium hover:bg-[var(--subtle)]";
+const checkboxTile = "flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--border)] p-3 text-xs transition hover:border-[var(--foreground)] has-checked:border-[var(--foreground)] has-checked:bg-[var(--subtle)] has-focus-visible:ring-2 has-focus-visible:ring-[var(--foreground)]/40";
 const shareBadge: Record<string, string> = {
   published: "bg-emerald-50 text-emerald-800",
   failed: "bg-rose-50 text-rose-800",
@@ -198,29 +198,29 @@ export function ShareFormDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-label={`Share ${form.title}`}>
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-        <header className="flex items-start justify-between gap-4 border-b border-[#e5e6df] px-5 py-4">
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg bg-white shadow-2xl">
+        <header className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4">
           <div className="min-w-0">
-            <h2 className="truncate font-serif text-xl text-[#202923]">Share {form.title}</h2>
-            <p className="mt-0.5 text-xs text-[#676d67]">Post directly through connected accounts, or share the form link on other platforms.</p>
+            <h2 className="truncate font-semibold tracking-tight text-xl text-[var(--foreground)]">Share {form.title}</h2>
+            <p className="mt-0.5 text-xs text-[var(--muted)]">Post directly through connected accounts, or share the form link on other platforms.</p>
           </div>
-          <button type="button" aria-label="Close share dialog" onClick={onClose} className="rounded-lg p-2 text-[#676d67] hover:bg-[#f4f5f1]">
+          <button type="button" aria-label="Close share dialog" onClick={onClose} className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--subtle)]">
             <X size={18} />
           </button>
         </header>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
-          <div className="rounded-xl border border-[#e5e6df] bg-[#fafbf8] p-3">
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--subtle)] p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8a8f89]">Form link</p>
-                <p className="mt-0.5 truncate text-xs text-[#29483d]">{link}</p>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Form link</p>
+                <p className="mt-0.5 truncate text-xs text-[var(--foreground)]">{link}</p>
               </div>
               <button type="button" onClick={() => void copyLink()} className={linkButton}>
                 <Copy size={13} /> Copy link
               </button>
             </div>
-            <label className="mt-3 block text-[11px] font-semibold uppercase tracking-wide text-[#8a8f89]">
+            <label className="mt-3 block text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
               Message
               <textarea
                 rows={2}
@@ -228,29 +228,29 @@ export function ShareFormDialog({
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
                 placeholder="Write a short invitation..."
-                className="mt-1.5 w-full resize-none rounded-lg border border-[#d9dbd3] bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-[#202923] outline-none focus:border-[#29483d] focus:ring-2 focus:ring-[#29483d]/15"
+                className="mt-1.5 w-full resize-none rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-[var(--foreground)] outline-none focus:border-[var(--foreground)] focus:ring-2 focus:ring-[var(--foreground)]/15"
               />
             </label>
           </div>
 
           <div>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8a8f89]">Who should receive it?</p>
-              <div className="inline-flex rounded-full bg-[#f1f2ed] p-1 text-xs">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Who should receive it?</p>
+              <div className="inline-flex rounded-full bg-[var(--subtle)] p-1 text-xs">
                 {(["all", "selected"] as const).map((value) => (
                   <button
                     key={value}
                     type="button"
                     aria-pressed={mode === value}
                     onClick={() => switchMode(value)}
-                    className="rounded-full px-3 py-1 font-medium text-[#676d67] transition aria-pressed:bg-white aria-pressed:text-[#202923] aria-pressed:shadow-sm"
+                    className="rounded-full px-3 py-1 font-medium text-[var(--muted)] transition aria-pressed:bg-white aria-pressed:text-[var(--foreground)] aria-pressed:shadow-sm"
                   >
                     {value === "all" ? "All platforms" : "Selected platforms"}
                   </button>
                 ))}
               </div>
             </div>
-            <p className="text-xs leading-5 text-[#676d67]">
+            <p className="text-xs leading-5 text-[var(--muted)]">
               {mode === "all"
                 ? "Every available connected account and share platform is selected."
                 : "Choose only the platforms you want to use."}
@@ -259,13 +259,13 @@ export function ShareFormDialog({
 
           <section className="space-y-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8a8f89]">Connected accounts</p>
-              <p className="mt-0.5 text-xs text-[#8a8f89]">Voquora posts the form link directly to these accounts.</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Connected accounts</p>
+              <p className="mt-0.5 text-xs text-[var(--muted)]">Voquora posts the form link directly to these accounts.</p>
             </div>
             {connections.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#d9dbd3] bg-[#fafbf8] p-4 text-xs leading-5 text-[#676d67]">
+              <div className="rounded-xl border border-dashed border-[var(--border)] bg-[var(--subtle)] p-4 text-xs leading-5 text-[var(--muted)]">
                 No social accounts connected yet.{" "}
-                <Link href="/reputation" className="font-semibold text-[#29483d] underline">
+                <Link href="/reputation" className="font-semibold text-[var(--foreground)] underline">
                   Connect your socials
                 </Link>{" "}
                 to share forms directly. You can still use the share links below.
@@ -294,8 +294,8 @@ export function ShareFormDialog({
                       <span className="min-w-0 flex-1">
                         <span className="flex items-start justify-between gap-2">
                           <span className="min-w-0">
-                            <span className="block truncate text-sm font-semibold text-[#202923]">{connection.name}</span>
-                            <span className="mt-0.5 block truncate text-[11px] font-normal text-[#7a817a]">
+                            <span className="block truncate text-sm font-semibold text-[var(--foreground)]">{connection.name}</span>
+                            <span className="mt-0.5 block truncate text-[11px] font-normal text-[var(--muted)]">
                               {providerNames[connection.provider] ?? connection.provider}
                               {connection.handle ? ` · ${connection.handle}` : ""}
                               {available ? "" : " · reconnect needed"}
@@ -313,7 +313,7 @@ export function ShareFormDialog({
                             target="_blank"
                             rel="noreferrer"
                             onClick={(event) => event.stopPropagation()}
-                            className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#29483d] hover:underline"
+                            className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--foreground)] hover:underline"
                           >
                             View post <ExternalLink size={10} />
                           </a>
@@ -333,8 +333,8 @@ export function ShareFormDialog({
 
           <section className="space-y-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8a8f89]">Share on other platforms</p>
-              <p className="mt-0.5 text-xs text-[#8a8f89]">Opens the selected app or copies the wording and form link.</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Share on other platforms</p>
+              <p className="mt-0.5 text-xs text-[var(--muted)]">Opens the selected app or copies the wording and form link.</p>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               {availableLinkPlatforms.map((platform) => {
@@ -348,7 +348,7 @@ export function ShareFormDialog({
                       checked={checked}
                       onChange={() => toggleLink(platform.key)}
                     />
-                    <span className="text-sm font-semibold text-[#202923]">{platform.label}</span>
+                    <span className="text-sm font-semibold text-[var(--foreground)]">{platform.label}</span>
                   </label>
                 );
               })}
@@ -379,7 +379,7 @@ export function ShareFormDialog({
           </section>
 
           {notice && (
-            <p role="status" className="flex items-start gap-2 rounded-xl bg-[#edf1ed] px-3 py-2.5 text-xs text-[#29483d]">
+            <p role="status" className="flex items-start gap-2 rounded-xl bg-[var(--subtle)] px-3 py-2.5 text-xs text-[var(--foreground)]">
               {sharedNow ? <CheckCircle2 size={14} className="mt-0.5 shrink-0" /> : <Check size={14} className="mt-0.5 shrink-0" />}
               <span className="break-all">{notice}</span>
             </p>
@@ -391,22 +391,22 @@ export function ShareFormDialog({
           )}
         </div>
 
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e5e6df] bg-[#fafbf8] px-5 py-4">
-          <p className="text-[11px] text-[#8a8f89]">
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--subtle)] px-5 py-4">
+          <p className="text-[11px] text-[var(--muted)]">
             {selectedConnections.length > 0
               ? `${selectedConnections.length} connected account${selectedConnections.length === 1 ? "" : "s"} selected`
               : "No connected accounts selected"}
             {selectedLinks.length > 0 ? ` · ${selectedLinks.length} share link${selectedLinks.length === 1 ? "" : "s"}` : ""}
           </p>
           <div className="flex gap-2">
-            <button type="button" onClick={onClose} className="rounded-lg border border-[#d9dbd3] px-4 py-2.5 text-xs font-medium hover:bg-white">
+            <button type="button" onClick={onClose} className="rounded-lg border border-[var(--border)] px-4 py-2.5 text-xs font-medium hover:bg-white">
               Close
             </button>
             <button
               type="button"
               onClick={() => void publishToConnections()}
               disabled={saving || selectedConnections.length === 0}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#29483d] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[#203a31] disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-lg bg-[var(--foreground)] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[var(--foreground)] disabled:opacity-50"
             >
               {saving ? <LoaderCircle className="animate-spin" size={14} /> : <Send size={14} />}
               {saving ? "Sharing..." : "Share to connected accounts"}

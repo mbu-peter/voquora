@@ -11,7 +11,7 @@ import { rememberConnectReturn } from "@/lib/connect-return";
 import { oauthStartUrl } from "@/lib/reputation";
 import { Account, cancelPost, createPosts, getPerformance, getReadiness, listPosts, getPostCounts, POST_PAGE, PostFilter, Media, Performance, Post, Readiness, retryPost, uploadMedia } from "@/lib/publishing";
 
-const field = "w-full rounded-xl border border-[#d9dbd3] bg-white px-4 py-3 text-sm outline-none focus:border-[#101815]";
+const field = "w-full rounded-xl border border-[var(--border)] bg-white px-4 py-3 text-sm outline-none focus:border-[var(--foreground)]";
 const badge: Record<Post["status"], string> = { scheduled: "bg-sky-50 text-sky-800", publishing: "bg-amber-50 text-amber-800", published: "bg-emerald-50 text-emerald-800", failed: "bg-rose-50 text-rose-800", cancelled: "bg-stone-100 text-stone-600" };
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 const when = (v: string | null) => (v ? new Date(v).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
@@ -23,17 +23,17 @@ function Mark({ provider, size = 28 }: { provider: Account["provider"]; size?: n
 function Preview({ provider, name, caption, image, link }: { provider: Account["provider"]; name: string; caption: string; image: string | null; link: string }) {
   const text = caption || "Your caption appears here.";
   return provider === "facebook" ? (
-    <div className="overflow-hidden rounded-2xl border border-[#dddfe2] bg-white text-sm shadow">
-      <div className="flex items-center gap-3 p-4"><Mark provider="facebook" size={40} /><div><p className="font-semibold">{name}</p><p className="text-xs text-[#65676b]">Just now · Public</p></div></div>
+    <div className="overflow-hidden rounded-lg border border-[var(--border)] bg-white text-sm shadow">
+      <div className="flex items-center gap-3 p-4"><Mark provider="facebook" size={40} /><div><p className="font-semibold">{name}</p><p className="text-xs text-[var(--muted)]">Just now · Public</p></div></div>
       <p className="px-4 pb-3 break-words whitespace-pre-wrap">{text}{link && !image ? <span className="block text-[#1d4ed8]">{link}</span> : null}</p>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {image && <img src={image} alt="" className="max-h-[420px] w-full object-cover" />}
     </div>
   ) : (
-    <div className="overflow-hidden rounded-2xl border border-[#dbdbdb] bg-white text-sm shadow">
+    <div className="overflow-hidden rounded-lg border border-[var(--border)] bg-white text-sm shadow">
       <div className="flex items-center gap-3 p-3"><Mark provider="instagram" size={32} /><b>{name}</b></div>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {image ? <img src={image} alt="" className="aspect-[4/5] w-full object-cover" /> : <div className="flex aspect-[4/5] items-center justify-center bg-[#f4f4f4] text-xs text-[#8e8e8e]">Instagram needs an image</div>}
+      {image ? <img src={image} alt="" className="aspect-[4/5] w-full object-cover" /> : <div className="flex aspect-[4/5] items-center justify-center bg-[var(--subtle)] text-xs text-[var(--muted)]">Instagram needs an image</div>}
       <p className="p-3 break-words whitespace-pre-wrap"><b>{name}</b> {text}</p>
     </div>
   );
@@ -109,63 +109,63 @@ function Composer({ readiness, onPublished }: { readiness: Readiness; onPublishe
 
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-      <section className="space-y-5 rounded-3xl border border-[#e5e6df] bg-white p-6">
+      <section className="space-y-5 rounded-lg border border-[var(--border)] bg-white p-6">
         <div>
-          <p className="mb-2 text-xs font-semibold text-[#676d67]">Post to</p>
+          <p className="mb-2 text-xs font-semibold text-[var(--muted)]">Post to</p>
           <div className="flex flex-wrap gap-2">
             {readiness.accounts.map((a) => (
-              <button key={a.id} type="button" disabled={!a.ready} aria-pressed={picked.includes(a.id)} title={a.reason ?? ""} onClick={() => toggle(a)} className="flex items-center gap-2.5 rounded-full border border-[#d9dbd3] py-1.5 pr-4 pl-1.5 text-sm transition aria-pressed:border-[#101815] aria-pressed:bg-[#101815] aria-pressed:text-white disabled:opacity-40">
+              <button key={a.id} type="button" disabled={!a.ready} aria-pressed={picked.includes(a.id)} title={a.reason ?? ""} onClick={() => toggle(a)} className="flex items-center gap-2.5 rounded-full border border-[var(--border)] py-1.5 pr-4 pl-1.5 text-sm transition aria-pressed:border-[var(--foreground)] aria-pressed:bg-[var(--foreground)] aria-pressed:text-white disabled:opacity-40">
                 <Mark provider={a.provider} />{a.name}{picked.includes(a.id) && <Check size={14} />}
               </button>
             ))}
           </div>
-          {readiness.accounts.length === 0 && <p className="text-sm text-[#8a8f89]">No accounts connected yet. You can still write a post and send it to X.</p>}
+          {readiness.accounts.length === 0 && <p className="text-sm text-[var(--muted)]">No accounts connected yet. You can still write a post and send it to X.</p>}
         </div>
 
         <div>
           <textarea aria-label="Caption" rows={6} value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="What do you want to say?" className={field} />
-          <p className="mt-1.5 flex justify-between text-[11px] text-[#8a8f89]"><span>{hasIg ? `Instagram: ${caption.length.toLocaleString()} / 2,200 characters · ${hashtags} / 30 hashtags` : `${caption.length.toLocaleString()} characters`}</span></p>
+          <p className="mt-1.5 flex justify-between text-[11px] text-[var(--muted)]"><span>{hasIg ? `Instagram: ${caption.length.toLocaleString()} / 2,200 characters · ${hashtags} / 30 hashtags` : `${caption.length.toLocaleString()} characters`}</span></p>
         </div>
 
         <div>
-          <p className="mb-2 text-xs font-semibold text-[#676d67]">Image {hasIg && <span className="font-normal text-[#be185d]">(required for Instagram)</span>}</p>
+          <p className="mb-2 text-xs font-semibold text-[var(--muted)]">Image {hasIg && <span className="font-normal text-[#be185d]">(required for Instagram)</span>}</p>
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Upload image" onChange={choose} />
           <div className="flex flex-wrap items-center gap-3">
             {media ? (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={media.url} alt="Attached image" className="h-24 w-24 rounded-2xl object-cover" />
-                <button type="button" onClick={() => file.current?.click()} className="rounded-full border border-[#d9dbd3] px-4 py-2 text-xs font-medium">Replace</button>
-                <button type="button" onClick={() => setMedia(null)} className="inline-flex items-center gap-1.5 rounded-full border border-[#d9dbd3] px-4 py-2 text-xs font-medium"><X size={12} />Remove</button>
+                <img src={media.url} alt="Attached image" className="h-24 w-24 rounded-lg object-cover" />
+                <button type="button" onClick={() => file.current?.click()} className="rounded-full border border-[var(--border)] px-4 py-2 text-xs font-medium">Replace</button>
+                <button type="button" onClick={() => setMedia(null)} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] px-4 py-2 text-xs font-medium"><X size={12} />Remove</button>
               </>
             ) : (
-              <button type="button" onClick={() => file.current?.click()} className="flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-[#d9dbd3] text-[11px] text-[#676d67] hover:border-[#101815]"><ImagePlus size={20} />Upload</button>
+              <button type="button" onClick={() => file.current?.click()} className="flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-[var(--border)] text-[11px] text-[var(--muted)] hover:border-[var(--foreground)]"><ImagePlus size={20} />Upload</button>
             )}
-            <button type="button" aria-expanded={browsing} onClick={() => setBrowsing((open) => !open)} className="text-xs font-medium text-[#29483d] underline">{browsing ? "Close previous uploads" : "Choose from previous uploads"}</button>
+            <button type="button" aria-expanded={browsing} onClick={() => setBrowsing((open) => !open)} className="text-xs font-medium text-[var(--foreground)] underline">{browsing ? "Close previous uploads" : "Choose from previous uploads"}</button>
           </div>
           {browsing && <MediaLibrary onPick={(m) => { setMedia(m); setBrowsing(false); }} onDeleted={(id) => setMedia((current) => (current?.id === id ? null : current))} />}
-          {media && <p className={`mt-2 text-xs ${hasIg && !media.instagram_ok ? "font-semibold text-[#be185d]" : "text-[#8a8f89]"}`}>{media.width} × {media.height}{hasIg && !media.instagram_ok ? ". Instagram needs a shape between 4:5 (portrait) and 1.91:1 (landscape)." : media.instagram_ok ? ". Works for Instagram and Facebook." : ""}</p>}
+          {media && <p className={`mt-2 text-xs ${hasIg && !media.instagram_ok ? "font-semibold text-[#be185d]" : "text-[var(--muted)]"}`}>{media.width} × {media.height}{hasIg && !media.instagram_ok ? ". Instagram needs a shape between 4:5 (portrait) and 1.91:1 (landscape)." : media.instagram_ok ? ". Works for Instagram and Facebook." : ""}</p>}
         </div>
 
         <input aria-label="Link" type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Link (optional). Facebook shows it; Instagram captions cannot hold clickable links." className={field} />
 
-        <div className="flex flex-wrap items-center gap-4 border-t border-[#eceee8] pt-5">
-          <div className="flex rounded-full bg-[#f1f3ef] p-1 text-xs font-medium">
+        <div className="flex flex-wrap items-center gap-4 border-t border-[var(--subtle)] pt-5">
+          <div className="flex rounded-full bg-[var(--subtle)] p-1 text-xs font-medium">
             {[[false, "Now"], [true, "Schedule"]].map(([v, l]) => <button key={String(l)} type="button" aria-pressed={schedule === v} onClick={() => setSchedule(Boolean(v))} className="rounded-full px-4 py-2 aria-pressed:bg-white aria-pressed:shadow">{String(l)}</button>)}
           </div>
-          {schedule && <input aria-label="Publish at" type="datetime-local" min={earliest} value={at} onChange={(e) => setAt(e.target.value)} className="rounded-xl border border-[#d9dbd3] px-3 py-2 text-sm" />}
-          <button type="button" disabled={!xText} onClick={postOnX} className="ml-auto inline-flex items-center gap-2 rounded-full border border-[#d9dbd3] px-5 py-3 text-sm font-semibold text-[#101815] hover:border-[#101815] disabled:opacity-40"><ExternalLink size={16} />Post on X</button>
-          <button disabled={busy || !picked.length} onClick={publish} className="inline-flex items-center gap-2 rounded-full bg-[#101815] px-6 py-3 text-sm font-semibold text-white disabled:opacity-40">{schedule ? <CalendarClock size={16} /> : <Send size={16} />}{busy ? "Working..." : schedule ? "Schedule post" : "Publish now"}</button>
+          {schedule && <input aria-label="Publish at" type="datetime-local" min={earliest} value={at} onChange={(e) => setAt(e.target.value)} className="rounded-xl border border-[var(--border)] px-3 py-2 text-sm" />}
+          <button type="button" disabled={!xText} onClick={postOnX} className="ml-auto inline-flex items-center gap-2 rounded-full border border-[var(--border)] px-5 py-3 text-sm font-semibold text-[var(--foreground)] hover:border-[var(--foreground)] disabled:opacity-40"><ExternalLink size={16} />Post on X</button>
+          <button disabled={busy || !picked.length} onClick={publish} className="inline-flex items-center gap-2 rounded-full bg-[var(--foreground)] px-6 py-3 text-sm font-semibold text-white disabled:opacity-40">{schedule ? <CalendarClock size={16} /> : <Send size={16} />}{busy ? "Working..." : schedule ? "Schedule post" : "Publish now"}</button>
         </div>
-        <p className="text-[11px] text-[#8a8f89]">Post on X opens X with your text and link filled in. You press Post there and add any image yourself. X posts are not scheduled or tracked here.</p>
+        <p className="text-[11px] text-[var(--muted)]">Post on X opens X with your text and link filled in. You press Post there and add any image yourself. X posts are not scheduled or tracked here.</p>
         {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
         {done && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{done}</p>}
       </section>
 
       <aside aria-label="Preview" className="space-y-3 xl:sticky xl:top-4 xl:self-start">
-        <p className="text-xs font-semibold text-[#676d67]">Preview</p>
-        {previewAccount ? <Preview provider={previewAccount.provider} name={previewAccount.name} caption={caption} image={media?.url ?? null} link={link} /> : <p className="rounded-2xl border border-dashed border-[#d9dbd3] p-8 text-center text-sm text-[#8a8f89]">Select an account to preview.</p>}
-        {chosen.length > 1 && <p className="text-[11px] text-[#8a8f89]">Previewing {chosen[0].name}. Each account gets the same post.</p>}
+        <p className="text-xs font-semibold text-[var(--muted)]">Preview</p>
+        {previewAccount ? <Preview provider={previewAccount.provider} name={previewAccount.name} caption={caption} image={media?.url ?? null} link={link} /> : <p className="rounded-lg border border-dashed border-[var(--border)] p-8 text-center text-sm text-[var(--muted)]">Select an account to preview.</p>}
+        {chosen.length > 1 && <p className="text-[11px] text-[var(--muted)]">Previewing {chosen[0].name}. Each account gets the same post.</p>}
       </aside>
     </div>
   );
@@ -212,32 +212,32 @@ function PostList({ view, title, empty, accounts, version, reload }: { view: Pos
       <h2 className="sr-only">{title}</h2>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        <input aria-label="Search captions" type="search" value={q} onChange={(e) => { setQ(e.target.value); setPages(1); }} placeholder="Search captions" className="min-w-[200px] flex-1 rounded-xl border border-[#d9dbd3] bg-white px-3 py-2 text-sm outline-none focus:border-[#101815]" />
-        <select aria-label="Account" value={connectionId ?? ""} onChange={(e) => { setConnectionId(Number(e.target.value) || null); setPages(1); }} className="rounded-xl border border-[#d9dbd3] bg-white px-3 py-2 text-sm">
+        <input aria-label="Search captions" type="search" value={q} onChange={(e) => { setQ(e.target.value); setPages(1); }} placeholder="Search captions" className="min-w-[200px] flex-1 rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm outline-none focus:border-[var(--foreground)]" />
+        <select aria-label="Account" value={connectionId ?? ""} onChange={(e) => { setConnectionId(Number(e.target.value) || null); setPages(1); }} className="rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm">
           <option value="">All accounts</option>
           {accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.provider})</option>)}
         </select>
       </div>
-      {posts.length === 0 && <p className="rounded-2xl border border-dashed border-[#d9dbd3] p-10 text-center text-sm text-[#8a8f89]">{loading ? "Loading posts..." : q || connectionId ? "No posts match these filters." : empty}</p>}
-      {posts.length > 0 && <ul className="divide-y divide-[#eceee8] overflow-hidden rounded-3xl border border-[#e5e6df] bg-white">
+      {posts.length === 0 && <p className="rounded-lg border border-dashed border-[var(--border)] p-10 text-center text-sm text-[var(--muted)]">{loading ? "Loading posts..." : q || connectionId ? "No posts match these filters." : empty}</p>}
+      {posts.length > 0 && <ul className="divide-y divide-[var(--subtle)] overflow-hidden rounded-lg border border-[var(--border)] bg-white">
         {posts.map((p) => (
           <li key={p.id} className="flex flex-wrap items-center gap-4 p-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {p.image ? <img src={p.image} alt="" className="h-14 w-14 rounded-xl object-cover" /> : <Mark provider={p.provider} size={56} />}
             <div className="min-w-[200px] flex-1">
               <p className="line-clamp-2 text-sm break-words">{p.caption || "Image post"}</p>
-              <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#8a8f89]"><Mark provider={p.provider} size={16} />{p.account_name} · {p.status === "scheduled" ? `goes out ${when(p.scheduled_at)}` : when(p.published_at ?? p.scheduled_at)}</p>
+              <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[var(--muted)]"><Mark provider={p.provider} size={16} />{p.account_name} · {p.status === "scheduled" ? `goes out ${when(p.scheduled_at)}` : when(p.published_at ?? p.scheduled_at)}</p>
               {p.error && <p className="mt-1 flex items-start gap-1.5 text-xs text-rose-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{p.error}</p>}
             </div>
-            {p.status === "published" && p.metrics && <p className="text-xs text-[#4f5751]">{p.metrics.likes ?? 0} reactions · {p.metrics.comments ?? 0} comments · {p.metrics.shares ?? 0} shares</p>}
+            {p.status === "published" && p.metrics && <p className="text-xs text-[var(--foreground)]">{p.metrics.likes ?? 0} reactions · {p.metrics.comments ?? 0} comments · {p.metrics.shares ?? 0} shares</p>}
             <span className={`rounded-full px-3 py-1 text-[11px] font-semibold capitalize ${badge[p.status]}`}>{p.status}</span>
-            {p.url && <a href={p.url} target="_blank" rel="noreferrer" aria-label="Open the post" className="rounded-lg p-2 text-[#676d67] hover:bg-[#f1f3ef]"><ExternalLink size={15} /></a>}
-            {p.status === "failed" && <button onClick={() => act(() => retryPost(p.id))} className="inline-flex items-center gap-1.5 rounded-full border border-[#d9dbd3] px-3 py-1.5 text-xs font-medium"><RefreshCw size={12} />Retry</button>}
-            {p.status === "scheduled" && <button onClick={() => act(() => cancelPost(p.id))} className="inline-flex items-center gap-1.5 rounded-full border border-[#d9dbd3] px-3 py-1.5 text-xs font-medium"><X size={12} />Cancel</button>}
+            {p.url && <a href={p.url} target="_blank" rel="noreferrer" aria-label="Open the post" className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--subtle)]"><ExternalLink size={15} /></a>}
+            {p.status === "failed" && <button onClick={() => act(() => retryPost(p.id))} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-medium"><RefreshCw size={12} />Retry</button>}
+            {p.status === "scheduled" && <button onClick={() => act(() => cancelPost(p.id))} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-medium"><X size={12} />Cancel</button>}
           </li>
         ))}
       </ul>}
-      {more && <button type="button" onClick={() => setPages((n) => n + 1)} className="w-full rounded-xl border border-[#d9dbd3] bg-white py-2.5 text-sm font-medium">Load more</button>}
+      {more && <button type="button" onClick={() => setPages((n) => n + 1)} className="w-full rounded-xl border border-[var(--border)] bg-white py-2.5 text-sm font-medium">Load more</button>}
     </section>
   );
 }
@@ -247,20 +247,20 @@ function Works({ data }: { data: Performance }) {
     const peak = Math.max(1, ...rows.map((r) => r.average));
     return rows.map((r) => (
       <div key={r.label}>
-        <div className="mb-1 flex justify-between text-xs"><span>{r.label}</span><span className="text-[#8a8f89]">{r.average} avg · {r.posts} post{r.posts === 1 ? "" : "s"}</span></div>
-        <div className="h-2 rounded-full bg-[#eef0ea]"><div className="h-full rounded-full bg-[#29483d]" style={{ width: `${(r.average / peak) * 100}%` }} /></div>
+        <div className="mb-1 flex justify-between text-xs"><span>{r.label}</span><span className="text-[var(--muted)]">{r.average} avg · {r.posts} post{r.posts === 1 ? "" : "s"}</span></div>
+        <div className="h-2 rounded-full bg-[var(--subtle)]"><div className="h-full rounded-full bg-[var(--foreground)]" style={{ width: `${(r.average / peak) * 100}%` }} /></div>
       </div>
     ));
   };
 
   return (
-    <section className="space-y-4 rounded-3xl bg-[#101815] p-6 text-white">
+    <section className="space-y-4 rounded-lg bg-[var(--foreground)] p-6 text-white">
       <div>
-        <h2 className="font-serif text-2xl">What works for you</h2>
+        <h2 className="font-semibold tracking-tight text-2xl">What works for you</h2>
         <p className="mt-1 text-xs text-white/60">Based on {data.posts} of your own published post{data.posts === 1 ? "" : "s"}. Engagement means reactions, comments and shares.</p>
       </div>
       {data.needed > 0 ? (
-        <p className="rounded-2xl bg-white/10 p-4 text-sm">Publish {data.needed} more post{data.needed === 1 ? "" : "s"} through Voquora to see which days and times work best. Patterns from fewer posts would mislead you.</p>
+        <p className="rounded-lg bg-white/10 p-4 text-sm">Publish {data.needed} more post{data.needed === 1 ? "" : "s"} through Voquora to see which days and times work best. Patterns from fewer posts would mislead you.</p>
       ) : (
         <div className="grid gap-6 md:grid-cols-2"><div className="space-y-3 text-white [&_.bg-\[\#eef0ea\]]:bg-white/15 [&_.bg-\[\#29483d\]]:bg-[#f0a02a]"><p className="text-xs font-semibold text-white/60 uppercase">By day</p>{bars(data.by_weekday)}</div><div className="space-y-3 [&_.bg-\[\#eef0ea\]]:bg-white/15 [&_.bg-\[\#29483d\]]:bg-[#f0a02a]"><p className="text-xs font-semibold text-white/60 uppercase">By time of day</p>{bars(data.by_slot)}</div></div>
       )}
@@ -322,15 +322,15 @@ function Publish() {
   return (
     <div className="mx-auto max-w-[1200px] space-y-6 px-5 py-9">
       <div>
-        <h1 className="font-serif text-4xl tracking-tight text-[#202923]">Publish</h1>
-        <p className="mt-1 text-sm text-[#676d67]">Write once, post to Facebook and Instagram, and learn what your audience responds to.</p>
+        <h1 className="font-semibold tracking-tight text-lg tracking-tight text-[var(--foreground)]">Publish</h1>
+        <p className="mt-1 text-sm text-[var(--muted)]">Write once, post to Facebook and Instagram, and learn what your audience responds to.</p>
       </div>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {connectNote && <p role={connectNote.ok ? "status" : "alert"} className={`rounded-xl p-3 text-sm ${connectNote.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"}`}>{connectNote.text}</p>}
 
-      <nav aria-label="Publish sections" className="flex gap-6 border-b border-[#e5e6df]">
+      <nav aria-label="Publish sections" className="flex gap-6 border-b border-[var(--border)]">
         {tabs.map(([key, label]) => (
-          <button key={key} type="button" aria-current={tab === key ? "page" : undefined} onClick={() => setTab(key)} className="-mb-px border-b-2 border-transparent pb-3 text-sm font-medium text-[#676d67] aria-[current=page]:border-[#101815] aria-[current=page]:text-[#101815]">
+          <button key={key} type="button" aria-current={tab === key ? "page" : undefined} onClick={() => setTab(key)} className="-mb-px border-b-2 border-transparent pb-3 text-sm font-medium text-[var(--muted)] aria-[current=page]:border-[var(--foreground)] aria-[current=page]:text-[var(--foreground)]">
             {label}{key === "queue" && counts.queue > 0 ? ` (${counts.queue})` : ""}
           </button>
         ))}
@@ -339,16 +339,16 @@ function Publish() {
       {/* Hidden rather than removed, so a draft survives switching tabs. */}
       <div hidden={tab !== "create"} className="space-y-5">
         {readiness && readiness.accounts.length === 0 && (
-          <div className="flex flex-wrap items-center gap-4 rounded-3xl border border-[#e5e6df] bg-white p-6">
+          <div className="flex flex-wrap items-center gap-4 rounded-lg border border-[var(--border)] bg-white p-6">
             <div className="min-w-[220px] flex-1">
-              <h2 className="font-serif text-2xl text-[#202923]">Connect your first account</h2>
-              <p className="mt-1 text-sm text-[#676d67]">Link your Facebook Page to publish and schedule from here. An Instagram business account linked to the Page comes with it.</p>
+              <h2 className="font-semibold tracking-tight text-2xl text-[var(--foreground)]">Connect your first account</h2>
+              <p className="mt-1 text-sm text-[var(--muted)]">Link your Facebook Page to publish and schedule from here. An Instagram business account linked to the Page comes with it.</p>
             </div>
-            <a href={oauthStartUrl("meta")} onClick={rememberConnectReturn} className="rounded-full bg-[#101815] px-6 py-3 text-sm font-semibold text-white">Connect Facebook and Instagram</a>
+            <a href={oauthStartUrl("meta")} onClick={rememberConnectReturn} className="rounded-full bg-[var(--foreground)] px-6 py-3 text-sm font-semibold text-white">Connect Facebook and Instagram</a>
           </div>
         )}
         {readiness && !readiness.images_reachable && readiness.accounts.some((a) => a.provider === "instagram") && (
-          <div role="alert" className="flex gap-3 rounded-2xl bg-[#fff6e5] p-4 text-sm text-[#7a4d00]">
+          <div role="alert" className="flex gap-3 rounded-lg bg-[#fff6e5] p-4 text-sm text-[#7a4d00]">
             <AlertTriangle size={18} className="mt-0.5 shrink-0" />
             <p>Instagram posting isn’t available right now. You can still post to Facebook. If this continues, contact support.</p>
           </div>
@@ -370,7 +370,7 @@ function Publish() {
 export default function PublishPage() {
   return (
     <ProtectedRoute>
-      <main className="flex min-h-screen bg-[#faf9f6]">
+      <main className="flex min-h-screen bg-[var(--subtle)]">
         <div className="hidden lg:block"><AppSidebar /></div>
         <div className="min-w-0 flex-1">
           <AppHeader title="Publish" />

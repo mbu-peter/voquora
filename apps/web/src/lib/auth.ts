@@ -34,10 +34,16 @@ export async function request<T>(
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
+    // Backend/provider diagnostics belong in server logs. Show customers
+    // actionable validation and permission messages, but keep infrastructure
+    // failures and upstream provider responses generic.
+    if (response.status >= 500) {
+      throw new Error("Voquora is having trouble right now. Please try again shortly.");
+    }
     const detail = Array.isArray(data.detail)
       ? data.detail[0]?.msg
       : data.detail;
-    throw new Error(detail || "Something went wrong.");
+    throw new Error(detail || "We couldn't complete that. Please try again.");
   }
 
   return data as T;

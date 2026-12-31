@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 from typing import Literal
 from urllib.parse import urlencode
@@ -30,6 +31,7 @@ from app.services.social_connections import (
 )
 
 router = APIRouter(prefix="/reputation", tags=["Reputation"])
+logger = logging.getLogger(__name__)
 can_write = require_roles("owner", "admin", "manager")
 
 Sentiment = Literal["positive", "neutral", "negative"]
@@ -291,16 +293,17 @@ def oauth_callback(
     code: str | None = Query(default=None),
     state: str | None = Query(default=None),
     error: str | None = Query(default=None),
-    error_description: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ):
     if error:
         message = (
-            "Connection was cancelled."
+            "Connection cancelled. You can try again whenever you're ready."
             if error == "access_denied"
-            else (error_description or error)
+            else "The provider couldn't complete the connection. Check its permissions and try again."
         )
-        return frontend_redirect(connect_error=message[:300])
+        if error != "access_denied":
+            logger.warning("Social OAuth provider returned an authorization error: %s", error[:120])
+        return frontend_redirect(connect_error=message)
     if not code or not state:
         return frontend_redirect(connect_error="The provider did not return an authorization code.")
     state_data = consume_oauth_state(db, state)
@@ -313,11 +316,22 @@ def oauth_callback(
     try:
         token_payload = oauth.exchange_code(provider, code, state_data["code_verifier"])
     except oauth.OAuthError as exc:
-        return frontend_redirect(connect_error=str(exc)[:300])
+        logger.warning("Social OAuth token exchange failed for %s: %s", provider, str(exc)[:300])
+        return frontend_redirect(
+            connect_error="We couldn't finish connecting this account. Check its permissions and try again."
+        )
     try:
         drafts = social_providers.discover_connections(provider, token_payload)
     except social_providers.ProviderError as exc:
-        return frontend_redirect(connect_error=str(exc)[:300])
+        logger.warning("Social account discovery failed for %s: %s", provider, str(exc)[:300])
+        return frontend_redirect(
+            connect_error="We couldn't load accounts from this provider. Please try again or contact support."
+        )
+    except Exception:
+        logger.exception("Unexpected social account discovery failure for %s", provider)
+        return frontend_redirect(
+            connect_error="We couldn't load accounts from this provider. Please try again shortly."
+        )
 
     connections: list[SocialConnection] = []
     for draft in drafts:

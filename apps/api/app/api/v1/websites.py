@@ -19,6 +19,7 @@ from app.models.membership import OrganizationMember
 from app.models.website import WebsiteEvent, WebsiteProperty
 from app.models.website_widget import WebsiteWidget
 from app.services.notifications import notify
+from app.services.public_rate_limit import public_rate_limit
 
 router = APIRouter(tags=["Website analytics"])
 can_write = require_roles("owner", "admin", "manager")
@@ -599,6 +600,7 @@ async def collect_website_event(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    public_rate_limit(request, f"website-event:{tracking_key}", limit=240)
     raw_body = await read_limited_body(request, 16_384)
 
     item = get_public_property(tracking_key, request, db)
@@ -628,6 +630,7 @@ async def collect_public_lead(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    public_rate_limit(request, f"website-lead:{tracking_key}", limit=8)
     raw_body = await read_limited_body(request, 8_192)
 
     item = get_public_property(tracking_key, request, db)
@@ -811,6 +814,7 @@ def get_public_website_widgets(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    public_rate_limit(request, f"website-widget-config:{tracking_key}", limit=120)
     website = get_public_property(tracking_key, request, db)
     now = datetime.now(timezone.utc)
     if website.last_seen_at is None or now - as_utc(website.last_seen_at) > timedelta(minutes=1):

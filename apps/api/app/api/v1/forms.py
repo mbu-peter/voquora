@@ -1,7 +1,5 @@
 import secrets
-from collections import defaultdict, deque
 from datetime import date
-from time import monotonic
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -20,6 +18,7 @@ from app.models.reputation import SocialConnection
 from app.models.settings import WorkspaceSettings
 from app.services.form_sharing import publish_form
 from app.services.notifications import notify
+from app.services.public_rate_limit import public_rate_limit
 
 router = APIRouter(tags=["Forms"])
 
@@ -95,22 +94,8 @@ class ShareRequest(Strict):
     message: str | None = Field(default=None, max_length=1000)
 
 
-# Per-process limit; move to Redis before running several workers.
-recent: dict[str, deque] = defaultdict(deque)
-
-
-def rate_limit(request: Request, token: str, limit: int = 10, bucket: str = "submit") -> None:
-    now = monotonic()
-    hits = recent[f"{bucket}:{request.client.host}:{token}"]
-    while hits and now - hits[0] > 60:
-        hits.popleft()
-    if len(hits) >= limit:
-        raise HTTPException(429, "Too many requests. Please try again in a minute.")
-    hits.append(now)
-
-
 def limit_submissions(request: Request, token: str) -> None:
-    rate_limit(request, token)
+    public_rate_limit(request, f"form-submit:{token}", limit=10)
 
 
 class SubmissionCreate(Strict):
@@ -316,7 +301,10 @@ def allows_anonymous(form: FeedbackForm, db: Session) -> bool:
 
 
 @router.get("/public/forms/{token}")
-def public_form(token: str, db: Session = Depends(get_db)):
+def public_form(token: str, request: Request, db: Session = Depends(get_db)):
+    # The read endpoint is public too; keep a copied form from becoming an
+    # unbounded scrape target while allowing normal page refreshes.
+    public_rate_limit(request, f"form-read:{token}", limit=120)
     form = open_form(token, db)
     return {
         "title": form.title,

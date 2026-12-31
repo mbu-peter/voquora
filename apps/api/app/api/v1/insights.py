@@ -10,7 +10,6 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.v1.forms import rate_limit
 from app.core.dependencies import get_current_membership
 from app.db.database import get_db
 from app.models.campaign import Campaign, CampaignLink
@@ -23,6 +22,7 @@ from app.models.reputation import ReputationMention
 from app.models.website import WebsiteEvent
 from app.services.enrichment import enrich_waiting
 from app.services.signals import sync_signals
+from app.services.public_rate_limit import public_rate_limit
 
 router = APIRouter(tags=["Insights"])
 
@@ -51,7 +51,7 @@ def source_of(referrer: str) -> str:
 
 @router.post("/public/events/{token}", status_code=204)
 def record(token: str, data: EventIn, request: Request, db: Session = Depends(get_db)):
-    rate_limit(request, token, limit=120, bucket="event")
+    public_rate_limit(request, f"campaign-event:{token}", limit=120)
     form = None
     link = None
     if data.kind.startswith("form_"):

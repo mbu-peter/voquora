@@ -1,520 +1,194 @@
 "use client";
 
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
-import {
-  Check,
-  Copy,
-  Globe2,
-  Pause,
-  Play,
-  Plus,
-  RefreshCw,
-  Pencil,
-  X,
-} from "lucide-react";
+import { FaShopify, FaSquarespace, FaWix, FaWordpress } from "react-icons/fa6";
+import { AlertTriangle, ArrowRight, Check, CircleCheck, Code, Copy, ExternalLink, Globe, LoaderCircle, Mail, Pause, Play, Plus } from "lucide-react";
 
-import ProtectedRoute from "@/components/auth/protected-route";
-import { AppHeader } from "@/components/layout/app-header";
-import { AppSidebar } from "@/components/layout/app-sidebar";
-import {
-  createWebsite,
-  listWebsites,
-  setWebsiteActive,
-  updateWebsite,
-  WebsiteProperty,
-} from "@/lib/websites";
+import { button, field, primary, Shell } from "@/components/sites/shell";
+import { getWorkspace } from "@/lib/auth";
+import { addSite, installed, listSites, setSiteActive, Site } from "@/lib/sites";
 
-const field =
-  "w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2.5 text-sm outline-none focus:border-[var(--foreground)] focus:ring-2 focus:ring-[var(--foreground)]/15";
-const primary =
-  "inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--foreground)] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[var(--foreground)] disabled:opacity-50";
-const secondary =
-  "inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs font-medium hover:bg-[var(--subtle)]";
+const platforms = [
+  { key: "html", name: "Any website", icon: Code, steps: ["Open the file or template that appears on every page.", "Paste the code just before </body>.", "Save and publish your site."] },
+  { key: "wordpress", name: "WordPress", icon: FaWordpress, steps: ["Install a plugin for adding header and footer code.", "Paste the code into its Footer box.", "Save, then clear your site’s cache if you use one."] },
+  { key: "shopify", name: "Shopify", icon: FaShopify, steps: ["Go to Online Store, Themes, then Edit code.", "Open layout/theme.liquid and paste the code just before </body>.", "Save."] },
+  { key: "wix", name: "Wix", icon: FaWix, steps: ["Go to Settings, then Custom code.", "Add the code to All pages, at the end of the body.", "Publish. Wix needs a plan with your own domain for this."] },
+  { key: "squarespace", name: "Squarespace", icon: FaSquarespace, steps: ["Go to Settings, Advanced, then Code injection.", "Paste the code into Footer.", "Save. This needs a paid plan."] },
+];
 
-function installSnippet(key: string) {
-  const trackerUrl =
-    typeof window !== "undefined"
-      ? `${window.location.origin}/voquora.js`
-      : "/voquora.js";
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "";
-  return `// Load this on your website so lead forms work even if analytics consent is declined.
-// Set window.voquoraConsent = true only after your consent manager grants analytics consent.
-var voquoraScript = document.createElement("script");
-voquoraScript.async = true;
-voquoraScript.src = "${trackerUrl}";
-voquoraScript.dataset.key = "${key}";
-voquoraScript.dataset.api = "${apiUrl}";
-document.head.appendChild(voquoraScript);`;
+function snippet(site: Site, countNow: boolean) {
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const consent = countNow ? "<script>window.voquoraConsent = true;</script>\n" : "";
+  return `${consent}<script src="${origin}/voquora.js" data-key="${site.tracking_key}" data-api="${process.env.NEXT_PUBLIC_API_URL ?? ""}"></script>`;
 }
 
-function formatEventTime(value: string | null) {
-  if (!value) return "never";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? "unknown" : parsed.toLocaleString();
-}
-
-function developerEmailLink(website: WebsiteProperty) {
-  const subject = encodeURIComponent(`Connect ${website.name} to Voquora`);
-  const body = encodeURIComponent(
-    `Please install the Voquora website script for ${website.domain}. It displays lead forms independently of analytics consent. Analytics tracking should only be enabled after the visitor grants analytics consent:\n\n${installSnippet(website.tracking_key)}\n\nPlease let me know once it is installed so I can check the analytics dashboard.`,
+function Step({ number, title, done, children }: { number: number; title: string; done?: boolean; children: React.ReactNode }) {
+  return (
+    <section className="flex gap-4">
+      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${done ? "bg-emerald-600 text-white" : "border border-line bg-white"}`}>{done ? <Check size={14} /> : number}</span>
+      <div className="min-w-0 flex-1 rounded-xl border border-line bg-white p-4">
+        <h3 className="mb-3 text-sm font-semibold">{title}</h3>
+        {children}
+      </div>
+    </section>
   );
-  return `mailto:?subject=${subject}&body=${body}`;
 }
 
-function Websites() {
-  const [websites, setWebsites] = useState<WebsiteProperty[] | null>(null);
-  const [selected, setSelected] = useState<number | null>(null);
-  const [name, setName] = useState("");
-  const [domain, setDomain] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+function Connect({ site, canWrite, reload }: { site: Site; canWrite: boolean; reload: () => Promise<unknown> }) {
+  const [platform, setPlatform] = useState("html");
+  const [countNow, setCountNow] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [editing, setEditing] = useState<WebsiteProperty | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editDomain, setEditDomain] = useState("");
+  const [error, setError] = useState("");
+  const ready = installed(site);
+  const chosen = platforms.find((p) => p.key === platform)!;
+  const code = snippet(site, countNow);
+  const address = `https://${site.domain}`;
 
-  async function refresh() {
-    setError("");
+  async function copy() {
     try {
-      const rows = await listWebsites();
-      setWebsites(rows);
-      setSelected((current) => current ?? rows[0]?.id ?? null);
-    } catch (e) {
-      setError((e as Error).message);
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+    } catch {
+      setError("Copying was blocked. Select the code and copy it yourself.");
     }
-  }
-
-  useEffect(() => {
-    void Promise.resolve().then(() => refresh());
-  }, []);
-
-  const active = websites?.find((website) => website.id === selected) ?? null;
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSaving(true);
-    setError("");
-    try {
-      const website = await createWebsite(name, domain);
-      setWebsites((current) => [website, ...(current ?? [])]);
-      setSelected(website.id);
-      setName("");
-      setDomain("");
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  function openEdit(website: WebsiteProperty) {
-    setEditing(website);
-    setEditName(website.name);
-    setEditDomain(website.domain);
-    setError("");
-  }
-
-  async function saveEdit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!editing) return;
-    setSaving(true);
-    setError("");
-    try {
-      const updated = await updateWebsite(editing.id, editName, editDomain);
-      setWebsites(
-        (current) =>
-          current?.map((item) =>
-            item.id === updated.id
-              ? {
-                  ...updated,
-                  events_count: item.events_count,
-                  last_event_at: item.last_event_at,
-                }
-              : item,
-          ) ?? [],
-      );
-      setEditing(null);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function toggle(website: WebsiteProperty) {
-    try {
-      const updated = await setWebsiteActive(website.id, !website.is_active);
-      setWebsites(
-        (current) =>
-          current?.map((item) =>
-            item.id === updated.id
-              ? {
-                  ...updated,
-                  events_count: item.events_count,
-                  last_event_at: item.last_event_at,
-                }
-              : item,
-          ) ?? [],
-      );
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-
-  async function copySnippet() {
-    if (!active) return;
-    await navigator.clipboard.writeText(installSnippet(active.tracking_key));
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
   }
 
   return (
-    <div className="mx-auto max-w-[1100px] space-y-6 px-5 py-9">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-semibold tracking-tight text-[34px] tracking-[-1px] text-[var(--foreground)]">
-            Website analytics
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-[var(--muted)]">
-            Connect your website to measure visits, campaign traffic and
-            interactions with Voquora widgets.
-          </p>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-700"><Globe size={20} /></span>
+        <div className="mr-auto min-w-0">
+          <h2 className="truncate text-base font-semibold">{site.name}</h2>
+          <a href={address} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-muted hover:text-link">{site.domain}<ExternalLink size={11} /></a>
         </div>
-        <button
-          type="button"
-          onClick={() => void refresh()}
-          className={secondary}
-        >
-          <RefreshCw size={14} /> Refresh
-        </button>
+        {canWrite && <button type="button" className={button} onClick={() => setSiteActive(site.id, !site.is_active).then(reload).catch((e) => setError(e.message))}>{site.is_active ? <Pause size={13} /> : <Play size={13} />}{site.is_active ? "Pause" : "Resume"}</button>}
       </div>
+      {!site.is_active && <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">This website is paused. Visits and lead forms are switched off.</p>}
+      {error && <p role="alert" className="rounded-md bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
 
-      {error && (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-        >
-          {error}
-        </p>
-      )}
+      <Step number={1} title="Copy your code" done={ready}>
+        <pre className="break-all whitespace-pre-wrap rounded-md bg-[#17181c] p-3 text-[11px] leading-5 text-white">{code}</pre>
+        <label className="mt-3 flex gap-2 text-xs leading-5">
+          <input type="checkbox" checked={countNow} onChange={(e) => { setCountNow(e.target.checked); setCopied(false); }} className="mt-1" />
+          <span><b>Count visits straight away.</b> Tick this only if your site doesn’t need visitors’ permission for analytics. With a cookie banner, leave it unticked and have the banner call <code>voquoraEnable()</code> when someone accepts.</span>
+        </label>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" className={primary} onClick={() => void copy()}>{copied ? <Check size={13} /> : <Copy size={13} />}{copied ? "Copied" : "Copy code"}</button>
+          <a className={button} href={`mailto:?subject=${encodeURIComponent(`Please add this code to ${site.domain}`)}&body=${encodeURIComponent(`Hello,\n\nPlease paste this just before </body> on every page of ${site.domain}:\n\n${code}\n\nThank you.`)}`}><Mail size={13} />Email it to my developer</a>
+        </div>
+      </Step>
 
-      <div className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
-        <section className="rounded-lg border border-[var(--border)] bg-white p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <Globe2 size={18} className="text-[var(--foreground)]" />
-            <h2 className="text-sm font-semibold">Connected websites</h2>
+      <Step number={2} title="Paste it into your website" done={ready}>
+        <div className="flex flex-wrap gap-1.5">{platforms.map(({ key, name, icon: Icon }) => <button key={key} type="button" aria-pressed={platform === key} onClick={() => setPlatform(key)} className={button}><Icon size={13} />{name}</button>)}</div>
+        <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-[13px]">{chosen.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+      </Step>
+
+      <Step number={3} title="Check it works" done={ready}>
+        {ready ? (
+          <div className="text-[13px]">
+            <p className="flex items-center gap-2 font-semibold text-emerald-700"><CircleCheck size={16} />Connected to {site.domain}</p>
+            <p className="mt-1 text-muted">{site.events_count ? `${site.events_count.toLocaleString()} visitor ${site.events_count === 1 ? "event" : "events"} recorded.` : "The code is on your site. No visits are being counted yet: that starts once a visitor gives permission, or if you tick the box in step 1 and paste the code again."}</p>
+            <div className="mt-3 flex flex-wrap gap-2"><Link href="/widgets" className={primary}>Add a lead form<ArrowRight size={13} /></Link><Link href="/analytics" className={button}>See website performance</Link></div>
           </div>
-          {websites === null ? (
-            <p className="text-sm text-[var(--muted)]">Loading websites...</p>
-          ) : websites.length === 0 ? (
-            <p className="mb-4 text-sm text-[var(--muted)]">
-              No websites connected yet. Add your first domain below.
-            </p>
-          ) : (
-            <div className="mb-5 space-y-2">
-              {websites.map((website) => (
-                <div
-                  key={website.id}
-                  className={`flex items-center gap-2 rounded-xl border p-3 ${selected === website.id ? "border-[var(--foreground)] bg-[var(--subtle)]" : "border-[var(--border)]"}`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setSelected(website.id)}
-                    className="min-w-0 flex-1 text-left"
-                  >
-                    <span className="block truncate text-sm font-medium">
-                      {website.name}
-                    </span>
-                    <span className="block truncate text-xs text-[var(--muted)]">
-                      {website.domain}
-                    </span>
-                  </button>
-                  <span
-                    className={`rounded-full px-2 py-1 text-[10px] ${website.is_active ? "bg-emerald-50 text-emerald-800" : "bg-stone-100 text-stone-600"}`}
-                  >
-                    {website.is_active ? "Active" : "Paused"}
-                  </span>
-                  <button
-                    type="button"
-                    title="Edit website"
-                    onClick={() => openEdit(website)}
-                    className="rounded-lg p-2 text-[var(--muted)] hover:bg-white"
-                  >
-                    <Pencil size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    title={
-                      website.is_active ? "Pause tracking" : "Resume tracking"
-                    }
-                    onClick={() => void toggle(website)}
-                    className="rounded-lg p-2 text-[var(--muted)] hover:bg-white"
-                  >
-                    {website.is_active ? (
-                      <Pause size={14} />
-                    ) : (
-                      <Play size={14} />
-                    )}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <form
-            onSubmit={submit}
-            className="space-y-3 border-t border-[#eee] pt-4"
-          >
-            <h3 className="text-sm font-semibold">Add a website</h3>
-            <label className="block text-xs font-medium text-[var(--foreground)]">
-              Website name
-              <input
-                required
-                minLength={2}
-                maxLength={120}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Main website"
-                className={`${field} mt-1`}
-              />
-            </label>
-            <label className="block text-xs font-medium text-[var(--foreground)]">
-              Domain
-              <input
-                required
-                value={domain}
-                onChange={(e) => setDomain(e.target.value)}
-                placeholder="example.com"
-                className={`${field} mt-1`}
-              />
-              <span className="mt-1 block text-[11px] font-normal text-[var(--muted)]">
-                Enter the domain only, without https:// or a page path.
-              </span>
-            </label>
-            <button disabled={saving} className={primary}>
-              <Plus size={15} /> {saving ? "Connecting..." : "Connect website"}
-            </button>
-          </form>
-        </section>
-
-        <section className="rounded-lg border border-[var(--border)] bg-white p-5">
-          <h2 className="text-sm font-semibold">Install the tracking script</h2>
-          {!active ? (
-            <p className="mt-3 text-sm text-[var(--muted)]">
-              Connect a website to get its installation instructions.
-            </p>
-          ) : (
-            <>
-              <p className="mt-2 text-sm text-[var(--muted)]">
-                Add this code to your website once. Lead forms can appear even
-                when a visitor declines analytics cookies. Your consent manager
-                should enable analytics only after permission is granted.
-              </p>
-              <div className="mt-4 overflow-hidden rounded-xl bg-[var(--foreground)]">
-                <div className="flex items-center justify-between border-b border-white/10 px-4 py-2">
-                  <span className="text-[11px] text-white/60">
-                    Website installation snippet
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void copySnippet()}
-                    className="inline-flex items-center gap-1.5 text-xs text-white hover:text-[var(--border)]"
-                  >
-                    {copied ? <Check size={13} /> : <Copy size={13} />}
-                    {copied ? "Copied" : "Copy"}
-                  </button>
-                </div>
-                <pre className="overflow-x-auto p-4 text-xs leading-6 text-[var(--border)]">
-                  <code>{installSnippet(active.tracking_key)}</code>
-                </pre>
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                <a
-                  href={developerEmailLink(active)}
-                  className="text-xs font-medium text-[var(--foreground)] underline-offset-4 hover:underline"
-                >
-                  I don&apos;t manage my website — email these instructions to
-                  my developer
-                </a>
-                <Link
-                  href="/analytics"
-                  className="text-xs font-medium text-[var(--foreground)] underline-offset-4 hover:underline"
-                >
-                  View website performance
-                </Link>
-              </div>
-              <div className="mt-4 rounded-xl bg-[var(--subtle)] p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <p className="text-xs font-semibold">Tracking status</p>
-                  <button
-                    type="button"
-                    onClick={() => void refresh()}
-                    className="text-[11px] font-medium text-[var(--foreground)] underline-offset-4 hover:underline"
-                  >
-                    Check again
-                  </button>
-                </div>
-                {!active.is_active ? (
-                  <p className="mt-1 text-sm text-[var(--muted)]">
-                    Tracking is paused. New events will be rejected.
-                  </p>
-                ) : active.events_count > 0 ? (
-                  <p className="mt-1 text-sm text-[var(--muted)]">
-                    Receiving real data: {active.events_count} event
-                    {active.events_count === 1 ? "" : "s"} recorded. Last
-                    event {formatEventTime(active.last_event_at)}.
-                  </p>
-                ) : (
-                  <p className="mt-1 text-sm text-[var(--muted)]">
-                    No events received yet. Install the snippet, allow
-                    analytics consent on your site, then open a page and check
-                    again. Lead widgets still work without analytics consent.
-                  </p>
-                )}
-                <p className="mt-3 text-[11px] text-[var(--muted)]">
-                  Tracking key · {active.tracking_key}
-                </p>
-              </div>
-            </>
-          )}
-        </section>
-      </div>
-
-      {editing && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--foreground)]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-5"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setEditing(null);
-          }}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="edit-website-title"
-            className="w-full max-w-lg rounded-t-2xl border border-[var(--border)] bg-white p-5 shadow-2xl sm:rounded-lg"
-          >
-            <div className="mb-5 flex items-start justify-between">
-              <div>
-                <h2
-                  id="edit-website-title"
-                  className="text-lg font-semibold text-[var(--foreground)]"
-                >
-                  Edit website
-                </h2>
-                <p className="mt-1 text-xs text-[var(--muted)]">
-                  Update the website name or domain. Your tracking key and
-                  existing analytics will be preserved.
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => setEditing(null)}
-                className="rounded-lg p-2 hover:bg-[var(--subtle)]"
-              >
-                <X size={17} />
-              </button>
-            </div>
-            <form onSubmit={saveEdit} className="space-y-4">
-              {error && (
-                <p
-                  role="alert"
-                  className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"
-                >
-                  {error}
-                </p>
-              )}
-              <label className="block text-xs font-medium text-[var(--foreground)]">
-                Website name
-                <input
-                  required
-                  minLength={2}
-                  maxLength={120}
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  className={`${field} mt-1`}
-                />
-              </label>
-              <label className="block text-xs font-medium text-[var(--foreground)]">
-                Domain
-                <input
-                  required
-                  value={editDomain}
-                  onChange={(e) => setEditDomain(e.target.value)}
-                  className={`${field} mt-1`}
-                />
-                <span className="mt-1 block text-[11px] font-normal text-[var(--muted)]">
-                  Enter the domain only, without https:// or a page path.
-                </span>
-              </label>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditing(null)}
-                  className={secondary}
-                >
-                  Cancel
-                </button>
-                <button disabled={saving} className={primary}>
-                  {saving ? "Saving..." : "Save changes"}
-                </button>
-              </div>
-            </form>
-          </section>
-        </div>
-      )}
-
-      <section className="rounded-lg border border-[var(--border)] bg-white p-5">
-        <h2 className="text-sm font-semibold">What Voquora will measure</h2>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {[
-            [
-              "Website visits",
-              "Page views, sessions, landing pages and referrers.",
-            ],
-            ["Campaign activity", "UTM source, medium, campaign and content."],
-            ["Widget engagement", "Impressions, interactions and submissions."],
-            [
-              "Business outcomes",
-              "Leads and conversion events recorded by your site.",
-            ],
-          ].map(([title, description]) => (
-            <div key={title} className="rounded-xl bg-[var(--subtle)] p-4">
-              <p className="text-sm font-semibold">{title}</p>
-              <p className="mt-1 text-xs leading-5 text-[var(--muted)]">
-                {description}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-      <p className="text-xs leading-5 text-[var(--muted)]">
-        Privacy note: the tracker loads on every page so lead forms keep
-        working, but it does not start analytics (no session ID or page views)
-        until the visitor grants analytics consent. Analytics events do not
-        include names, email addresses or raw IP addresses. If someone submits
-        a lead form, the details they enter are stored as a lead with separate
-        permission to be contacted. Avoid putting personal data in page paths
-        or UTM tags, and configure retention and consent requirements for the
-        jurisdictions where your website operates.
-      </p>
+        ) : site.blocked_host ? (
+          <p role="alert" className="flex gap-2 text-[13px] text-amber-900"><AlertTriangle size={16} className="shrink-0 text-amber-600" />The code is running on <b>{site.blocked_host}</b>, but you added <b>{site.domain}</b>. Add {site.blocked_host} as its own website, or move the code.</p>
+        ) : (
+          <div className="text-[13px]">
+            <p className="flex items-center gap-2"><LoaderCircle size={15} className="animate-spin text-muted" />Waiting for the first signal from your website...</p>
+            <a href={address} target="_blank" rel="noreferrer" className={`${button} mt-3`}><ExternalLink size={13} />Open my website to test</a>
+            <p className="mt-3 text-xs text-muted">Still waiting after opening it? Check the code is published, clear any cache, and turn off ad blockers for the test.</p>
+          </div>
+        )}
+      </Step>
     </div>
   );
 }
 
-export default function WebsiteAnalyticsPage() {
+function Websites() {
+  const [sites, setSites] = useState<Site[] | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [domain, setDomain] = useState("");
+  const [canWrite, setCanWrite] = useState(false);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setSites(await listSites());
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+    getWorkspace().then(({ role }) => setCanWrite(["owner", "admin", "manager"].includes(role))).catch(() => {});
+  }, [load]);
+
+  const current = sites?.find((s) => s.id === selected) ?? sites?.[0];
+  const waiting = current && !installed(current);
+
+  // Keep checking while we wait, so the page turns green by itself.
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => { if (!document.hidden) void load(); }, 4000);
+    return () => clearInterval(timer);
+  }, [waiting, load]);
+
+  async function add(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const host = domain.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#:]/)[0];
+      const site = await addSite(name.trim() || (host.length >= 2 ? host.slice(0, 120) : "My website"), domain.trim());
+      setSelected(site.id);
+      setAdding(false);
+      setName("");
+      setDomain("");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const showForm = adding || sites?.length === 0;
+
   return (
-    <ProtectedRoute>
-      <main className="flex min-h-screen bg-[var(--subtle)]">
-        <div className="hidden lg:block">
-          <AppSidebar />
+    <div className="mx-auto max-w-[900px] space-y-5 px-4 py-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="mr-auto">
+          <h1 className="text-base font-semibold">Website setup</h1>
+          <p className="text-xs text-muted">Connect your site to see visitors and collect enquiries.</p>
         </div>
-        <div className="min-w-0 flex-1">
-          <AppHeader title="Website analytics" />
-          <Websites />
-        </div>
-      </main>
-    </ProtectedRoute>
+        {sites?.map((s) => <button key={s.id} type="button" aria-pressed={current?.id === s.id && !adding} onClick={() => { setSelected(s.id); setAdding(false); }} className={button}><span className={`h-2 w-2 rounded-full ${!s.is_active ? "bg-line" : installed(s) ? "bg-emerald-500" : "bg-amber-500"}`} title={!s.is_active ? "Paused" : installed(s) ? "Connected" : "Not connected yet"} />{s.domain}</button>)}
+        {canWrite && !showForm && <button type="button" className={button} onClick={() => setAdding(true)}><Plus size={13} />Add website</button>}
+      </div>
+      {error && <p role="alert" className="rounded-md bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+      {!sites && !error && <p className="py-10 text-center text-sm text-muted">Loading...</p>}
+      {showForm ? (
+        canWrite ? (
+          <form onSubmit={add} className="space-y-3 rounded-xl border border-line bg-white p-5">
+            <h2 className="text-sm font-semibold">What’s your website address?</h2>
+            <input required autoFocus aria-label="Website address" placeholder="www.yourbusiness.co.ke" value={domain} onChange={(e) => setDomain(e.target.value)} className={field} />
+            <input aria-label="Name" placeholder="A name for it (optional)" minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className={field} />
+            <div className="flex gap-2"><button disabled={saving} className={primary}>{saving ? "Adding..." : "Continue"}</button>{adding && <button type="button" className={button} onClick={() => setAdding(false)}>Cancel</button>}</div>
+          </form>
+        ) : <p className="rounded-xl border border-line bg-white p-5 text-sm text-muted">No website yet. Ask an owner or manager to add one.</p>
+      ) : current && <Connect key={current.id} site={current} canWrite={canWrite} reload={load} />}
+    </div>
+  );
+}
+
+export default function WebsitesPage() {
+  return (
+    <Shell title="Website setup">
+      <Websites />
+    </Shell>
   );
 }

@@ -84,7 +84,7 @@ function Plans() {
       <h1 className="text-lg font-semibold">Billing</h1>
       {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
       {billing && !billing.checkout && (
-        <p className="mt-3 text-sm text-gray-600">Checkout isn’t connected yet.</p>
+        <p className="mt-3 text-sm text-gray-600">Paid plans aren’t open yet. You can keep using Voquora in the meantime.</p>
       )}
       <div className="mt-6 grid max-w-4xl gap-4 md:grid-cols-3">
         {billing?.plans.map((plan) => (

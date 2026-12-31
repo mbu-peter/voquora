@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { LegalLinks } from "@/components/legal/legal-links";
+
 interface AuthShellProps {
   title: string;
   description: string;
@@ -39,6 +41,7 @@ export default function AuthShell({
         <p className="mt-10 text-center text-xs text-[var(--muted)]">
           Collect. Understand. Improve. Prove.
         </p>
+        <LegalLinks className="mt-4" />
       </div>
     </main>
   );

@@ -54,6 +54,7 @@ const footer = [
   ["Product", [["Apps", "#apps"], ["How it works", "#collect"], ["Features", "#features"], ["Who it’s for", "#places"]]],
   ["Account", [["Sign in", "/login"], ["Create a workspace", "/register"]]],
   ["Help", [["Questions", "#faq"], ["Back to top", "#top"]]],
+  ["Legal", [["Terms", "/terms"], ["Privacy", "/privacy"], ["Refunds", "/refunds"]]],
 ] as const;
 
 export default function Landing() {
@@ -144,7 +145,7 @@ export default function Landing() {
               <ul>
                 {features.map((feature) => <li key={feature}>✓ {feature}</li>)}
               </ul>
-              <Link href="/register" className={s.button}>{price ? "Try free for 3 days" : "Start free"}</Link>
+              <Link href="/register" className={s.button}>Start free</Link>
             </article>
           ))}
         </div>

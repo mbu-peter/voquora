@@ -49,6 +49,10 @@ app = FastAPI(
     title="Voquora API",
     description="Business Intelligence for Customer Experience and Growth",
     version="1.2.0",
+    # API docs are for development. COOKIE_SECURE is on in production.
+    docs_url=None if settings.COOKIE_SECURE else "/docs",
+    redoc_url=None,
+    openapi_url=None if settings.COOKIE_SECURE else "/openapi.json",
     lifespan=lifespan,
 )
 
@@ -56,7 +60,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:3000",
-        "https://a941-102-215-79-205.ngrok-free.app",
+        settings.FRONTEND_URL.rstrip("/"),
     ],
     allow_credentials=True,
     allow_methods=["*"],

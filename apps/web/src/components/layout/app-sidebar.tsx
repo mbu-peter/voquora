@@ -1,5 +1,7 @@
 "use client";
 
+import { LegalLinks } from "@/components/legal/legal-links";
+
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -233,6 +235,7 @@ export function AppSidebar() {
               Help & support
               <Soon />
             </div>
+            <LegalLinks className="py-2" />
             <button type="button" onClick={logout} className={`${row} ${idle}`}>
               <LogOut size={16} />
               Sign out

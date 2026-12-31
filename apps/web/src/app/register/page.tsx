@@ -68,6 +68,7 @@ export default function RegisterPage() {
       description="Start turning feedback into meaningful insights."
       footer={
         <>
+          <p className="mb-3 text-xs">By creating a workspace you agree to our <Link href="/terms" className="underline">Terms</Link> and <Link href="/privacy" className="underline">Privacy policy</Link>.</p>
           Already have an account?{" "}
           <Link
             href="/login"

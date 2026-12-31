@@ -36,7 +36,7 @@
 .end p { color: #d5ebe4; font-size: 18px; }
 .end .button { background: #ffd84d; color: #17181c; }
 
-.footer { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 40px; padding: 90px max(24px, calc(50% - 520px)) 40px; background: #17181c; color: #fff; }
+.footer { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr; gap: 40px; padding: 90px max(24px, calc(50% - 520px)) 40px; background: #17181c; color: #fff; }
 .footer strong { font-size: 24px; letter-spacing: -.04em; }
 .footer p { margin-top: 12px; max-width: 300px; color: #b9bdc9; }
 .footer nav { display: grid; align-content: start; gap: 14px; }

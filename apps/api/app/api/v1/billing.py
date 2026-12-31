@@ -1,4 +1,5 @@
 import json
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
@@ -70,7 +71,11 @@ def send(method: str, path: str, payload: dict) -> None:
     try:
         paddle.call(method, path, payload)
     except paddle.PaddleError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        logging.getLogger("voquora.billing").error("Paddle %s %s failed: %s", method, path, error)
+        raise HTTPException(
+            status_code=502,
+            detail="We couldn't update your subscription. Please try again in a few minutes.",
+        ) from error
 
 
 @router.post("/change")

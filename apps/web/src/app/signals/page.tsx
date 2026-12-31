@@ -142,16 +142,9 @@ function Signals() {
         <button onClick={refresh} disabled={running} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2.5 text-xs font-medium disabled:opacity-60"><RefreshCw size={14} className={running ? "animate-spin" : ""} /> Analyse new items</button>
       </div>
 
-      {status && (
-        <div className="flex flex-wrap gap-x-6 gap-y-2 rounded-lg bg-[var(--foreground)] px-5 py-3 text-xs text-white/80">
-          <span className="flex items-center gap-2"><Sparkles size={14} className="text-[#f0a02a]" />{status.ai.configured ? `AI: ${status.ai.provider} ${status.ai.model}` : "AI not connected, using Voquora’s built-in reading"}</span>
-          <span>{status.by_ai} read by AI · {status.by_rules} by rules · {status.waiting} waiting</span>
-          <span>{status.email_configured ? "Email alerts on" : "Email alerts off (set SMTP on the server)"}{status.email.pending ? ` · ${status.email.pending} queued` : ""}</span>
-        </div>
-      )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex gap-1 rounded-full bg-white p-1 shadow-sm">
+        <div className="flex max-w-full flex-wrap gap-1 rounded-lg bg-white p-1 shadow-sm">
           {tabs.map(([key, label]) => (
             <button key={key} aria-pressed={tab === key} onClick={() => { setTab(key); setOffset(0); }} className="rounded-full px-4 py-2 text-xs font-medium text-[var(--muted)] aria-pressed:bg-[var(--foreground)] aria-pressed:text-white">
               {label}{data && <span className="ml-1.5 opacity-60">{key === "all" ? data.counts.all : data.counts[key]}</span>}

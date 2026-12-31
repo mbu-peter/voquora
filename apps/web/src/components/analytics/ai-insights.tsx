@@ -11,13 +11,6 @@ const priorityStyle = {
   low: "bg-stone-100 text-stone-600",
 };
 
-function providerName(provider: string) {
-  if (provider === "groq") return "Groq";
-  if (provider === "grok" || provider === "xai") return "xAI Grok";
-  if (provider === "openai") return "OpenAI";
-  return provider;
-}
-
 function StatCard({
   label,
   value,
@@ -98,6 +91,9 @@ export function AiInsightsPanel({ days }: { days: number }) {
   const stats = result?.statistics;
   const total = stats?.total_signals ?? 0;
 
+  // Nothing to offer until analysis is switched on for this installation.
+  if (status && !status.configured) return null;
+
   return (
     <section className="rounded-lg border border-[var(--border)] bg-[var(--subtle)] p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -115,13 +111,9 @@ export function AiInsightsPanel({ days }: { days: number }) {
           >
             {loading ? <LoaderCircle className="animate-spin" size={14} /> : <Sparkles size={14} />}{loading ? "Analyzing..." : result ? "Refresh analysis" : "Analyze feedback"}
           </button>
-          {status && <span className="text-[10px] text-[var(--muted)]">{status.configured ? `${providerName(status.provider)} · ${status.model}` : "No AI provider configured"}</span>}
         </div>
       </div>
 
-      {status && !status.configured && (
-        <p className="mt-4 rounded-xl border border-dashed border-[var(--border)] bg-white/70 px-4 py-3 text-xs leading-5 text-[var(--muted)]">Add <code className="rounded bg-[var(--subtle)] px-1">LLM_PROVIDER</code>, <code className="rounded bg-[var(--subtle)] px-1">LLM_API_KEY</code> and <code className="rounded bg-[var(--subtle)] px-1">LLM_MODEL</code> to the server environment. Use <code className="rounded bg-[var(--subtle)] px-1">groq</code> for the free tier (or <code className="rounded bg-[var(--subtle)] px-1">grok</code> / <code className="rounded bg-[var(--subtle)] px-1">openai</code>); switching later needs no code change.</p>
-      )}
       {error && <div role="alert" className="mt-4 flex items-start gap-2 rounded-xl bg-[var(--subtle)] px-4 py-3 text-xs leading-5 text-[#9d4638]"><AlertTriangle size={14} className="mt-0.5 shrink-0" />{error}</div>}
 
       {result && stats && (

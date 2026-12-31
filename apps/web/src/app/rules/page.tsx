@@ -172,7 +172,7 @@ function Rules() {
             <h2 className="font-semibold tracking-tight text-2xl">Monday digest</h2>
             <p className="mt-1 text-sm text-white/70">A weekly email to owners and admins: what changed, what is urgent, what your fixes achieved.{digest.last_sent ? ` Last sent ${new Date(digest.last_sent).toLocaleDateString()}.` : ""}</p>
           </div>
-          <button onClick={async () => { try { const r = await testDigest(); setNote(r.email_configured ? `Test digest sent to ${r.queued_to}.` : `Test digest queued for ${r.queued_to}. Set up SMTP on the server to deliver it.`); } catch (e) { setNote((e as Error).message); } }} className="rounded-full border border-white/30 px-5 py-2.5 text-sm">Send me a test</button>
+          <button onClick={async () => { try { const r = await testDigest(); setNote(r.email_configured ? `Test digest sent to ${r.queued_to}.` : "Email isn’t available right now, so the test couldn’t be delivered. Please contact support."); } catch (e) { setNote((e as Error).message); } }} className="rounded-full border border-white/30 px-5 py-2.5 text-sm">Send me a test</button>
           <label className="flex items-center gap-3 text-sm">Weekly
             <input type="checkbox" role="switch" checked={digest.enabled} onChange={async (e) => { setDigestState({ ...digest, enabled: e.target.checked }); await setDigest(e.target.checked).catch((er) => setNote(er.message)); }} className="h-6 w-11 cursor-pointer appearance-none rounded-full bg-white/25 transition checked:bg-[#f0a02a] after:block after:h-6 after:w-6 after:rounded-full after:bg-white after:transition checked:after:translate-x-5" />
           </label>

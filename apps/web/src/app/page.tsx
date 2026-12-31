@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AlertTriangle, CalendarClock, Building2, Folder, Globe, LucideIcon, Megaphone, MessageSquare, MousePointerClick, Plus, Search, Send, Share2, UserCheck, UserPlus, Users, FileText, Magnet, Lightbulb, BarChart3, Inbox } from "lucide-react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
+import { GettingStarted } from "@/components/overview/getting-started";
 import type { Location } from "@/components/overview/audience-map";
 import { listPosts, Post } from "@/lib/publishing";
 
@@ -167,6 +168,7 @@ function Dashboard() {
   const waiting = leads.recent.filter((lead) => lead.status === "new");
   const setup = data.actions.filter((action) => action.tone === "setup" || action.tone === "opportunity");
   const problems = data.actions.filter((action) => (action.tone === "urgent" || action.tone === "attention") && !(waiting.length && action.href.startsWith("/leads")));
+  const brandNew = !data.responses && !leads.total && !website.sessions && !campaigns.visits;
   const nothing = !waiting.length && !data.attention.length && !problems.length;
   const create = [["Campaign", "/campaigns", Megaphone], ["Social post", "/publish", Send], ["Survey or form", "/forms", FileText], ["Lead capture widget", "/widgets", Magnet]] as const;
   const connections = [
@@ -208,6 +210,7 @@ function Dashboard() {
 
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0 space-y-5">
+            {!notice && <GettingStarted done={{ business: data.business.complete, form: data.published_forms > 0, answer: data.responses > 0, website: website.websites > 0, social: reputation.sources > 0 }} />}
             <Panel title="Waiting on you" icon={Inbox} href="/leads" link="All leads">
               {nothing ? <p className="px-4 py-10 text-center text-sm text-muted">You’re caught up. New leads and unhappy feedback appear here.</p> : (
                 <ul>
@@ -219,6 +222,8 @@ function Dashboard() {
               {leads.new > Math.min(5, waiting.length) && <Link href="/leads" className="block border-t border-line px-4 py-2.5 text-xs font-medium text-link hover:bg-subtle">{count(leads.new - Math.min(5, waiting.length), "more new lead")} in Leads</Link>}
             </Panel>
 
+            {!brandNew && (
+              <>
             <Panel title="Results" icon={BarChart3} href="/insights" link="Full insights">
               <dl className="grid grid-cols-2 md:grid-cols-4">
                 {results.map(({ label, value, href, icon: Icon, preview }) => (
@@ -240,6 +245,8 @@ function Dashboard() {
             <Panel title="Where people are, last 30 days" icon={Globe} href="/analytics" link="Website performance">
               <AudienceMap rows={data.locations ?? []} />
             </Panel>
+              </>
+            )}
           </div>
 
           <div className="space-y-5">
@@ -272,7 +279,7 @@ function Dashboard() {
             <Panel title="Account setup" icon={Building2} href="/settings" link="Settings">
               <ul>{connections.map((c) => <li key={c.name}><Link href={c.href} className="flex justify-between gap-3 border-b border-line px-4 py-2.5 text-sm last:border-0 hover:bg-subtle"><span className="flex items-center gap-2"><c.icon size={15} className="text-muted" />{c.name}</span><span className={c.ok ? "text-muted" : "font-medium text-amber-700"}>{c.state}</span></Link></li>)}</ul>
             </Panel>
-            {setup.length > 0 && (
+            {!brandNew && setup.length > 0 && (
               <Panel title="Suggested next" icon={Lightbulb}>
                 <ul>{setup.slice(0, 3).map((a) => <li key={a.title}><Link href={a.href} className="block border-b border-line px-4 py-2.5 last:border-0 hover:bg-subtle"><span className="block text-sm font-medium">{a.title}</span><span className="text-xs text-link">{a.action_label}</span></Link></li>)}</ul>
               </Panel>

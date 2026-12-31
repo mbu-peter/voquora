@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { sectionOf } from "@/components/layout/section-tabs";
 import { usePathname } from "next/navigation";
 import {
   Activity,
@@ -56,10 +57,7 @@ const navigation: NavItem[] = [
     children: [
       { label: "Insights", href: "/insights" },
       { label: "Reputation & social", href: "/reputation" },
-      { label: "Signals", href: "/signals" },
       { label: "Actions", href: "/actions" },
-      { label: "Ask Voquora", href: "/ask" },
-      { label: "Automation", href: "/rules" },
     ],
   },
   { label: "Website setup", icon: Globe2, href: "/websites" },
@@ -88,11 +86,13 @@ function Soon() {
 export function AppSidebar() {
   const { user, logout } = useAuth();
   const pathname = usePathname();
+  // A sidebar entry stays highlighted on any tab of its section.
+  const onPage = (href?: string) => href === pathname || Boolean(sectionOf(pathname)?.some((tab) => tab.href === href));
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [openGroup, setOpenGroup] = useState<string | null>(
     () =>
       navigation.find((item) =>
-        item.children?.some((child) => child.href === pathname),
+        item.children?.some((child) => onPage(child.href)),
       )?.label ?? null,
   );
   const [menuOpen, setMenuOpen] = useState(false);
@@ -157,7 +157,7 @@ export function AppSidebar() {
           if (item.children) {
             const open = openGroup === item.label;
             const active = item.children.some(
-              (child) => child.href === pathname,
+              (child) => onPage(child.href),
             );
 
             return (
@@ -183,7 +183,7 @@ export function AppSidebar() {
                         <Link
                           key={child.label}
                           href={child.href}
-                          className={`${row} ${pathname === child.href ? current : idle}`}
+                          className={`${row} ${onPage(child.href) ? current : idle}`}
                         >
                           {child.label}
                         </Link>

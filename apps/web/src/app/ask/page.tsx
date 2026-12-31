@@ -84,7 +84,7 @@ function Ask() {
   };
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-76px)] max-w-[820px] flex-col px-5 pt-9 pb-6">
+    <div className="mx-auto flex min-h-[calc(100vh-120px)] max-w-[820px] flex-col px-5 pt-9 pb-6">
       {turns.length === 0 ? (
         <div className="my-auto text-center">
           <h1 className="font-semibold tracking-tight text-lg tracking-tight text-[var(--foreground)]">Ask your customers.</h1>

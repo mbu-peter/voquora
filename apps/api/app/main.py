@@ -1,8 +1,10 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager, suppress
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.v1.auth import router as auth_router
 from app.api.v1.billing import router as billing_router
@@ -26,11 +28,13 @@ from app.api.v1.notifications import router as notifications_router
 from app.api.v1.ai import router as ai_router
 from app.core.config import settings
 from app.services.pipeline import pipeline_loop
+from app.services.public_rate_limit import verify_public_rate_limiter
 from app.services.social_scheduler import social_sync_loop
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    await asyncio.to_thread(verify_public_rate_limiter)
     tasks = []
     if settings.SOCIAL_SYNC_INTERVAL_MINUTES > 0:
         tasks.append(asyncio.create_task(social_sync_loop()))
@@ -54,14 +58,21 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "https://a941-102-215-79-205.ngrok-free.app",
-    ],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(Exception)
+async def safe_unexpected_error(_request: Request, exc: Exception):
+    """Keep implementation and provider diagnostics in server logs only."""
+    logging.getLogger(__name__).exception("Unhandled API error", exc_info=exc)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Something went wrong. Please try again shortly."},
+    )
 
 
 @app.middleware("http")
@@ -81,6 +92,58 @@ async def allow_public_embed_responses(request, call_next):
         response.headers["Access-Control-Allow-Origin"] = "*"
         response.headers["Vary"] = "Origin"
     return response
+
+
+@app.middleware("http")
+async def protect_cookie_authenticated_writes(request: Request, call_next):
+    """Require a trusted browser origin for state changes authenticated by cookie."""
+    if (
+        request.method in {"POST", "PUT", "PATCH", "DELETE"}
+        and request.cookies.get("voquora_access_token")
+    ):
+        origin = request.headers.get("origin", "").rstrip("/")
+        if not origin or origin not in settings.cors_origins:
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Please refresh the page and try again."},
+            )
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def bound_public_json_bodies(request: Request, call_next):
+    """Reject oversized public payloads before JSON parsing or database work."""
+    if request.method != "POST" or not request.url.path.startswith("/api/v1/public/"):
+        return await call_next(request)
+    path = request.url.path
+    limit = 8_192
+    if "/website-events/" in path:
+        limit = 16_384
+    elif "/forms/" in path and path.endswith("/submissions"):
+        limit = 24_576
+    size = 0
+    chunks: list[bytes] = []
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            response = JSONResponse(status_code=413, content={"detail": "This request is too large."})
+            response.headers["Access-Control-Allow-Origin"] = "*"
+            response.headers["Vary"] = "Origin"
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        chunks.append(chunk)
+    body = b"".join(chunks)
+    sent = False
+
+    async def replay_body():
+        nonlocal sent
+        if sent:
+            return {"type": "http.disconnect"}
+        sent = True
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    request._receive = replay_body
+    return await call_next(request)
 
 
 for router in (

@@ -9,5 +9,6 @@ pwdlib[argon2]
 PyJWT
 google-auth
 requests
+redis>=5.0,<7.0
 pillow
 email-validator

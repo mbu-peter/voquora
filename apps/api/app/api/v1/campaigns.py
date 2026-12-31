@@ -4,7 +4,7 @@ import secrets
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
@@ -30,6 +30,7 @@ from app.services.campaign_publishing import (
 )
 from app.services.copywriter import generate_copy, write_copy
 from app.services.social_connections import connection_data
+from app.services.public_rate_limit import public_rate_limit
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Campaigns"])
@@ -616,7 +617,8 @@ def delete_campaign(
 
 
 @router.post("/public/campaigns/{token}/visit")
-def visit(token: str, db: Session = Depends(get_db)):
+def visit(token: str, request: Request, db: Session = Depends(get_db)):
+    public_rate_limit(request, f"campaign-visit:{token}", limit=120)
     link = db.query(CampaignLink).filter_by(token=token).first()
     if link is None:
         raise HTTPException(404, "This campaign link does not exist.")
